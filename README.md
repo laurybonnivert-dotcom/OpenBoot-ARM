@@ -1,5 +1,7 @@
 # OpenBoot ARM · v0.2 en cours
 
+Mise à jour après clonage : voir audit/local.md pour les vérifications locales qui remplacent les constats Web initiaux.
+
 Recherche sur le démarrage de Windows 11 Pro ARM64 indépendamment de macOS sur Mac16,8. Hypothèse de travail : initialisation Apple par m1n1, couche EL2 présentant un GIC virtuel, firmware Mu et tables ACPI adaptées, puis Windows PE. Aucun installeur disponible.
 
 Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md). Lancer `sh scripts/test.sh` pour reproduire les contrôles locaux sans réseau. Les sources originales sont dans port et scripts. Les analyses de tiers sont dans audit.

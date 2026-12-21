@@ -1,5 +1,7 @@
 # Windows-on-M1 · relevé du 21 décembre 2026
 
+Mise à jour après clonage : voir local.md pour les vérifications locales qui remplacent les constats Web initiaux.
+
 ## Ce que l'on peut reprendre
 
 Le [dépôt principal](https://github.com/paulsmir/windows-on-m1) cible uniquement le MacBook Air 2020 J313 (T8103). La chaîne comprend un hyperviseur EL2 dérivé de m1n1 qui présente un GICv3 virtuel, Project Mu avec des tables ACPI et Windows ARM64. Les tests de cohérence entre ces couches sont de bons candidats au portage. L'édition Pro ne fait pas l'objet d'une validation distincte identifiée ici.

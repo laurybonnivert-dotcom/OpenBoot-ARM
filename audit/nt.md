@@ -1,5 +1,7 @@
 # Project Mu et pilotes NT pour Apple Silicon
 
+Mise à jour après clonage : voir local.md pour les vérifications locales qui remplacent les constats Web initiaux.
+
 Relevé documentaire du 21 décembre 2026. Les pages GitHub consultées concernent les branches par défaut. Les commits des sous-modules de windows-on-m1 doivent être vérifiés séparément avant compilation. Aucun essai de firmware dans cet audit.
 
 ## Comparaison des plateformes

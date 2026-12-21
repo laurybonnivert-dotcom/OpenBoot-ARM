@@ -1,5 +1,7 @@
 # Matrice de compatibilité
 
+Mise à jour après clonage : voir audit/local.md pour les vérifications locales qui remplacent les constats Web initiaux.
+
 | Fonction | M1 T8103, J313, sources paulsmir | M4 Pro T6040, J614sAP | Validation à obtenir |
 |---|---|---|---|
 | CPU | Profil invité fixé à 8 | 12 physiques relevés | Choisir les vCPU et vérifier MADT, GICR et démarrage secondaire |

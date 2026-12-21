@@ -7,3 +7,5 @@
 - Gitlinks synthétiques, trois tests couvrant conformité, origine différente et révision différente.
 
 Le test de profil vérifie une correspondance exacte avec la machine de laboratoire. Il ne valide aucun accès matériel. Les objets COFF et ELF ne sont pas exécutés. Aucun test QEMU, Windows, EL2 ou UEFI. Les identifiants Git générés pendant les tests sont artificiels.
+
+Après récupération, neuf tests relancés avec succès. Contrôle réel des deux gitlinks réussi en plus des tests synthétiques. Compilations croisées et limites consignées dans audit/local.md.
