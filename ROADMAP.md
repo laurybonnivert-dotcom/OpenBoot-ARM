@@ -1,0 +1,16 @@
+# Jalons de recherche
+
+| Version | Critère visé |
+|---|---|
+| 0.1 | Environnement initial, archive historique séparée |
+| 0.2 | Audit, sources épinglées et compilation de référence |
+| 0.3 | Profil T6040 et tests de cohérence CPU, interruptions et mémoire |
+| 0.4 | Construction UEFI reproductible |
+| 0.5 | Premier démarrage UEFI expérimental en simulation |
+| 0.6 | WinPE ARM64 en simulation |
+| 0.7 | Windows 11 Pro ARM64 |
+| 0.8 | Périphériques et stockage |
+| 0.9 | Accélération graphique |
+| 1.0 | Assistant graphique d’installation |
+
+Aucune garantie de faisabilité. Toute expérimentation de démarrage physique reste soumise à autorisation explicite.

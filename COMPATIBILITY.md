@@ -1,0 +1,15 @@
+# Matrice de compatibilité
+
+| Fonction | M1 T8103, J313, sources paulsmir | M4 Pro T6040, J614sAP | Validation à obtenir |
+|---|---|---|---|
+| CPU | Profil invité fixé à 8 | 12 physiques relevés | Choisir les vCPU et vérifier MADT, GICR et démarrage secondaire |
+| Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
+| Interruptions | GICv3 virtuel | AICv3 indiqué sous Linux | Tester routage, temporisateurs et acquittement |
+| Firmware | Mu J313 | Paquet T604X non confirmé | Comparer DSC, FDF et ACPI |
+| Stockage | Pont NVMe autonome, AppleAns annoncé | NVMe et PCIe signalés sous Linux, DART à préciser | Commencer par un disque simulé |
+| Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |
+| Entrées et réseau | Clavier, pavé et Wi-Fi documentés | Clavier et Wi-Fi Linux, pavé à préciser | Vérifier les identifiants et pilotes Windows |
+| USB | Pas de transposition établie | USB2/3 des ports TB encore TBA chez Asahi | Éviter de dépendre d’un disque USB au premier test |
+| Windows | Autonome partiel rapporté | Aucun démarrage démontré ici | UEFI simulé puis WinPE |
+
+Sources : [audit J313](audit/windows.md), [Asahi M4](https://asahilinux.org/docs/platform/feature-support/m4/) et [noyau Asahi, branche asahi](https://github.com/AsahiLinux/linux/tree/asahi). Les indications linux-asahi signalent des travaux Linux, sans garantie de disponibilité dans une distribution ni de pilote NT. L’installateur Asahi est indiqué indisponible pour ce modèle. Examiner les DTS Apple, les pilotes irqchip, PCIe et NVMe à révision fixe avant de retenir des paramètres. Aucun arbre Linux local audité.

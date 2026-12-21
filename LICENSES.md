@@ -1,0 +1,8 @@
+# Licences
+
+Aucun code tiers intégré, aucune licence de publication choisie pour les composants OpenBoot. Conserver les avis et examiner les SPDX à chaque révision avant copie.
+
+- [Windows-on-M1](audit/windows.md) annonce MIT. Contrôler pilotes et composants graphiques séparément.
+- [m1n1](audit/m1n1.md) Asahi jusqu’à 1.9.9 sous MIT puis GPL-2.0-or-later. Ne pas présumer que des changements récents sont redistribuables sous MIT dans les forks.
+- [Mu et NT](audit/nt.md) licences multiples selon composant. Linux sous GPL-2.0-only avec exceptions et licences propres aux fichiers. Étudier les interfaces séparément.
+- [Autres projets](audit/others.md) inventaire préliminaire. Aucun droit de redistribution de Windows ou de firmware Apple présumé.

@@ -1,0 +1,9 @@
+# Tests du 21 décembre 2026
+
+`sh scripts/test.sh` reconstruit les objets puis lance neuf tests réussis.
+
+- C via ctypes sur macOS, cinq tests : profil réel enregistré, ordre inversé, variantes incompatibles, pointeur nul, adresses invalides ou dupliquées.
+- Comparaison de trois dépôts Git synthétiques, un test avec fichiers différents, identiques et absents.
+- Gitlinks synthétiques, trois tests couvrant conformité, origine différente et révision différente.
+
+Le test de profil vérifie une correspondance exacte avec la machine de laboratoire. Il ne valide aucun accès matériel. Les objets COFF et ELF ne sont pas exécutés. Aucun test QEMU, Windows, EL2 ou UEFI. Les identifiants Git générés pendant les tests sont artificiels.

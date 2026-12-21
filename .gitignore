@@ -1,0 +1,6 @@
+/build/
+/cache/
+/upstream/
+/.venv/
+__pycache__/
+.DS_Store
