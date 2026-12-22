@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec reprise EL2](#reprise-el2) compte 146 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec reprise et changement de page](#remap-el2) compte 156 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -155,4 +155,23 @@ Sept essais exécutent des instructions invitées. Ils couvrent la lecture rejou
 
 Le démarrage complet du scénario assisté suit neuf points entre la première lecture et l’instruction suivante. Le contrôle observe aussi la demande d’invalidation, compare le contexte invité avant et après ERET et vérifie le mot chargé. La commande UART consomme 26 octets. La sonde ACPI réussit une fois, puis le shell affiche de nouveau son invite. Les douze réservations HOB sont vérifiées dans la même exécution.
 
-La suite complète réussit avec 132 tests unitaires ou d’intégration, sept scénarios QEMU et sept démarrages Mu, soit 146 contrôles. Les onze tests du scénario de traduction ordinaire passent aussi sur la variante EL2 sans vecteur configuré. Cette répétition est exclue du total.
+Avant l’ajout du changement de page, la suite complète réussissait avec 132 tests unitaires ou d’intégration, sept scénarios QEMU et sept démarrages Mu, soit 146 contrôles. Les onze tests du scénario de traduction ordinaire passent aussi sur la variante EL2 sans vecteur configuré. Cette répétition est exclue du total.
+
+<a name="remap-el2"></a>
+
+## Changement de traduction à chaud · 22 décembre 2026
+
+Avec les prérequis de la [procédure EL2](#reprise-el2), la commande complète utilisant `OB_MU_RETRY=1` inclut désormais le [changement de page](audit/mu-remap.md). Pour isoler les contrôles de reprise et de changement de page, exécuter depuis la racine du dépôt les commandes suivantes.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=1 python3 -B tests/test_mu_retry.py build/ref.Kk25Pv -v
+OB_UC_EL2=1 python3 -B tests/test_mu_remap.py build/ref.Kk25Pv build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_remap.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+- Les 19 tests du gestionnaire comprennent les douze cas de reprise précédents et sept cas supplémentaires. Ces derniers vérifient les lectures et écritures, l’entrée absente au moment du TLBI, le témoin sans TLBI et quatre refus (bloc L2, lecture seule, mauvaise page d’origine et destination déjà directement accessible).
+- Deux essais exécutent le firmware jusqu’au chargement du champ vidéo dans PrePi. Avec TLBI, X8 vaut 0x85f000000. Dans la copie témoin sans TLBI, X8 vaut 0x85f004000. Ces deux essais s’arrêtent avant le stockage de la valeur et sont inclus dans les tests d’intégration.
+- Le huitième démarrage Mu exécute la séquence avec TLBI jusqu’au retour au shell après la sonde ACPI. Les deux copies des paramètres restent intactes.
+
+La suite complète a réussi avec **156 contrôles**, soit 141 tests unitaires ou d’intégration, sept scénarios QEMU et huit démarrages Mu. Une exécution lancée avant la fin des modifications du script a été écartée. Le total provient de la relance complète avec le script final.

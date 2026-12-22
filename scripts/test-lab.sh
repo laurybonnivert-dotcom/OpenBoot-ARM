@@ -55,7 +55,9 @@ for profile in j313 t6040-lab; do
                     python3 -B scripts/mu_stage2.py "$2" "$tree" "$OB_MU_UART" "$out"
                     if [ "${OB_MU_RETRY:-0}" = 1 ]; then
                         OB_UC_EL2=1 python3 -B tests/test_mu_retry.py "$2" -v
+                        OB_UC_EL2=1 python3 -B tests/test_mu_remap.py "$2" "$OB_MU_UART" -v
                         OB_UC_EL2=1 python3 -B scripts/mu_retry.py "$2" "$tree" "$OB_MU_UART" "$out"
+                        OB_UC_EL2=1 python3 -B scripts/mu_remap.py "$2" "$tree" "$OB_MU_UART" "$out"
                     fi
                 fi
             fi

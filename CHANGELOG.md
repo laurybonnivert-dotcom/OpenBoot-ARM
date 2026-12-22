@@ -99,3 +99,7 @@ Ajout d’une variante locale d’Unicorn, d’un gestionnaire AArch64 de labora
 ## 22 décembre · suivi du portage dans le README
 
 Le [README](README.md) regroupe l’état du banc, les critères par version, les défauts observés et les prochaines vérifications. Il distingue les neuf tests locaux des 146 contrôles de la configuration complète avec reprise EL2. Aucun changement de code ni de firmware.
+
+## 22 décembre · redirection de la page des paramètres de Mu en cours d’exécution
+
+Ajout du retrait de la traduction, de l’invalidation du TLB et de la publication de la nouvelle page dans le gestionnaire de laboratoire. Sept essais ARM64, deux lectures comparées dans PrePi et un huitième démarrage Mu portent la suite à 156 contrôles réussis. Le README distingue le résultat sur un seul cœur du travail restant sur hv_exc_sync.
