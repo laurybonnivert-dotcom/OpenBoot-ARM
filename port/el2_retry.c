@@ -13,13 +13,42 @@ extern bool hv_window_map_page(uint64_t ipa, uint64_t pa);
 extern void hv_window_sync(bool invalidated);
 extern volatile uint64_t retry_status;
 
-enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED };
+enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE };
 
 static __attribute__((noreturn)) void refuse(uint64_t reason)
 {
     retry_status = reason;
     __builtin_trap();
 }
+
+#ifdef REMAP_BOOT_ARGS
+#define BOOT_ARGS 0x8533e8000ull
+#define NEW_ARGS  0x840004000ull
+
+/* Un seul vCPU, deux tables L3 déjà préparées, aucune allocation en exception. */
+static inline void replace_args(void)
+{
+    uint64_t desc;
+    uint8_t shift;
+
+    if (!hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
+        shift != 14 || desc != (BOOT_ARGS | 0x7ff) ||
+        hv_stage2_get_leaf(NEW_ARGS, &desc, &shift))
+        refuse(BAD_SOURCE);
+
+    /* Break-before-make. Vider la traduction avant de publier la nouvelle. */
+    if (!hv_window_map_page(BOOT_ARGS, 0))
+        refuse(MAP_FAILED);
+    hv_window_sync(true);
+    if (hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
+        !hv_window_map_page(BOOT_ARGS, NEW_ARGS))
+        refuse(MAP_FAILED);
+    hv_window_sync(false);
+    if (!hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
+        shift != 14 || desc != (NEW_ARGS | 0x7ff))
+        refuse(MAP_FAILED);
+}
+#endif
 
 __attribute__((section(".text.entry")))
 void retry_adt(const uint64_t *regs)
@@ -46,9 +75,17 @@ void retry_adt(const uint64_t *regs)
         refuse(BAD_PC);
     if (hv_stage2_get_leaf(ADT, &desc, &shift))
         refuse(PRESENT);
+#ifdef REMAP_BOOT_ARGS
+    replace_args();
+#endif
     if (!hv_window_map_page(ADT, BACKING))
         refuse(MAP_FAILED);
+    /* L'ADT est absent depuis l'entrée. En mode remap le TLBI a déjà eu lieu. */
+#ifdef REMAP_BOOT_ARGS
+    hv_window_sync(false);
+#else
     hv_window_sync(true);
+#endif
     if (!hv_stage2_get_leaf(ADT, &desc, &shift) || shift != 14 || desc != (BACKING | 0x7ff))
         refuse(MAP_FAILED);
 

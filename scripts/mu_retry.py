@@ -20,13 +20,14 @@ HANDLER, STATUS = 0x2500000, 0x2504000
 FAULT_PC = BASE+0x11834
 
 
-def compile_handler():
+def compile_handler(*, remap=False):
     symbols = dict(hv_stage2_get_leaf=HOST+LEAF, hv_window_map_page=HOST+WINDOW,
                    hv_window_sync=HOST+SYNC, retry_status=STATUS)
     with tempfile.TemporaryDirectory(dir='build') as tmp:
         obj, elf, binary = [Path(tmp)/('retry.'+ext) for ext in ('o', 'elf', 'bin')]
         subprocess.run(['clang', '--target=aarch64-none-elf', '-O2', '-Wall', '-Wextra', '-Werror',
                         '-ffreestanding', '-mgeneral-regs-only', '-fno-stack-protector',
+                        *(['-DREMAP_BOOT_ARGS'] if remap else []),
                         '-c', 'port/el2_retry.c', '-o', obj], check=True)
         subprocess.run([LLVM/'rust-lld', '-flavor', 'gnu', '-Ttext='+hex(HANDLER),
                         '-e', 'retry_adt', '-o', elf, obj,
@@ -66,17 +67,22 @@ def status(vm):
 
 class Retry(Stage2):
     trace_prefix = 'retry.'
+    remap = False
+
+    def operations(self):
+        return [(HOST+WINDOW, (ADT, ADT_PAGE)), (HOST+SYNC, (1,))]
 
     def activate_guest(self):
         vm = self.vm
-        install(vm, compile_handler())
+        install(vm, compile_handler(remap=self.remap))
         require(call(vm, WINDOW, ADT, 0) == 1 and self.leaf(ADT) is None, 'retrait de la page ADT')
         # Adresses observées et état du gestionnaire (initial, occupé, terminé).
-        self.path = [(FAULT_PC, 0), (VECTOR+0x400, 0), (ENTRY, 0), (HANDLER, 0),
-                     (HOST+WINDOW, 1), (HOST+SYNC, 1), (RETURN, 2), (FAULT_PC, 2), (FAULT_PC+4, 2)]
+        self.path = [(FAULT_PC, 0, ()), (VECTOR+0x400, 0, ()), (ENTRY, 0, ()), (HANDLER, 0, ())]
+        self.path.extend((pc, 1, args) for pc, args in self.operations())
+        self.path.extend([(RETURN, 2, ()), (FAULT_PC, 2, ()), (FAULT_PC+4, 2, ())])
         self.step = 0
         self.h = [vm.hook_add(uni.UC_HOOK_CODE, self.observe, begin=a, end=a)
-                  for a in {address for address, _ in self.path}]
+                  for a in {address for address, _, _ in self.path}]
         super().activate_guest()
 
     def observe(self, vm, pc, size, data):
@@ -84,9 +90,10 @@ class Retry(Stage2):
             return
         mode = 5 if pc in (FAULT_PC, FAULT_PC+4) else 9
         require(vm.reg_read(arm.UC_ARM64_REG_PSTATE) & 0x1f == mode, 'niveau EL inattendu')
-        require((pc, status(vm)) == self.path[self.step], 'ordre ou état de reprise EL2')
-        if pc == HOST+SYNC:
-            require(vm.reg_read(arm.UC_ARM64_REG_X0) == 1, 'invalidation TLB absente')
+        expected, state, args = self.path[self.step]
+        require((pc, status(vm)) == (expected, state), 'ordre ou état de reprise EL2')
+        for index, value in enumerate(args):
+            require(vm.reg_read(arm.UC_ARM64_REG_X0+index) == value, 'argument de pagination EL2')
         if pc == FAULT_PC:
             regs = [arm.UC_ARM64_REG_X0+i for i in range(29)]
             regs.extend([arm.UC_ARM64_REG_FP, arm.UC_ARM64_REG_LR,

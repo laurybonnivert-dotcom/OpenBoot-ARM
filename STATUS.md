@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 146 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 156 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -79,3 +79,7 @@ Dans un [scénario distinct](audit/mu-stage2.md), les tables construites par m1n
 ## Exception de traduction et reprise du firmware
 
 En émulation, Mu [reprend une lecture interrompue](audit/mu-retry.md) après restauration de la première page ADT par un gestionnaire de laboratoire. Le vecteur EL2 de m1n1 sauvegarde le contexte et ERET relance la même instruction. Le shell exécute ensuite la sonde ACPI et revient à son invite. Une écriture, un défaut de permission ou une seconde faute arrêtent le scénario. La variante Unicorn dédiée et les deux adaptations de la copie RAM de m1n1 limitent ce résultat au banc.
+
+## Changement de traduction pendant PrePi
+
+Le [huitième démarrage Mu](audit/mu-remap.md) redirige une page de paramètres déjà utilisée. Après invalidation du TLB, Mu lit la nouvelle base vidéo et revient au shell après la sonde ACPI. En retirant le TLBI dans une copie RAM de test, le même code lit l’ancienne valeur. Ce témoin s’arrête immédiatement après la lecture. Le gestionnaire complet de m1n1 et le fonctionnement multicœur restent à vérifier.
