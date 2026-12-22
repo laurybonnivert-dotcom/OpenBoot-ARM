@@ -61,3 +61,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## Affinités invitées · 22 décembre 2026
 
 Sept nouveaux tests de tests/test_affinity.py utilisent la MADT expérimentale compilée. Ils vérifient les conversions, les entrées réordonnées, Aff3, les doublons, les cœurs hors ligne, les tables invalides et le rejet après une réinitialisation échouée. La suite comprend 74 tests et trois démarrages QEMU. Le scénario à 12 vCPU exige désormais le marqueur TRANSLATED.
+
+## Services et démarrage multicœur · 22 décembre 2026
+
+76 tests automatisés réussis, dont deux nouveaux tests des résultats des sondes UEFI. Cinq scénarios QEMU réussis avec OB_QEMU=1, soit 81 contrôles. Les trois démarrages EFI couvrent la publication et les services. Les deux essais autonomes PSCI contrôlent les réponses individuelles des douze vCPU et le cas négatif avec onze vCPU. Les tests de non-régression constatent l’absence de TCG2 et MP Services sur ce profil.

@@ -1,8 +1,12 @@
 /* QEMU-only ACPI publication test. No disk, network or variable services. */
 #include <Uefi.h>
+#include <PiDxe.h>
 #include <Guid/Acpi.h>
 #include <IndustryStandard/Acpi63.h>
 #include <Protocol/AcpiTable.h>
+#include <Protocol/MpService.h>
+#include <Protocol/Rng.h>
+#include <Protocol/Tcg2Protocol.h>
 #include "samples.h"
 #include "affinity.h"
 #include "irouter.h"
@@ -131,6 +135,47 @@ static VOID log_line(CHAR16 *line)
     st->ConOut->OutputString(st->ConOut, line);
 }
 
+/* Observe only the interfaces offered to this application in the marked VM. */
+static VOID services(VOID)
+{
+    EFI_GUID rng_id = EFI_RNG_PROTOCOL_GUID;
+    EFI_GUID mp_id = EFI_MP_SERVICES_PROTOCOL_GUID;
+    EFI_GUID tcg_id = EFI_TCG2_PROTOCOL_GUID;
+    EFI_RNG_PROTOCOL *rng = NULL;
+    EFI_MP_SERVICES_PROTOCOL *mp = NULL;
+    EFI_TCG2_PROTOCOL *tcg = NULL;
+    EFI_BOOT_SERVICES *bs = st->BootServices;
+    EFI_STATUS status = bs->LocateProtocol(&rng_id, NULL, (VOID **)&rng);
+    if (status == EFI_NOT_FOUND) log_line(L"OBDIAG RNG_ABSENT\r\n");
+    else if (EFI_ERROR(status) || !rng) log_line(L"OBDIAG RNG_ERROR\r\n");
+    else {
+        UINT8 bytes[32];
+        status = rng->GetRNG(rng, NULL, sizeof(bytes), bytes);
+        bs->SetMem(bytes, sizeof(bytes), 0);
+        log_line(EFI_ERROR(status) ? L"OBDIAG RNG_ERROR\r\n" : L"OBDIAG RNG_OK\r\n");
+    }
+    status = bs->LocateProtocol(&tcg_id, NULL, (VOID **)&tcg);
+    if (status == EFI_NOT_FOUND) log_line(L"OBDIAG TCG_ABSENT\r\n");
+    else if (EFI_ERROR(status) || !tcg) log_line(L"OBDIAG TCG_ERROR\r\n");
+    else {
+        EFI_TCG2_BOOT_SERVICE_CAPABILITY caps;
+        bs->SetMem(&caps, sizeof(caps), 0);
+        caps.Size = sizeof(caps);
+        status = tcg->GetCapability(tcg, &caps);
+        if (EFI_ERROR(status)) log_line(L"OBDIAG TCG_ERROR\r\n");
+        else log_line(caps.TPMPresentFlag ? L"OBDIAG TPM_PRESENT\r\n" : L"OBDIAG TPM_ABSENT\r\n");
+    }
+    status = bs->LocateProtocol(&mp_id, NULL, (VOID **)&mp);
+    if (status == EFI_NOT_FOUND) log_line(L"OBDIAG MP_ABSENT\r\n");
+    else if (EFI_ERROR(status) || !mp) log_line(L"OBDIAG MP_ERROR\r\n");
+    else {
+        UINTN total, enabled;
+        status = mp->GetNumberOfProcessors(mp, &total, &enabled);
+        log_line(!EFI_ERROR(status) && total == (partial_test ? 2 : 12) && enabled == total ?
+                 L"OBDIAG MP_OK\r\n" : L"OBDIAG MP_ERROR\r\n");
+    }
+}
+
 EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
 {
     (void)image;
@@ -141,6 +186,7 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
         log_line(L"OBVM REFUSED\r\n");
         return EFI_UNSUPPORTED;
     }
+    services();
     if (!partial_test) log_line(L"OBVM TRANSLATED\r\n");
     EFI_ACPI_TABLE_PROTOCOL *protocol = NULL;
     EFI_STATUS status = st->BootServices->LocateProtocol(&protocol_guid, NULL, (VOID **)&protocol);

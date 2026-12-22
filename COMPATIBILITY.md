@@ -4,7 +4,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 
 | Fonction | M1 T8103, J313, sources paulsmir | M4 Pro T6040, J614sAP | Validation à obtenir |
 |---|---|---|---|
-| CPU | Profil invité fixé à 8 | 12 physiques relevés | Choisir les vCPU et vérifier MADT, GICR et démarrage secondaire |
+| CPU | Profil invité fixé à 8 | 12 physiques relevés | Valider le chemin m1n1 après les [essais PSCI en VM](audit/qemu.md) |
 | Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
 | Interruptions | GICv3 virtuel | AICv3 relevé dans macOS | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
 | Firmware | Mu 4ce521db compilé, trois tables ACPI vérifiées | Aucun paquet T604X dans les révisions examinées | Définir les paramètres matériels T6040 et tester le démarrage |

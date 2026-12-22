@@ -1,0 +1,86 @@
+"""Start secondary CPUs in a diskless QEMU virt guest, independently of EDK2."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+QEMU = Path('cache/qemu-lab/current/out/qemu-system-aarch64')
+LLVM = Path('cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin')
+
+
+def build(out):
+    objects = []
+    for path in ('tests/qemu_smp.S', 'tests/qemu_smp.c', 'port/topology.c'):
+        obj = out / (Path(path).name + '.o')
+        sp.run(['clang', '--target=aarch64-none-elf', '-O2', '-mgeneral-regs-only',
+                '-mstrict-align', '-ffreestanding', '-fno-stack-protector', '-Iport',
+                '-Wall', '-Wextra', '-Werror', '-c', path, '-o', obj], check=True)
+        objects.append(obj)
+    sp.run([LLVM/'rust-lld', '-flavor', 'gnu', '-T', 'tests/qemu_smp.ld',
+            '-o', out/'probe.elf', *objects], check=True)
+
+
+def expected(folder):
+    table = (folder/'madt.aml').read_bytes()
+    pins = dict(s.split()[::-1] for s in Path('audit/t6040-acpi.sha256').read_text().splitlines())
+    if hashlib.sha256(table).hexdigest() != pins['madt.aml']:
+        raise ValueError('unexpected MADT')
+    rows = json.loads(Path('tests/j614s-cpus.json').read_text())
+    lines = ['SMP START']
+    for uid in range(12):
+        model = struct.unpack_from('<Q', table, 44 + 80*uid + 68)[0]
+        if rows[uid]['logical'] != uid:
+            raise ValueError('unexpected CPU fixture')
+        lines.append(f"CPU {uid:04x} {uid:04x} {model:08x} {rows[uid]['cpu_id']:04x}")
+    return lines + ['SMP COMPLETE']
+
+
+def run(out, complete, expected_lines):
+    cpus = '12,sockets=1,clusters=3,cores=4,threads=1' if complete else '11'
+    cmd = [QEMU, '-machine', 'virt,gic-version=3,virtualization=off,secure=off',
+           '-cpu', 'max', '-accel', 'tcg', '-m', '128M', '-smp', cpus, '-nodefaults',
+           '-no-user-config', '-nic', 'none', '-display', 'none', '-monitor', 'none',
+           '-serial', 'stdio', '-kernel', out/'probe.elf']
+    log = out / ('twelve.log' if complete else 'eleven.log')
+    with log.open('xb') as f:
+        proc = sp.Popen(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT)
+        try:
+            end = time.monotonic() + 15
+            while proc.poll() is None and time.monotonic() < end:
+                serial = log.read_bytes()
+                if serial.count(b'SMP ') >= 2 and serial.endswith(b'\n'):
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError(f'no completion in {log}')
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(5)
+                except sp.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+    lines = log.read_text().splitlines()
+    if lines and lines[-1].startswith('qemu-system-aarch64: terminating on signal 15'):
+        lines.pop()
+    if lines != expected_lines:
+        raise ValueError(f'{log}: {lines}')
+    print(f'{log}: {lines[-1]}', flush=True)
+
+
+def main(folder):
+    out = Path(tempfile.mkdtemp(dir='build', prefix='smp.'))
+    print(out, flush=True)
+    lines = expected(folder)
+    build(out)
+    run(out, True, lines)
+    run(out, False, ['SMP START', 'SMP MISSING_LAST'])
+
+
+if __name__ == '__main__':
+    main(Path(sys.argv[1]))

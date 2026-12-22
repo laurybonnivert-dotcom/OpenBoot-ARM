@@ -8,6 +8,21 @@ media, verify = lab['media'], lab['verify_events']
 
 
 class VmHarness(unittest.TestCase):
+    def test_service_profile(self):
+        check = lab['verify_services']
+        expected = [b'RNG_OK', b'TCG_ABSENT', b'MP_ABSENT']
+        for scenario in ('marked', 'partial'):
+            check(expected, scenario)
+            for trace in ([], expected[1:], [b'RNG_ERROR', *expected[1:]],
+                          [b'RNG_OK', b'TCG_ERROR', b'MP_ABSENT'], expected + [b'MP_OK']):
+                with self.assertRaises(ValueError):
+                    check(trace, scenario)
+
+    def test_no_control_probes(self):
+        lab['verify_services']([], 'control')
+        with self.assertRaises(ValueError):
+            lab['verify_services']([b'RNG_OK'], 'control')
+
     def test_medium(self):
         payload = bytes(range(251)) * 5
         disk = media(payload)

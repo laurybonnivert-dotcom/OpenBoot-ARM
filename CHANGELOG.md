@@ -59,3 +59,7 @@ Compilation de QEMU TCG sur le SSD externe et reconstruction hors ligne. Ajout d
 ## 22 décembre · affinités des CPU invités
 
 Ajout du convertisseur bidirectionnel par UID ACPI, liaison avec le calcul des cibles SPI dans l’application EFI et sept contrôles locaux. Lecture de la copie publiée dans la XSDT pendant le test à douze vCPU.
+
+## 22 décembre · services UEFI et démarrage multicœur
+
+Ajout des sondes RNG, TCG2 et MP Services à l’application de laboratoire. Compilation d’un programme de test EL1 pour QEMU virt avec une pile par vCPU et lancement par PSCI. Ajout du contrôle des douze réponses et du témoin à onze vCPU. Aucun appel de démarrage sur le matériel du Mac.

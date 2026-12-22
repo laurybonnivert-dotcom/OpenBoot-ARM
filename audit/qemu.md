@@ -37,3 +37,25 @@ Le module port/affinity.c indexe les deux MADT par UID ACPI, indépendamment de 
 Dans la VM à douze cœurs, le programme traduit chaque affinité de QEMU vers le modèle puis en sens inverse. Il calcule ensuite la cible de l’INTID 32 et contrôle la conversion du cpu-id obtenu en UID invité. Après installation, il utilise la copie OEM0 relue dans la XSDT. Le contrôle est répété après chaque modification de la liste de tables. Le marqueur TRANSLATED est émis après les douze allers-retours initiaux. Aucune interruption physique ou virtuelle n’est envoyée par ce test.
 
 Une initialisation échouée invalide la correspondance précédente. Les entrées absentes, désactivées, dupliquées, mal dimensionnées ou incompatibles sont refusées. La valeur de sortie en cas d’échec est UINT64_MAX afin de distinguer l’erreur du cœur zéro.
+
+## Services UEFI exposés à l’application
+
+Les deux scénarios marqués exécutent trois sondes avant la publication ACPI. Le scénario témoin sans marque ne lance aucune sonde.
+
+| Service | Mesure sur le firmware testé | Limite |
+|---|---|---|
+| EFI_RNG_PROTOCOL | GetRNG réussit pour 32 octets dans les deux VM, avec virtio-rng sur celle à douze vCPU et sans ce périphérique sur celle à deux vCPU | L’avertissement ArmTrngLib persiste. Le test ne détermine ni la source retenue ni la qualité de l’aléa. Les octets sont effacés sans journalisation. |
+| EFI_TCG2_PROTOCOL | LocateProtocol retourne EFI_NOT_FOUND | La configuration locale de QEMU indique TPM support NO. Aucun TPM virtuel n’est exercé. |
+| EFI_MP_SERVICES_PROTOCOL | LocateProtocol retourne EFI_NOT_FOUND | Le démarrage des processeurs secondaires est testé indépendamment avec PSCI. |
+
+Les assertions portent sur cette combinaison précise de versions et de périphériques. Un changement de profil déclenche une nouvelle vérification. Le succès de la suite n’établit pas la compatibilité Windows.
+
+## Exécution multicœur dans une VM distincte
+
+Le programme ELF ARM64 est chargé directement dans la RAM de QEMU virt avec 128 Mio de mémoire, sans disque, réseau, UEFI, m1n1 ni système invité. Il s’exécute au niveau EL1 sur le contrôleur PSCI simulé par QEMU TCG avec le conduit HVC. Les adresses de l’ELF et du port série sont propres à cette machine virtuelle. Ce programme ne doit jamais être chargé sur le Mac physique.
+
+Le premier CPU contrôle avec AFFINITY_INFO que chaque CPU secondaire est éteint avant CPU_ON. Chaque vCPU lit son MPIDR_EL1 virtuel, en extrait les affinités et publie dans un emplacement individuel le résultat, l’affinité de laboratoire et le cpu-id attendu. Les écritures et les lectures du drapeau de disponibilité utilisent les ordres release et acquire. Le CPU initial vérifie l’état en ligne et produit douze lignes. Le contrôleur Python compare chaque champ aux UID de QEMU, à la MADT compilée et au relevé J614sAP. Le programme teste la correspondance des identifiants, sans envoyer d’interruption entre cœurs.
+
+Dans le témoin à onze vCPU, la demande d’état pour l’UID 11 reçoit le code PSCI de paramètre invalide. Le seul résultat accepté est MISSING_LAST. Les deux scénarios ont été répétés trois fois avant la suite complète. Un premier essai s’était interrompu lors du formatage du premier enregistrement. Le désassemblage montrait une écriture non alignée. La compilation avec -mstrict-align a permis de terminer les deux scénarios.
+
+Les réponses des douze vCPU confirment l’exécution dans cette VM. Les MPIDR et le démarrage des cœurs du M4 Pro physique restent à valider.

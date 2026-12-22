@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 51 contrôles locaux et 23 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 53 contrôles locaux et 23 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -47,3 +47,7 @@ Trois essais QEMU supplémentaires passent sur le firmware générique EDK2. Le 
 ## Conversion des affinités en VM
 
 Les douze conversions aller-retour passent entre la MADT de QEMU et la table de laboratoire, y compris après sa publication comme OEM0. Le calcul du destinataire SPI retrouve les douze UID initiaux. Les tables actives du firmware et le pilote physique restent inchangés.
+
+## Exécution sur les douze vCPU QEMU
+
+Le banc PSCI indépendant d’UEFI a reçu douze réponses individuelles et détecté le dernier cœur manquant dans une VM à onze vCPU. La sonde UEFI confirme que GetRNG réussit malgré l’avertissement initial. Les protocoles TCG2 et MP Services sont absents sur la configuration testée. Voir [le rapport](audit/qemu.md).

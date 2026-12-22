@@ -95,6 +95,12 @@ def verify_events(events, scenario):
         require(events == [b'START', *sequence, b'RESTORED'], 'unexpected publication trace')
 
 
+def verify_services(diagnostics, scenario):
+    # Regression profile of this pinned EDK2 build. A change requires a new audit.
+    expected = [] if scenario == 'control' else [b'RNG_OK', b'TCG_ABSENT', b'MP_ABSENT']
+    require(diagnostics == expected, 'UEFI services differ from the measured profile')
+
+
 def run(out, scratch, scenario):
     log = out/(scenario+'.log')
     machine = 'virt,gic-version=3,acpi=on'
@@ -114,6 +120,8 @@ def run(out, scratch, scenario):
            '-drive', 'if=pflash,unit=1,format=raw,file='+str(varfile),
            '-drive', 'if=none,id=lab,format=raw,readonly=on,file=' +
            str(out/'fat.img'), '-device', 'virtio-blk-device,drive=lab']
+    if scenario == 'marked':
+        cmd += ['-object', 'rng-builtin,id=entropy', '-device', 'virtio-rng-device,rng=entropy']
     with log.open('xb') as f:
         proc = sp.Popen(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT)
         try:
@@ -135,8 +143,10 @@ def run(out, scratch, scenario):
                     proc.kill()
                     proc.wait()
     events = re.findall(rb'OBVM ([A-Z_]+)', log.read_bytes())
-    print(log, events, flush=True)
+    diagnostics = re.findall(rb'OBDIAG ([A-Z_]+)', log.read_bytes())
+    print(log, events, diagnostics, flush=True)
     verify_events(events, scenario)
+    verify_services(diagnostics, scenario)
 
 
 def main(tree, folder):
