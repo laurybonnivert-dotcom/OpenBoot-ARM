@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 from mu_boot import (ADT, ARGS, BASE, END, FB, RAM, adt, arm, check_stacks, live_tables,
-                     platform_vm, require, resources, tables, uni)
+                     map_ram, platform_vm, require, resources, tables, uni)
 from mu_console import Console, FD_UART, PS, STARTUP
 
 # Offsets de m1n1.bin du banc T6040, liés à son empreinte dans audit/t6040-lab.sha256.
@@ -62,7 +62,7 @@ def call(vm, offset, *args, limit=100000):
 
 
 def relocate(vm, image, profile=LAB):
-    vm.mem_map(HOST, 0x1000000)
+    map_ram(vm, HOST, 0x1000000)
     vm.mem_write(HOST, image)
     vm.reg_write(PS, 0x3c9)  # EL2h, DAIF masqué
     # Une écriture système après PSTATE actualise le niveau de traduction d’Unicorn.
@@ -145,7 +145,7 @@ def launch(vm, console, *, start=CALL, frame=0):
             vm.hook_del(hook)
 
 
-def main(*, stage2=None, probe_args=(), console_factory=None):
+def main(*, stage2=None, probe_args=(), console_factory=None, shared=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
@@ -155,7 +155,7 @@ def main(*, stage2=None, probe_args=(), console_factory=None):
     image = load_host(args.ref, profile)
     app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu, *probe_args], text=True).strip())
     disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
-    vm = platform_vm(disk, True, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
+    vm = platform_vm(disk, True, shared=shared, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
     relocate(vm, image, profile)
     if stage2:
         translation = stage2(vm)

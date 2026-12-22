@@ -59,9 +59,18 @@ def adt(lab, *, chosen=()):
     return node('device-tree', children=[node('cpus', children=cpus), node('chosen', chosen)])
 
 
-def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57):
+def map_ram(vm, address, length):
+    shared = getattr(vm, 'shared_ram', None)
+    if shared is None:
+        vm.mem_map(address, length)
+    else:
+        shared.map(vm, address, length)
+
+
+def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57, shared=None):
     vm = uni.Uc(uni.UC_ARCH_ARM64, uni.UC_MODE_ARM)
     vm.ctl_set_cpu_model(model)
+    vm.shared_ram = shared
     # EL1 AArch64 non sécurisé. Traduction par les tables construites par Mu.
     vm.cpr_write(3, 6, 1, 1, 0, 0x401)       # SCR_EL3.NS et RW
     vm.cpr_write(3, 4, 1, 1, 0, 1 << 31)     # HCR_EL2.RW
@@ -72,7 +81,7 @@ def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57):
                             (DISK, len(disk)+4096), (0x300000000, 4096),
                             (GIC36[0], 0x10000), (GIC36[1], (12 if lab else 8)*0x20000),
                             (0xf30000000, 0x10000), (PCI, 0x100000), (UART, 4096)]:
-        vm.mem_map(address, length)
+        map_ram(vm, address, length)
     vm.mem_write(PCI, b'\xff'*0x100000)  # bus vide
     vm.mem_write(GIC36[0]+4, struct.pack('<I', 0x7a001f))
     vm.mem_write(UART+16, b'\x06')

@@ -11,6 +11,10 @@ if [ -n "${OB_MU_UART:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
     echo "OB_MU_UART exige le FD témoin OB_MU_FD" >&2
     exit 2
 fi
+if [ -n "${OB_MU_PENDING:-}" ] && [ -z "${OB_MU_SMP:-}" ]; then
+    echo "OB_MU_PENDING exige le profil témoin OB_MU_SMP" >&2
+    exit 2
+fi
 if [ -n "${OB_MU_SMP:-}" ] && [ -z "${OB_MU_STOP:-}" ]; then
     echo "OB_MU_SMP exige le profil témoin OB_MU_STOP" >&2
     exit 2
@@ -83,6 +87,11 @@ for profile in j313 t6040-lab; do
                                 OB_UC_EL2=1 python3 -B tests/test_mu_fence.py "$OB_MU_SMP" -v
                                 OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_SMP" "$tree" "$OB_MU_UART" "$out" --recovery
                                 OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_SMP" "$tree" "$OB_MU_UART" "$out" --recovery --stalled
+                                if [ -n "${OB_MU_PENDING:-}" ]; then
+                                    OB_UC_EL2=1 python3 -B tests/test_mu_pending.py "$OB_MU_PENDING" -v
+                                    OB_UC_EL2=1 python3 -B tests/test_mu_parallel.py "$OB_MU_PENDING" "$tree" "$OB_MU_UART" "$out"
+                                    OB_UC_EL2=1 python3 -B tests/test_mu_parallel.py "$OB_MU_PENDING" "$tree" "$OB_MU_UART" "$out" --late
+                                fi
                             fi
                         fi
                     fi

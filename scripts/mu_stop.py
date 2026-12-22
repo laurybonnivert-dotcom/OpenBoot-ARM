@@ -18,6 +18,7 @@ class Linked(Sync):
                       0x63fe4, 0x6b290, 0x6004c, 0x46b18)
     handler = HOST+0x775c0
     seed_guest = True
+    expected_parked = 0
 
     def __init__(self, vm):
         # La relocalisation initiale inclut des pointeurs dans les vecteurs.
@@ -48,7 +49,8 @@ class Linked(Sync):
     def verify_guest(self):
         super().verify_guest()
         self.check_text()
-        require(self.vm.mem_read(ACTIVE, 4) == bytes(4) and u64(self.vm, OBSERVED) == 0,
+        require(self.vm.mem_read(ACTIVE, 4) == bytes(4) and
+                u64(self.vm, OBSERVED) == self.expected_parked,
                 'quarantaine inattendue')
         print('Reprise compilée dans m1n1, code intact après relocalisation')
 
