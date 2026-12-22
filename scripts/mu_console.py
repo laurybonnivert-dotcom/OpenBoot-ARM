@@ -30,6 +30,10 @@ class Console:
         vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.finish, begin=EOIR, end=EOIR)
 
     def write(self, vm, access, addr, size, value, user):
+        # Le hook précède le stockage. À la reprise, enregistrer cet octet une seule fois.
+        if not self.pending and not self.sent and self.tx.endswith(PROMPT):
+            vm.emu_stop()
+            return
         self.tx.append(value & 255)
         require(len(self.tx) <= 1024*1024, 'trace série trop longue')
 
@@ -60,8 +64,8 @@ class Console:
         vm = self.vm
         state = vm.reg_read(PS)
         resume = vm.reg_read(PC)
-        if state & 0x80 or self.sent != self.eoi:
-            vm.emu_start(resume, 0, timeout=5000)
+        if not self.pending or state & 0x80 or self.sent != self.eoi:
+            vm.emu_start(resume, 0, count=100000)
             return
         vector = vm.reg_read(arm.UC_ARM64_REG_VBAR_EL1)
         require(vector and (state & 15) == 5, 'vecteur IRQ EL1h indisponible')
@@ -74,7 +78,7 @@ class Console:
         vm.reg_write(arm.UC_ARM64_REG_ELR_EL1, resume)
         vm.reg_write(PS, state | 0x3c0)
         self.sent += 1
-        vm.emu_start(vector+0x280, 0, timeout=30000)
+        vm.emu_start(vector+0x280, 0, count=100000)
 
     def wait(self, condition, message, limit=200):
         for _ in range(limit):
@@ -85,23 +89,29 @@ class Console:
         raise ValueError(message)
 
     def run(self):
-        self.vm.emu_start(BASE, 0, timeout=500000)
-        for _ in range(60):
-            if b'[Bds]Booting Internal UEFI Shell' in self.tx:
-                break
-            self.vm.emu_start(self.vm.reg_read(PC), 0, timeout=500000)
-        else:
-            raise ValueError('shell UEFI non chargé')
-        self.wait(lambda: PROMPT in self.tx, 'invite série absente', 800)
+        # Le shell gère son propre compte à rebours. Ne livrer les IRQ
+        # simulées que pour la saisie après apparition de l’invite.
+        self.vm.emu_start(BASE, 0, timeout=30000000)
+        require(self.tx.endswith(PROMPT), 'invite série absente')
+        # Recompiler les blocs avec le compteur d’instructions actif à la reprise.
+        # Les délais courts en temps réel peuvent bloquer Unicorn pendant une IRQ.
+        self.vm.ctl_flush_tb()
+        require(b'[Bds]Booting Internal UEFI Shell' in self.tx, 'shell UEFI non chargé')
         require(b'Connect ConIn failed' not in self.tx, 'échec ConIn signalé par BDS')
         require(PASS not in self.tx and not self.consumed, 'exécution prématurée')
+        start = len(self.tx)
         self.queue(COMMAND)
         self.wait(lambda: not self.pending, 'commande non lue')
-        self.vm.emu_start(self.vm.reg_read(PC), 0, timeout=200000)
+        self.wait(lambda: COMMAND in self.tx[start:], 'écho incomplet')
+        require(b'OBPROBE.EFI' not in self.tx[:start] and self.tx[start:].count(b'OBPROBE.EFI') == 1,
+                'ouverture prématurée de la sonde')
         require(PASS not in self.tx and FAIL not in self.tx, 'sonde lancée avant Entrée')
+        enter = len(self.tx)
         self.queue(b'\r')
         self.wait(lambda: not self.pending and PASS+b'\r\n' in self.tx, 'sonde sans réponse')
         self.wait(lambda: PROMPT in self.tx.split(PASS, 1)[1], 'invite non rétablie')
+        opened = b"FSOpen: Open '" + COMMAND[4:] + b"' Success"
+        require(opened in self.tx[enter:self.tx.index(PASS)], 'chargement EFI absent')
         require(self.consumed == COMMAND+b'\r', 'octets UART incorrects')
         require(self.sent == self.ack == self.eoi > 0, 'IRQ incomplètes')
         require(self.tx.count(PASS) == 1 and FAIL not in self.tx, 'verdict non unique')

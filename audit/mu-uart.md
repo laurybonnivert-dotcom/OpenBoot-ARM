@@ -17,9 +17,9 @@ Le profil par défaut conserve [ses cinq sources](mu-profile.sha256). Avec `--ua
 9862cf32d404aa175bd7376459f733cbd90d2a58c45c83edeff815ab8e833561  J614s-lab.fd
 ```
 
-## Essais à exécuter
+## Essais exécutés
 
-Les deux tests ajoutés au banc Mu comparent les six sources, puis compilent les deux versions de SerialPortWrite devant des registres factices. Le témoin doit écrire quatre octets et renvoyer zéro. Le correctif doit renvoyer la longueur exacte de zéro à quatre octets, conserver les octets nuls et 0xff et respecter les deux états IRQ initiaux.
+Les deux tests ajoutés au banc Mu comparent les six sources, puis compilent les deux versions de SerialPortWrite devant des registres factices. Le témoin écrit quatre octets et renvoie zéro. Le correctif renvoie la longueur exacte de zéro à quatre octets, conserve les octets nuls et 0xff et respecte les deux états IRQ initiaux.
 
 ```sh
 . scripts/env.sh
@@ -28,4 +28,14 @@ python3 -B scripts/mu_console.py build/mu.anrejl4x build/mu-profile.x7xmff6l/J61
 
 Le support FAT16 du [banc existant](mu-boot.md) contient OBPROBE.EFI. Le seul ordre dans startup.nsh désactive l’écho. Après l’invite, le banc présente la commande dans le registre RX, attend sa lecture puis présente Entrée séparément. Il exige un verdict positif unique après Entrée et une nouvelle invite. Une trace locale reste sous build/. La [suite complète](../TESTS.md) conserve les témoins précédents.
 
-Unicorn 2.1.4 ne fournit pas au banc l’expiration périodique de CNTP. Le banc simule la livraison de l’IRQ 17 au vecteur EL1h de Mu et observe IAR et EOIR. Il laisse le gestionnaire invité et le pilote série consommer les données. Le premier essai sur le témoin a montré des acquittements sans lecture des caractères. Le nouveau FD reste à tester. Ce modèle ne valide ni le minutage physique, ni AICv3, ni la transition depuis m1n1, ni le clavier du Mac.
+Unicorn 2.1.4 ne fournit pas au banc l’expiration périodique de CNTP. Le banc simule la livraison de l’IRQ 17 au vecteur EL1h de Mu et observe IAR et EOIR. Il laisse le gestionnaire invité et le pilote série consommer les données. Le premier essai sur le témoin a montré des acquittements sans lecture des caractères. Le nouveau FD installe une seconde instance des protocoles de saisie simple et étendue. Le message d’échec de connexion ConIn disparaît. Ce modèle ne valide ni le minutage physique, ni AICv3, ni la transition depuis m1n1, ni le clavier du Mac.
+
+## Stabilisation et résultats
+
+Une injection dès le lancement du shell a provoqué une exception avant l’invite. Certaines reprises très courtes avec un délai en temps réel se sont bloquées dans Unicorn. Le scénario final laisse le shell terminer son compte à rebours. Il suspend la sortie au premier `Shell>`, vide le cache de traduction et reprend par tranches de 100 000 instructions. Il livre une interruption seulement si la file contient des octets et si le processeur peut la recevoir. Ce découpage sert à reproduire le test et ne mesure aucune fréquence matérielle.
+
+Trois exécutions isolées consécutives puis celle de la suite complète ont donné le même résultat. Chacune a consommé 25 octets de commande et un retour chariot, avec six interruptions livrées, six lectures IAR et six écritures EOIR. Le banc exige une séquence équilibrée et laisse le nombre d’interruptions varier.
+
+1. L’invite apparaît sans ouverture de la sonde. Le shell renvoie l’écho de `fs2:\EFI\BOOT\OBPROBE.EFI` avant la touche Entrée.
+2. Après Entrée, le journal confirme l’ouverture du fichier EFI. La sonde affiche 12 GICC et un espace GICR de 1,5 Mio, puis émet une seule fois `OB_MU_ACPI_12_OK`.
+3. L’invite réapparaît. Les traces restent dans le répertoire local ignoré par Git.

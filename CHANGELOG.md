@@ -82,4 +82,4 @@ Correction des noms ADT discontinus et génération de cinq sources Mu pour douz
 
 ## 22 décembre · variante UART de laboratoire
 
-Ajout d’une sixième source optionnelle au profil Mu, de deux tests de régression et d’un essai de saisie par UART avec interruption simulée. La construction de l’image a réussi. Le résultat de la saisie reste à mesurer.
+Ajout d’une sixième source optionnelle au profil Mu, de deux tests de régression et d’un essai de saisie par UART avec interruption simulée. La construction de l’image a réussi. Le shell reçoit la commande par UART et lance la sonde après Entrée. Les 112 contrôles passent en laboratoire.

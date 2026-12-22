@@ -90,7 +90,7 @@ Les sept nouveaux tests couvrent les empreintes des sources, le refus d’une en
 
 ## Console UART · 22 décembre 2026
 
-Compilation de la variante avec `bash scripts/mu-rebuild.sh --uart` réussie. Contrôle SHA-256 positif entre la VM et la copie locale. Les 109 contrôles précédents portent sur la révision antérieure. Les deux tests supplémentaires de test_mu_boot.py et le scénario OB_MU_UART restent à lancer.
+Compilation de la variante avec `bash scripts/mu-rebuild.sh --uart` réussie. Contrôle SHA-256 positif entre la VM et la copie locale. Les 112 contrôles passent avec les quatre options activées. Le total inclut 101 tests unitaires ou d’intégration, sept scénarios QEMU et quatre démarrages Mu. Le quatrième démarrage vérifie l’écho de la commande avant Entrée, le chargement de la sonde, la réponse ACPI unique et le retour à l’invite. Les trois répétitions isolées réussies ne sont pas ajoutées au total.
 
 Depuis la racine du projet, avec l’environnement de référence déjà assemblé, exécuter le [test isolé](audit/mu-uart.md) puis la suite complète.
 
