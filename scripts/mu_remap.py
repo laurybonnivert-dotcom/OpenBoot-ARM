@@ -46,7 +46,7 @@ class Remap(Retry):
     def read(self, vm, access, addr, size, value, data):
         if vm.reg_read(arm.UC_ARM64_REG_PSTATE) & 0x1f == 5:
             require(len(self.reads) < 100, 'lectures boot_args excessives')
-            self.reads.append((status(vm), addr, size))
+            self.reads.append((self.progress(), addr, size))
 
     def loaded(self, vm, pc, size, data):
         require(not self.loaded_fb and vm.reg_read(arm.UC_ARM64_REG_X8) == FB, 'ancienne base vidéo')

@@ -36,20 +36,21 @@ def check_lock(vm, locked):
 
 
 class Host:
-    def __init__(self, vm, code=None):
+    def __init__(self, vm, code=None, *, target=ABORT, extra_regs=None):
         self.shadow = {PMCR: 1, TIMER: 0}
         self.hooks = []
         self.seen = set()
         require(vm.mem_read(BRANCH, 4) == bl(DISPATCH), 'vecteur hv_exc_sync')
-        require(vm.mem_read(CALL_ABORT, 4) == bl(ABORT, CALL_ABORT), 'appel hv_handle_dabort')
+        require(vm.mem_read(CALL_ABORT, 4) == bl(target, CALL_ABORT), 'appel hv_handle_dabort')
         require(vm.mem_read(HOST+0x78a4, 4) == struct.pack('<I', 0xd500409f), 'PAN absent')
-        for offset, opcode in REGS.items():
+        for offset, opcode in {**REGS, **(extra_regs or {})}.items():
             pc = HOST+offset
             require(vm.mem_read(pc, 4) == struct.pack('<I', opcode), 'instruction système inattendue')
             self.hooks.append(vm.hook_add(uni.UC_HOOK_CODE, self.system, opcode, begin=pc, end=pc))
         for pc in (HOST+PRINT, KICK):
             self.hooks.append(vm.hook_add(uni.UC_HOOK_CODE, self.quiet, begin=pc, end=pc))
         if code is not None:
+            require(target == ABORT, 'double installation du gestionnaire')
             load_handler(vm, code)
             vm.mem_write(CALL_ABORT, bl(HANDLER, CALL_ABORT))
         vm.cpr_write(3, 4, 12, 0, 0, VECTOR)
@@ -93,9 +94,9 @@ class Sync(Remap):
         if pc == DISPATCH:
             check_lock(vm, False)
             self.ctx = vm.reg_read(arm.UC_ARM64_REG_X0)
-        elif pc in (HANDLER, ABORT, CALL_ABORT+4, EXIT):
+        elif pc in (self.handler, ABORT, CALL_ABORT+4, EXIT):
             check_lock(vm, True)
-            if pc in (HANDLER, ABORT):
+            if pc in (self.handler, ABORT):
                 require(self.host.shadow[PMCR] == 0, 'compteurs PMU actifs dans le gestionnaire')
             if pc != CALL_ABORT+4:
                 require(vm.reg_read(arm.UC_ARM64_REG_X0) == self.ctx, 'pointeur de contexte')

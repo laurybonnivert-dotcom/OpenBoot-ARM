@@ -7,10 +7,13 @@
 #define PREPI_LDR 0x8510c5834ull
 #define READ_SYS(name, var) __asm__ volatile ("mrs %0, " #name : "=r"(var))
 
+#ifndef OB_LINKED
+#define OB_LAB_TEXT
 /* Adresses résolues par le banc à partir de la révision m1n1 épinglée. */
 extern bool hv_stage2_get_leaf(uint64_t ipa, uint64_t *desc, uint8_t *shift);
 extern bool hv_window_map_page(uint64_t ipa, uint64_t pa);
 extern void hv_window_sync(bool invalidated);
+#endif
 extern volatile uint64_t retry_status;
 #ifdef CHAIN_DABORT
 extern bool hv_handle_dabort(uint64_t *ctx);
@@ -21,8 +24,8 @@ enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_F
 static bool refuse(uint64_t reason)
 {
     retry_status = reason;
-#ifdef CHAIN_DABORT
-    /* hv_exc_sync relaie l’échec au proxy. Le banc s’arrête à son entrée. */
+#if defined(CHAIN_DABORT) || defined(OB_LINKED)
+    /* L’appelant choisit le traitement terminal du refus. */
     return false;
 #else
     __builtin_trap();
@@ -34,7 +37,7 @@ static bool refuse(uint64_t reason)
 #define NEW_ARGS  0x840004000ull
 
 /* Un seul vCPU, deux tables L3 déjà préparées, aucune allocation en exception. */
-static inline bool replace_args(void)
+OB_LAB_TEXT static bool replace_args(void)
 {
     uint64_t desc;
     uint8_t shift;
@@ -59,9 +62,16 @@ static inline bool replace_args(void)
 }
 #endif
 
+#ifdef OB_LINKED
+OB_LAB_TEXT static bool retry_adt(struct exc_info *ctx)
+#else
 __attribute__((section(".text.entry")))
 bool retry_adt(uint64_t *regs)
+#endif
 {
+#ifdef OB_LINKED
+    const u64 *regs = ctx->regs;
+#endif
     uint64_t esr, far, hpfar, pc, ps, desc;
     uint8_t shift;
 
@@ -74,7 +84,10 @@ bool retry_adt(uint64_t *regs)
     READ_SYS(elr_el2, pc);
     READ_SYS(spsr_el2, ps);
 
-#ifdef CHAIN_DABORT
+#ifdef OB_LINKED
+    if (ctx->spsr != ps || ctx->elr != pc || ctx->esr != esr || ctx->far != far)
+        return refuse(BAD_ACCESS);
+#elif defined(CHAIN_DABORT)
     /* Préfixe de struct exc_info, après les 32 emplacements de registres. */
     if (regs[32] != ps || regs[33] != pc || regs[34] != esr || regs[35] != far)
         return refuse(BAD_ACCESS);
@@ -110,6 +123,6 @@ bool retry_adt(uint64_t *regs)
      * l’avancement d’ELR effectué dans hv_exc_sync. */
     return hv_handle_dabort(regs);
 #else
-    return true;  /* Retour direct à _hv_return sur le banc Cortex-A57. */
+    return true;
 #endif
 }

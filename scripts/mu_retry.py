@@ -78,6 +78,10 @@ def status(vm):
 class Retry(Stage2):
     trace_prefix = 'retry.'
     remap = False
+    handler = HANDLER
+
+    def progress(self):
+        return status(self.vm)
 
     def operations(self):
         return [(HOST+WINDOW, (ADT, ADT_PAGE)), (HOST+SYNC, (1,))]
@@ -86,7 +90,7 @@ class Retry(Stage2):
         install(self.vm, compile_handler(remap=self.remap))
 
     def route(self):
-        return [(HANDLER, 0, ())] + [(pc, 1, args) for pc, args in self.operations()]
+        return [(self.handler, 0, ())] + [(pc, 1, args) for pc, args in self.operations()]
 
     def activate_guest(self):
         vm = self.vm
@@ -107,7 +111,7 @@ class Retry(Stage2):
         mode = 5 if pc in (FAULT_PC, FAULT_PC+4) else 9
         require(vm.reg_read(arm.UC_ARM64_REG_PSTATE) & 0x1f == mode, 'niveau EL inattendu')
         expected, state, args = self.path[self.step]
-        require((pc, status(vm)) == (expected, state), 'ordre ou état de reprise EL2')
+        require((pc, self.progress()) == (expected, state), 'ordre ou état de reprise EL2')
         for index, value in enumerate(args):
             require(vm.reg_read(arm.UC_ARM64_REG_X0+index) == value, 'argument de pagination EL2')
         if pc == FAULT_PC:
@@ -128,7 +132,7 @@ class Retry(Stage2):
     def verify_guest(self):
         for h in self.h:
             self.vm.hook_del(h)
-        require(self.step == len(self.path) and status(self.vm) == 2, 'reprise EL2 absente')
+        require(self.step == len(self.path) and self.progress() == 2, 'reprise EL2 absente')
         super().verify_guest()
         print('Faute ADT → vecteur EL2 → page restaurée → ERET → même LDR exécuté')
 

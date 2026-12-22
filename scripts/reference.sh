@@ -13,11 +13,16 @@ tar xf "$out/headers.tar" -C "$out"
 git -C upstream/paulsmir/m1n1_windows archive "$pin" > "$out/source.tar"
 tar xf "$out/source.tar" -C "$out/m1n1_windows"
 tag=$pin
-if [ "${1:-}" = t6040-lab ]; then
+profile=${1:-}
+if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ]; then
     shift
     git apply --directory="$out/m1n1_windows" port/t6040.patch
     set -- RELEASE=1 EXTRA_CFLAGS=-DTARGET=T6040 "$@"
-    tag="$pin-openboot-t6040-lab"
+    tag="$pin-openboot-$profile"
+    if [ "$profile" = t6040-stop ]; then
+        git apply --directory="$out/m1n1_windows" port/el2_stop.patch
+        cp port/el2_stop.h port/el2_retry.c "$out/m1n1_windows/src/"
+    fi
 fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
