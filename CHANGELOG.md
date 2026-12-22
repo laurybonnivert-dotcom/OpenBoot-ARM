@@ -123,3 +123,7 @@ Le [banc de démarrage](audit/mu-start.md) exécute hv_start depuis son entrée,
 ## 22 décembre · vGIC T6040 et initialisation de l’hyperviseur
 
 Le profil t6040-stop configure les bases et les douze affinités du vGIC, vérifie la publication de l’ADT hôte et met le CPU en quarantaine en cas d’erreur. Le [parcours depuis hv_init](audit/mu-init.md) atteint le shell de Mu en émulation avec les services de plateforme simulés. Les images du profil ont été reconstruites et leurs empreintes mises à jour. Treize tests supplémentaires et un démarrage de Mu portent la suite à 214 contrôles.
+
+## 22 décembre · initialisation PSCI du T6040
+
+Le [profil J614s](audit/mu-psci.md) exécute hv_psci_init dans m1n1 et contrôle les domaines, les affinités et les appels CPU_ON et AFFINITY_INFO. Les onze secondaires atteignent chacun une instruction EL1 dans un test séquentiel. Les deux compilations concordent. Quatorze nouveaux tests portent la suite à 228 contrôles. Les appels interprocesseurs sont simulés.

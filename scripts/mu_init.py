@@ -9,8 +9,12 @@ from mu_start import QUEUES, TICK, VGIC, X0, Start
 from mu_sync import u64
 
 HV_INIT, ROUTES, WRITE_HCR, INVALIDATE = 0x18068, 0x2b984, 0x18168, 0x182ec
-PCIE, USB, SMP, WFE, WDT, INPUT, PSCI = 0x53e34, 0x5c690, 0x58e74, 0x598b0, 0x3cf64, 0x2c3bc, 0x3d95c
-STUBS = (PCIE, USB, SMP, WFE, WDT, INPUT, PSCI)
+PCIE, USB, SMP, WFE, WDT, INPUT, PSCI = 0x54808, 0x5d064, 0x59848, 0x5a284, 0x3cf64, 0x2c3bc, 0x3db28
+MALLOC, DOMAINS, LIMITS = 0x690fc, 0x3e540, 0x3e700
+LOCKS = HOST+0xc70000
+CORE_DATA, CLUSTERS, CORE_COUNT = HOST+0xba9450, HOST+0xba9750, HOST+0xba9760
+CPU_NODES, PARENTS = HOST+0xba9800, HOST+0xbaa434
+STUBS = (PCIE, USB, SMP, WFE, WDT, INPUT)
 VBAR, HACR_READ, HACR_WRITE = 0x181a0, 0x181a8, 0x181b8
 OPCODES = {WRITE_HCR: 0xd51c1108, VBAR: 0xd51dc008, HACR_READ: 0xd53c11e8,
            HACR_WRITE: 0xd51c11e8, INVALIDATE: 0xd50c839f}
@@ -18,7 +22,7 @@ CNTHCTL = (3, 4, 14, 1, 0)
 # MRS X0, ID_AA64MMFR0_EL1 dans PrePi et ID_AA64PFR0_EL1 dans DXE.
 ID_READS = {BASE+0x12284: (0xd5380700, 7), 0x9fd8eeeac: (0xd5380400, 4)}
 ORDER = (HV_INIT, PCIE, USB, SMP, WFE, WDT, INIT, ROUTES, INPUT, WRITE_HCR,
-         VBAR, HACR_READ, HACR_WRITE, PSCI, VGIC, QUEUES, INVALIDATE)
+         VBAR, HACR_READ, HACR_WRITE, PSCI, MALLOC, DOMAINS, LIMITS, VGIC, QUEUES, INVALIDATE)
 
 
 class Init(Start):
@@ -34,7 +38,11 @@ class Init(Start):
         require(vm.reg_read(PS) & 31 == 9, 'hv_init hors EL2h')
         off = pc-HOST
         self.visits.append(off)
-        if off in STUBS:
+        if off == MALLOC:
+            require(vm.reg_read(X0) == 64, 'taille des verrous PSCI')
+            vm.reg_write(X0, LOCKS)
+            vm.reg_write(PC, vm.reg_read(arm.UC_ARM64_REG_LR))
+        elif off in STUBS:
             if off == INPUT:
                 # Échec de la prévalidation SPI.
                 vm.mem_write(vm.reg_read(X0), struct.pack('<3I', 0, 2, 2))
@@ -67,9 +75,27 @@ class Init(Start):
         require(tuple(self.visits) == ORDER, 'ordre de hv_init')
         self.interval = u64(vm, TICK)
 
+    def check_psci(self):
+        vm = self.vm
+        for ptr, expected in ((CLUSTERS, 3), (CORE_COUNT, 12)):
+            require(vm.mem_read(ptr, 4) == struct.pack('<I', expected), 'taille topologie PSCI')
+        for i in range(4):
+            require(struct.unpack('<qi', vm.mem_read(LOCKS+16*i, 12)) == (-1, 0), 'verrou PSCI')
+            domain = struct.unpack('<IIIBBH', vm.mem_read(PARENTS+16*i, 16))
+            expected = (0, 12, 0xffffffff, 0, 2, 0) if not i else (
+                (i-1)*4, 4, 0, 0 if i == 1 else 2, 1, i)
+            require(domain == expected, 'domaine PSCI')
+        for i, affinity in enumerate(self.affinities):
+            node = struct.unpack('<QI', vm.mem_read(CPU_NODES+128*i, 12))
+            require(node == (affinity | 1 << 31, 1+i//4), 'MPIDR ou parent PSCI')
+            data = struct.unpack('<8I', vm.mem_read(CORE_DATA+32*i, 32))
+            require(data == (int(i != 0), 3, 2 if i else 0, i, i//4, 0, affinity & 0xffff, i%4),
+                    'état initial du CPU PSCI')
+
     def setup_hv(self):
         vm = self.vm
         self.check_registers(True)
+        self.check_psci()
         require(self.hacr == 1 << 56, 'HACR de hv_init')
         hz = vm.cpr_read(3, 3, 14, 0, 0)
         require(0 < self.interval == hz//5000 and
@@ -99,7 +125,7 @@ class Init(Start):
     def verify_guest(self):
         super().verify_guest()
         require(self.id_reads == set(ID_READS), 'lectures ID manquantes')
-        print('hv_init → stage 2, vGIC, minuteur → hv_start (plateforme simulée)')
+        print('hv_init → stage 2, PSCI, vGIC, minuteur → hv_start (plateforme simulée)')
 
 
 if __name__ == '__main__':

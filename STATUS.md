@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 214 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 228 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -102,4 +102,8 @@ Le [douzième démarrage de Mu](audit/mu-start.md) part de la première instruct
 
 ## Entrée de hv_init
 
-Le [treizième démarrage de Mu](audit/mu-init.md) passe par hv_init, le chargement assisté et hv_start. m1n1 configure les tables, les files et les douze redistributeurs T6040, puis calcule les délais. Trois retours négatifs de hv_init bloquent le lancement. Le shell et la sonde ACPI fonctionnent sur un seul CPU émulé. Les réponses SMP et PSCI, deux lectures ID, l’accès au minuteur et les IRQ restent assistés. Le plan du vGIC 42 bits reste à raccorder à Mu.
+Le [treizième démarrage de Mu](audit/mu-init.md) passe par hv_init, le chargement assisté et hv_start. m1n1 configure les tables, les files et les douze redistributeurs T6040, puis calcule les délais. Trois retours négatifs de hv_init bloquent le lancement. Le shell et la sonde ACPI fonctionnent sur un seul CPU émulé. La réponse SMP, deux lectures ID, l’accès au minuteur et les IRQ restent assistés. Le plan du vGIC 42 bits reste à raccorder à Mu.
+
+## PSCI et démarrage des secondaires
+
+Le [profil PSCI J614s](audit/mu-psci.md) valide le lien entre les nœuds de l’arbre matériel, les douze domaines CPU et les affinités du vGIC. Le banc surveille les réservations et les confirmations de CPU_ON. Dans un essai séparé du shell, les onze secondaires franchissent ERET à tour de rôle et vérifient leur argument en EL1h. Le gestionnaire SMC est appelé directement, le transport SMP est simulé et hv_init_secondary reste à exécuter. Le lancement concurrent de Mu reste ouvert.

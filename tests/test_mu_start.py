@@ -23,7 +23,7 @@ class Publication(unittest.TestCase):
         vm = platform_vm(bytes(4096), True, model=Start.cpu_model)
         relocate(vm, load_host(REF, Start.profile), Start.profile)
         stage = Start(vm)
-        call(vm, 0x769c0, ALIAS, HOST_TREE, BLOCK, limit=500000)
+        call(vm, 0x773a8, ALIAS, HOST_TREE, BLOCK, limit=500000)
         for offset in (0, BLOCK-PAGE):
             self.assertEqual(stage.leaf(ALIAS+offset), (HOST_TREE | 0x7fd, 25))
         self.assertIsNone(stage.leaf(ALIAS+BLOCK))
@@ -126,7 +126,7 @@ class Startup(unittest.TestCase):
             cpu.reg_write(X0, 0xffffffff)
 
         # Refus même si les deux descripteurs sont valides.
-        ret = HOST+0x76a1c
+        ret = HOST+0x77404
         self.vm.hook_add(uni.UC_HOOK_CODE, error, begin=ret, end=ret)
         self.quarantine([START, MAP], HOST_TREE | 0x7ff, (HOST_TREE+PAGE) | 0x7ff)
 

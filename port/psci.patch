@@ -1,0 +1,112 @@
+--- a/src/hv.h
++++ b/src/hv.h
+@@ -163,5 +163,6 @@
+ //
+
+-void hv_psci_init(void);
++bool hv_psci_init(void);
++bool ob_psci_ready(void);
+ #ifdef ENABLE_VGIC_MODULE
+ void hv_vgicv3_init(void);
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -207,4 +207,13 @@
+ #include "pmgr_ps_unused.h"
+ #endif
++#ifdef ENABLE_VGIC_MODULE
++__attribute__((noinline, section(".ob_lab")))
++static void ob_init_vgic(void)
++{
++    hv_vgicv3_init();
++    init_vgic_irq_queues();
++}
++#endif
++
+ bool hv_init(void)
+ {
+@@ -331,5 +340,6 @@
+     //
+     printf("DEBUG: setting up PSCI\n");
+-    hv_psci_init();
++    if (!hv_psci_init())
++        return false;
+ #ifdef ENABLE_VGIC_MODULE
+     //
+@@ -338,6 +348,5 @@
+
+     //
+-    hv_vgicv3_init();
+-    init_vgic_irq_queues();
++    ob_init_vgic();
+     //
+ #endif
+@@ -600,4 +609,12 @@
+ }
+
++__attribute__((noinline, section(".ob_lab")))
++static void ob_secondary_guest(u64 x0, u64 x1, u64 x2, u64 x3, void *entry)
++{
++    if (chip_id == T6040 && !ob_psci_ready())
++        hv_quarantine_guest();
++    hv_enter_guest(x0, x1, x2, x3, entry);
++}
++
+ static void hv_enter_secondary(struct hv_secondary_launch_context *launch)
+ {
+@@ -608,5 +625,5 @@
+
+     printf("HV: Secondary %d consumed entry=%p x0=0x%lx\n", smp_id(), entry, regs[0]);
+-    hv_enter_guest(regs[0], regs[1], regs[2], regs[3], entry);
++    ob_secondary_guest(regs[0], regs[1], regs[2], regs[3], entry);
+
+     spin_lock(&bhl);
+--- a/src/hv_psci.c
++++ b/src/hv_psci.c
+@@ -308,5 +308,9 @@
+ //
+
+-void hv_psci_init(void) {
++#include "psci_t6040.h"
++
++bool hv_psci_init(void) {
++    if (chip_id == T6040)
++        return ob_psci_init();
+     //
+     // Save number of cores/clusters for PSCI
+@@ -356,4 +360,6 @@
+          topology_tree = apple_t6021_power_domain_tree_descriptor;
+          break;
++      default:
++         return false;
+     }
+     printf("PSCI DEBUG: topology tree selected\n");
+@@ -503,5 +509,5 @@
+     hv_psci_set_power_domains_to_on_state(PSCI_MAX_POWER_LEVEL);
+
+-    return;
++    return true;
+
+ }
+@@ -519,5 +525,5 @@
+    unsigned int cpu_index;
+    int j;
+-   unsigned int nodes_index[PSCI_MAX_POWER_LEVEL];
++   unsigned int nodes_index[PSCI_MAX_POWER_LEVEL] = {~0U, ~0U};
+    unsigned int temp_index[PSCI_MAX_POWER_LEVEL];
+
+@@ -551,5 +557,5 @@
+       //printf("PSCI DEBUG: setting CPU node MPIDR to 0\n");
+       psci_cpu_nodes[node_index].mpidr = 0;
+-      cpu_data = psci_cpu_data_array;
++      cpu_data = &psci_cpu_data_array[node_index];
+       //printf("PSCI DEBUG: setting CPU node affinity state to OFF\n");
+       cpu_data->affinity_state = AFFINITY_STATE_OFF;
+@@ -1724,4 +1730,8 @@
+
+ bool hv_handle_psci_smc(struct exc_info *ctx) {
++   if (chip_id == T6040) {
++      ctx->regs[0] = ob_psci_request(ctx->regs);
++      return true;
++   }
+    uint64_t psci_func_id = ctx->regs[0]; //PSCI function ID to be called will always be in X0.
+    int retval;

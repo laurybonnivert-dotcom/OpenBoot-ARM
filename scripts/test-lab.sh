@@ -70,6 +70,7 @@ for profile in j313 t6040-lab; do
                             OB_UC_EL2=1 python3 -B tests/test_mu_start.py "$OB_MU_STOP" "$OB_MU_UART" -v
                             OB_UC_EL2=1 python3 -B scripts/mu_start.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
                             OB_UC_EL2=1 python3 -B tests/test_mu_init.py "$OB_MU_STOP" "$OB_MU_UART" -v
+                            OB_UC_EL2=1 python3 -B tests/test_mu_psci.py "$OB_MU_STOP" -v
                             OB_UC_EL2=1 python3 -B scripts/mu_init.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
                         fi
                     fi

@@ -7,16 +7,16 @@ from mu_sync import Host, PMCR, READ_BIT, Sync, u64
 
 ACTIVE, OBSERVED = HOST+QUARANTINE, HOST+0x109f48
 ARMED, STATUS = HOST+0x11fd98, HOST+0x11fd90
-RETRY = HOST+0x76c34
-STOP_REGS = {0x76c00: PMCR, 0x76c1c: PMCR ^ READ_BIT}
+RETRY = HOST+0x77694
+STOP_REGS = {0x77660: PMCR, 0x7767c: PMCR ^ READ_BIT}
 TEXT_SIZE = 0x78000
 
 
 class Linked(Sync):
     trace_prefix = 'linked.'
-    profile = Profile('audit/t6040-stop.sha256', 0x8ba80, 0x90fd0, 0x59be4, 0x43418,
-                      0x63610, 0x6a8bc, 0x5f678, 0x46144)
-    handler = HOST+0x76b60
+    profile = Profile('audit/t6040-stop.sha256', 0x8bad0, 0x91020, 0x5a5b8, 0x43dec,
+                      0x63fe4, 0x6b290, 0x6004c, 0x46b18)
+    handler = HOST+0x775c0
     seed_guest = True
 
     def __init__(self, vm):
