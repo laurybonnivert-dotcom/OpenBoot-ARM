@@ -63,3 +63,16 @@ Remplacer le second chemin par le dossier affiché par la première commande. Po
 Depuis la racine, `python3 -B scripts/topology.py --probe` relit uniquement les propriétés CPU sélectionnées sur le J614sAP. Le test hors ligne utilise tests/j614s-cpus.json. Lancer `sh scripts/test-lab.sh build/mu.anrejl4x` en remplaçant le dernier argument par l’arbre de repli assemblé. La commande construit les volumes de test J313 et T6040 séparément. Pour le second seul, utiliser `sh scripts/acpi-volume.sh build/mu.anrejl4x t6040-lab`. Les fichiers .fv sont non amorçables.
 
 Pour vérifier le sélecteur PCIe seul, exécuter `python3 -B tests/test_pcie.py`. Le test lit les objets Git des deux clones NT et Asahi sans accès réseau. Sur le Mac de référence, `python3 -B scripts/pcie_probe.py | diff -u tests/j614s-apcie0.json -` permet de comparer le relevé actuel.
+
+## Émulation des fonctions ARM64
+
+Sur le Mac de laboratoire avec CMake, Clang, Python 3 et les outils LLVM de Rust déjà préparés, lancer une première fois `sh scripts/build-emulator.sh`. Le script récupère Unicorn 2.1.4 et Ninja 1.13.0 si nécessaire et construit uniquement la cible AArch64 dans cache. Aucun paquet système installé. Deux adaptations locales permettent le nom de volume avec deux-points sous Ninja et le repli de détection de cache sur macOS. Le binaire précompilé avait déclenché SIGILL lors de cette détection.
+
+Une fois les dépendances disponibles, la suite fonctionne hors ligne. Remplacer les chemins par ceux de la référence Mu de repli et de la compilation `sh scripts/reference.sh t6040-lab`.
+
+```sh
+. scripts/env.sh
+sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Sans second paramètre, la suite conserve les 32 contrôles sans Unicorn. Pour limiter l’essai aux sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.

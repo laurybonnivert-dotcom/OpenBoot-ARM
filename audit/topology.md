@@ -11,3 +11,19 @@ Le relevé filtré vient de IODeviceTree sur Mac16,8. Les valeurs reg et cpu-id 
 Dans la révision 57541fa9, smp.c indexe sa table par cpu-id. hv_vgic.c utilise smp_get_mpidr(cpu_num) pour construire GICR_TYPER et smp_get_id pour le sens inverse. Une boucle directe de 0 à 11 avec ce relevé manquerait les CPU 12 et 13 et viserait deux emplacements absents. Le cas T6040 est commenté dans hv_vgicv3_init. Aucun profil de démarrage T6040 n’est actif dans cette fonction. Vérifier également PSCI, les IPI et les références à smp_get_mpidr dans hv_exc.c avant intégration.
 
 Les bases invitées proposées sont celles du profil 42 bits de m1n1. GICD à 0x5000000000, GICR à 0x5100000000 sur 0x180000 octets, ITS à 0x5200000000. Les IRQ PMU sont laissées à zéro. Les temporisateurs et l’interruption de maintenance sont hérités de la référence M1. Ces valeurs ne sont pas validées sur le M4 Pro. Les tables modifiées restent dans build et ne remplacent ni le FD J313 ni les sources Mu.
+
+## Émulation AArch64 sur données contrôlées
+
+Le banc charge quatre fonctions du m1n1.bin du prototype, aux offsets vérifiés dans deux éditions de liens. Il fournit une table de 24 emplacements en mémoire virtuelle. Seules les douze positions indiquées par le relevé CPU sont remplies avec les affinités de la MADT expérimentale. Le code C de port est lié séparément. Chaque appel est limité à 2 048 instructions et doit rejoindre son adresse de retour.
+
+| vCPU | Lecture directe de la table simulée | Emplacement après conversion | Affinité attendue |
+|---|---|---|---|
+| 0 à 7 | conforme | 0 à 7 | conforme à la MADT |
+| 8 | 0, emplacement vide | 10 | 0x10200 |
+| 9 | 0, emplacement vide | 11 | 0x10201 |
+| 10 | 0x10200 | 12 | 0x10202 |
+| 11 | 0x10201 | 13 | 0x10203 |
+
+Dans ce scénario, smp_get_id renvoie 0 pour une affinité inconnue et pour le premier cœur. La fonction de laboratoire ob_checked_vcpu écarte les numéros hors profil et compare les quatre champs d’affinité avec la valeur relue sur le candidat. Cette vérification suppose une table initialisée, avec des affinités uniques dans le même espace de numérotation. Avant de lier le modèle à l’hyperviseur, il faudra distinguer les affinités physiques de celles exposées à l’invité et vérifier les CPU réellement en ligne.
+
+Les autres appels vérifient le rôle initial, le décodage des douze plages GICR et le calcul des indices PCIe. Aucun contrôleur n’est émulé. Aucune instruction de démarrage, d’initialisation EL2 ou d’accès au matériel n’est lancée.

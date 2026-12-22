@@ -16,7 +16,10 @@ for profile in j313 t6040-lab; do
             python3 -B tests/test_acpi.py "$out" ;;
         t6040-lab)
             (cd "$out" && shasum -a 256 -c ../../audit/t6040-acpi.sha256)
-            python3 -B tests/test_topology.py "$out" ;;
+            python3 -B tests/test_topology.py "$out"
+            if [ -n "${2:-}" ]; then
+                python3 -B tests/test_arm64.py "$2" "$out" -v
+            fi ;;
     esac
 done
 python3 -B tests/test_pcie.py
