@@ -2,13 +2,15 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 228 contrôles réussis**
+**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 228 contrôles réussis sur la dernière version validée**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
 Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur **un seul cœur émulé**. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
+
+**En attente de validation sur cette branche.** Quatre [scénarios d’initialisation secondaire](audit/mu-secondary.md) doivent vérifier que m1n1 restaure les tables mémoire, le vGIC et le minuteur avant le passage en EL1. Le total de 228 exclut ces scénarios.
 
 ## État actuel
 
@@ -55,7 +57,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Poursuivre l’initialisation.** Acheminer une demande PSCI depuis EL1 via le vecteur SMC, exécuter `hv_init_secondary` et tester la perte de confirmation d’un cœur.
+1. **Poursuivre l’initialisation.** Acheminer une demande PSCI depuis EL1 via le vecteur SMC, valider `hv_init_secondary` sur le banc et tester la perte de confirmation d’un cœur.
 2. **Étendre le test mémoire.** Vérifier sur plusieurs cœurs les invalidations du TLB, la libération du verrou et la quarantaine en cas d’échec.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).

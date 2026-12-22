@@ -274,3 +274,20 @@ Les [14 nouveaux tests](tests/test_mu_psci.py) se répartissent en deux groupes.
 - Huit essais du gestionnaire compilé vérifient les fonctions annoncées, les douze affinités, les cibles inconnues, un hôte indisponible, deux adresses invalides, la largeur SMC32, une entrée secondaire non demandée et les onze transferts SMC64 séquentiels. Ce dernier essai vérifie les réponses OFF, ON_PENDING et ON, la destination SMP, la pile EL2 et l’argument reçu par le microprogramme.
 
 La [suite PSCI](audit/mu-psci.md) porte le total à **228 contrôles**, soit 208 tests unitaires ou d’intégration, sept scénarios QEMU et treize démarrages Mu. Les onze transferts forment un seul test. Le shell de Mu s’exécute encore sur un seul cœur.
+
+<a name="secondary-el2"></a>
+
+## Initialisation secondaire · scénarios non exécutés
+
+Utiliser la [procédure du profil compilé](#stop-el2) avec la même image t6040-stop, son ELF brut et le FD UART du banc. Remplacer les chemins par ceux de la construction locale. Les commandes ci-dessous partent de la racine du dépôt.
+
+```sh
+. scripts/env.sh
+python3 -B scripts/upstream-status.py
+OB_UC_EL2=1 python3 -B tests/test_mu_psci.py build/ref.SdBKqs -v
+OB_UC_EL2=1 python3 -B tests/test_mu_secondary.py build/ref.SdBKqs build/mu-profile.x7xmff6l/J614s-lab.fd -v
+```
+
+Le [nouveau test](tests/test_mu_secondary.py) utilise llvm-nm pour vérifier les symboles de m1n1-raw.elf et compare le premier appel de hv_init_secondary au code de m1n1.bin contrôlé par empreinte. Les cas attendus sont les onze passages successifs, le rétablissement du bit WFI, le rejet par le banc d’une racine VTTBR_EL2 incorrecte et la détection d’une période de minuteur empruntée au CPU 0.
+
+Après ces essais, relancer la suite complète avec OB_MU_STOP et OB_MU_RETRY. Le [périmètre du test](audit/mu-secondary.md) précise les simulations qui restent nécessaires. Conserver le décompte historique jusqu’à obtention du journal complet.

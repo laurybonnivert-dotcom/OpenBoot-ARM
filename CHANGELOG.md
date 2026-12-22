@@ -127,3 +127,7 @@ Le profil t6040-stop configure les bases et les douze affinités du vGIC, vérif
 ## 22 décembre · initialisation PSCI du T6040
 
 Le [profil J614s](audit/mu-psci.md) exécute hv_psci_init dans m1n1 et contrôle les domaines, les affinités et les appels CPU_ON et AFFINITY_INFO. Les onze secondaires atteignent chacun une instruction EL1 dans un test séquentiel. Les deux compilations concordent. Quatorze nouveaux tests portent la suite à 228 contrôles. Les appels interprocesseurs sont simulés.
+
+## 22 décembre · branche de test de hv_init_secondary
+
+Ajout de [quatre scénarios](tests/test_mu_secondary.py) au profil t6040-stop et partage de la configuration de la machine avec le test PSCI existant. Vérification statique des sources et des références. Exécution Python, démarrage émulé et suite de régression à reprendre sur le Mac.

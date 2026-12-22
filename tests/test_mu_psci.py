@@ -12,7 +12,6 @@ from mu_init import MALLOC, PSCI, Init
 from mu_start import HOST_TREE, MPIDR, NCPU, SECONDARY, STARTED, X0
 from mu_sync import IN_GUEST, u64
 
-REF = Path(sys.argv.pop(1))
 SMC, START_SECONDARY, INIT_SECONDARY, ENTER_SECONDARY = 0x40088, 0x189e4, 0x18afc, 0x18c58
 FLUSH, MMU, CALL4, WAIT = 0x46c6c, 0x4ff5c, 0x5a390, 0x5a44c
 VERSION, FEATURES = 0x84000000, 0x8400000a
@@ -24,7 +23,7 @@ TPIDR = (3, 4, 13, 0, 2)
 class Machine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.image = load_host(REF, Init.profile)
+        cls.image = load_host(cls.ref, Init.profile)
 
     def setUp(self):
         self.vm = platform_vm(bytes(4096), True, model=Init.cpu_model)
@@ -200,4 +199,5 @@ class Requests(Machine):
 
 
 if __name__ == '__main__':
+    Machine.ref = Path(sys.argv.pop(1))
     unittest.main()
