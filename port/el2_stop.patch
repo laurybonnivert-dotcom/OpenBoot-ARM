@@ -30,3 +30,14 @@
 +        *(.ob_lab)
          . = ALIGN(8);
          *(.got.plt)
+--- a/src/hv_vm.c
++++ b/src/hv_vm.c
+@@ -1458,6 +1458,8 @@
+         return false;
+
+     hv_wdt_breadcrumb('9');
+
+     return true;
+ }
++
++#include "el2_slot.h"

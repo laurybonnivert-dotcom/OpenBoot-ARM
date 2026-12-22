@@ -19,7 +19,8 @@ extern volatile uint64_t retry_status;
 extern bool hv_handle_dabort(uint64_t *ctx);
 #endif
 
-enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE };
+enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE,
+       RESTORE_FAILED, VERIFY_FAILED, HANDLER_FAILED };
 
 static bool refuse(uint64_t reason)
 {
@@ -51,19 +52,26 @@ OB_LAB_TEXT static bool replace_args(void)
     if (!hv_window_map_page(BOOT_ARGS, 0))
         return refuse(MAP_FAILED);
     hv_window_sync(true);
-    if (hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
-        !hv_window_map_page(BOOT_ARGS, NEW_ARGS))
+    if (hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift))
+        return refuse(VERIFY_FAILED);
+#ifdef OB_LINKED
+    if (!ob_lab_slot_is(BOOT_ARGS, 0))
+        return refuse(VERIFY_FAILED);
+#endif
+    if (!hv_window_map_page(BOOT_ARGS, NEW_ARGS))
         return refuse(MAP_FAILED);
     hv_window_sync(false);
     if (!hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
         shift != 14 || desc != (NEW_ARGS | 0x7ff))
-        return refuse(MAP_FAILED);
+        return refuse(VERIFY_FAILED);
     return true;
 }
 #endif
 
 #ifdef OB_LINKED
-OB_LAB_TEXT static bool retry_adt(struct exc_info *ctx)
+#include "el2_restore.h"
+
+OB_LAB_TEXT static bool retry_adt(struct exc_info *ctx, bool allow_retry)
 #else
 __attribute__((section(".text.entry")))
 bool retry_adt(uint64_t *regs)
@@ -102,6 +110,12 @@ bool retry_adt(uint64_t *regs)
         return refuse(BAD_PC);
     if (hv_stage2_get_leaf(ADT, &desc, &shift))
         return refuse(PRESENT);
+#ifdef OB_LINKED
+    if (!ob_lab_slot_is(ADT, 0))
+        return refuse(BAD_SOURCE);
+    if (!ob_lab_apply(allow_retry))
+        return false;
+#else
 #ifdef REMAP_BOOT_ARGS
     if (!replace_args())
         return false;
@@ -115,8 +129,8 @@ bool retry_adt(uint64_t *regs)
     hv_window_sync(true);
 #endif
     if (!hv_stage2_get_leaf(ADT, &desc, &shift) || shift != 14 || desc != (BACKING | 0x7ff))
-        return refuse(MAP_FAILED);
-
+        return refuse(VERIFY_FAILED);
+#endif
     retry_status = DONE;
 #ifdef CHAIN_DABORT
     /* Le gestionnaire m1n1 retrouve la traduction et compense lui-même
