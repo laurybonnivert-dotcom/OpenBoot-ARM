@@ -101,3 +101,17 @@ OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
 OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
+
+## Transfert assisté m1n1 → Mu · 22 décembre 2026
+
+Avec les deux répertoires de référence et les quatre variables de la commande précédente, le banc exécute aussi le [passage EL2 → EL1h](audit/mu-handoff.md). Le témoin de console directe reste indépendant. Pour reproduire seulement le transfert avec les répertoires locaux existants, exécuter les commandes suivantes à la racine.
+
+```sh
+. scripts/env.sh
+python3 -B tests/test_mu_handoff.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd -v
+python3 -B scripts/mu_handoff.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+Huit tests vérifient les structures C, les bornes calculées, les débordements et la destination nulle, les cinq variations de taille, le rejet du FD tronqué, le branchement de quarantaine, l’entrée EL1h avec un essai d’adresse ADT erronée et le rejet d’un pointeur X0 erroné. Le cinquième démarrage Mu passe par m1n1. La commande consomme 26 octets, puis la sonde réussit et l’invite réapparaît. Les tables actives et les douze réservations mémoire concordent.
+
+Les 121 contrôles de la suite complète passent, dont 109 tests unitaires ou d’intégration, sept scénarios QEMU et cinq démarrages de Mu.

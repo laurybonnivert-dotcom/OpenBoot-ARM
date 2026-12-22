@@ -7,7 +7,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 | CPU | Profil invité fixé à 8 | 12 physiques relevés | Valider le chemin m1n1 après les [essais PSCI en VM](audit/qemu.md) |
 | Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
 | Interruptions | GICv3 virtuel | AICv3 relevé dans macOS, SGI et priorités testées par vecteur IRQ sur GICv3 en VM | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
-| Firmware | Mu 4ce521db lancé dans Unicorn | [Profil recompilé](audit/mu-boot.md) à douze entrées et douze réservations en émulation, paquet T604X absent | Définir les paramètres matériels T6040 et tester le démarrage |
+| Firmware | Mu 4ce521db lancé dans Unicorn | [Profil recompilé](audit/mu-boot.md) à douze entrées et douze réservations en émulation, [passage EL2 → EL1h](audit/mu-handoff.md) réussi sur un seul cœur, paquet T604X absent | Définir les paramètres matériels T6040 et tester le démarrage |
 | Stockage | Pont NVMe autonome, AppleAns annoncé | ANS relié à [SART v3](audit/iommu.md), profil direct limité au T8103 | Commencer par un disque simulé |
 | Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |
 | Entrées et réseau | Clavier, pavé et Wi-Fi documentés | Clavier et Wi-Fi Linux, pavé à préciser | Vérifier les identifiants et pilotes Windows |

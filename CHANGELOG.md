@@ -83,3 +83,7 @@ Correction des noms ADT discontinus et génération de cinq sources Mu pour douz
 ## 22 décembre · variante UART de laboratoire
 
 Ajout d’une sixième source optionnelle au profil Mu, de deux tests de régression et d’un essai de saisie par UART avec interruption simulée. La construction de l’image a réussi. Le shell reçoit la commande par UART et lance la sonde après Entrée. Les 112 contrôles passent en laboratoire.
+
+## 22 décembre · premier transfert assisté m1n1 → Mu en émulation
+
+Exécution de la relocalisation, du calcul des adresses et de la séquence finale de hv_start dans le binaire m1n1 T6040 de laboratoire. Passage EL2h → EL1h par ERET, lancement du shell et contrôle ACPI via la liaison série. Ajout de huit tests et d’un démarrage, soit 121 contrôles réussis. La traduction de second niveau reste désactivée.

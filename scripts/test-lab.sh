@@ -42,6 +42,10 @@ for profile in j313 t6040-lab; do
             fi
             if [ -n "${OB_MU_UART:-}" ]; then
                 python3 -B scripts/mu_console.py "$tree" "$OB_MU_UART"
+                if [ -n "${2:-}" ]; then
+                    python3 -B tests/test_mu_handoff.py "$2" "$tree" "$OB_MU_UART" -v
+                    python3 -B scripts/mu_handoff.py "$2" "$tree" "$OB_MU_UART" "$out"
+                fi
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"

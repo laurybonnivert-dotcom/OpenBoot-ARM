@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 109 contrôles réussis. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 121 contrôles réussis. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -62,8 +62,12 @@ Le FD de repli J313 et sa variante ACPI J614s de laboratoire atteignent le shell
 
 ## Profil J614sAP compilé depuis les sources
 
-Le [profil de laboratoire](audit/mu-boot.md) transmet à DXE douze réservations de mémoire synthétiques au lieu de huit. Le contrôle vérifie directement les ressources HOB pour les nœuds cpu0 à cpu7 et cpu10 à cpu13. Les tables actives du FD recompilé correspondent aux références sans substitution en mémoire. Un seul cœur exécute Mu. La saisie ConIn, la transition m1n1 vers Mu et le démarrage physique du T6040 restent ouverts.
+Le [profil de laboratoire](audit/mu-boot.md) transmet à DXE douze réservations de mémoire synthétiques au lieu de huit. Le contrôle vérifie directement les ressources HOB pour les nœuds cpu0 à cpu7 et cpu10 à cpu13. Les tables actives du FD recompilé correspondent aux références sans substitution en mémoire. Un seul cœur exécute Mu. La saisie ConIn et la fin du transfert m1n1 sont testées ci-dessous. Le démarrage physique du T6040 reste ouvert.
 
 ## Console série Mu · saisie confirmée en émulation
 
 Le profil optionnel `--uart` corrige le retour de SerialPortWrite et préserve le masque IRQ. La reconstruction AArch64 a réussi et les empreintes des copies Linux et macOS concordent. Le [test interactif sous Unicorn](audit/mu-uart.md) a réussi trois fois de suite puis dans la suite complète. Sur un seul cœur émulé, le shell a lu la commande par UART, attendu Entrée et exécuté la sonde ACPI. Le clavier intégré et les interruptions physiques du M4 Pro restent à valider. Aucun essai Windows ni déploiement sur le Mac.
+
+## Transfert assisté m1n1 → Mu
+
+Le [banc de transfert](audit/mu-handoff.md) passe des dernières instructions de hv_start à Mu via hv_enter_guest et ERET sur un seul cœur émulé. Le shell charge la sonde EFI sur commande et revient à son invite. Les douze réservations et les tables ACPI sont contrôlées dans la même exécution. Le banc fournit encore les données initiales et la mémoire invitée. Le lancement complet de m1n1, la traduction mémoire de second niveau et le paquet Mu propre au T6040 restent à réaliser.
