@@ -23,3 +23,4 @@ for profile in j313 t6040-lab; do
     esac
 done
 python3 -B tests/test_pcie.py
+python3 -B tests/test_iommu.py

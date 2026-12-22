@@ -8,7 +8,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 | Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
 | Interruptions | GICv3 virtuel | AICv3 relevé dans macOS | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
 | Firmware | Mu 4ce521db compilé, trois tables ACPI vérifiées | Aucun paquet T604X dans les révisions examinées | Définir les paramètres matériels T6040 et tester le démarrage |
-| Stockage | Pont NVMe autonome, AppleAns annoncé | NVMe et PCIe signalés sous Linux, DART à préciser | Commencer par un disque simulé |
+| Stockage | Pont NVMe autonome, AppleAns annoncé | ANS relié à [SART v3](audit/iommu.md), profil direct limité au T8103 | Commencer par un disque simulé |
 | Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |
 | Entrées et réseau | Clavier, pavé et Wi-Fi documentés | Clavier et Wi-Fi Linux, pavé à préciser | Vérifier les identifiants et pilotes Windows |
 | USB | Pas de transposition établie | USB2/3 des ports TB encore TBA chez Asahi | Éviter de dépendre d’un disque USB au premier test |

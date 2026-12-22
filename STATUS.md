@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 32 contrôles locaux et 17 tests en émulation ARM64 réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 38 contrôles locaux et 17 tests en émulation ARM64 réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -31,3 +31,7 @@ Le modèle de sélection SGI a passé quatre tests supplémentaires en émulatio
 ## Routage et acquittement
 
 Les [tests en mémoire](audit/interrupts.md) confirment que le binaire du fork ne programme aucune affinité pour un AIC v3. Le décodage IROUTER et la mise en attente SGI expérimentale restent dans le laboratoire. Huit routines du prototype sont maintenant exécutées en émulation. Aucun changement de routage sur le Mac.
+
+## Relations PCIe et stockage
+
+Les deux ponts visibles ont été associés à leurs périphériques et aux nœuds DART par lecture de l’arbre macOS. Le stockage interne utilise un autre chemin, via SART v3. Les chemins spécialisés Wi-Fi et ANS du fork restent inadaptés au profil. Voir [le relevé](audit/iommu.md).

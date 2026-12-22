@@ -43,3 +43,7 @@ Ajout du calcul séparé des masques de destination invités et matériels dans 
 ## 22 décembre · routage des interruptions
 
 Ajout du décodeur IROUTER, de la file de bits SGI de test et de six essais en émulation. Contrôle du chemin AIC sur trois versions simulées et vérification de la compatibilité du nœud réel en lecture seule. La fonction du fork reste sans effet pour AIC v3.
+
+## 22 décembre · associations DART et SART
+
+Ajout de la sonde en lecture seule, du profil filtré et de six tests hors ligne. Identification du chemin distinct du stockage interne et des hypothèses J313 qui restent à traiter.

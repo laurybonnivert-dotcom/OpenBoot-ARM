@@ -45,3 +45,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## Interruptions · 22 décembre 2026
 
 49 contrôles réussis, dont 17 en émulation sur chacune des deux compilations. Les six ajouts couvrent les destinations SPI des 12 vCPU, les écritures rejetées, l’enregistrement de routes, l’observation des écritures AIC, la fusion des SGI et l’ordre d’acquittement. Le CPU générique MAX d’Unicorn permet l’échange atomique LSE du binaire ARMv8.2-A, qui levait une exception avec le modèle par défaut. Ce choix ne simule pas la microarchitecture M4.
+
+## PCIe et traduction mémoire · 22 décembre 2026
+
+55 contrôles réussis. Six nouveaux essais couvrent les associations PCIe, les références absentes ou ambiguës, les doublons macOS et la comparaison des profils DART, SART et AIC avec le fork épinglé. Deux lectures indépendantes reproduisent le fichier filtré. Aucune opération DMA.
