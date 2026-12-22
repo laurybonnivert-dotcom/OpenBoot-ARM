@@ -1,11 +1,20 @@
-/* Emulator-only UEFI application. No EFI services or device access.
- * Accept pointers exclusively in the synthetic, read-only table arena. */
+/* Diagnostic en émulation. Par défaut, aucune dépendance aux services EFI. */
 #include <Uefi.h>
 #include <Guid/Acpi.h>
 #include <IndustryStandard/Acpi63.h>
 
+#ifdef OB_MU_LAB
+#include <Protocol/SerialIo.h>
+#define ARENA 0x9f8000000ULL
+#define LIMIT 0xa00000000ULL
+#define DIST  0xf00000000ULL
+#define REDIST 0xf10000000ULL
+#else
+#define DIST 0x5000000000ULL
+#define REDIST 0x5100000000ULL
 #define ARENA 0x100000000ULL
 #define LIMIT (ARENA + 0x10000)
+#endif
 typedef EFI_ACPI_DESCRIPTION_HEADER SDT;
 
 static BOOLEAN inside(UINT64 address, UINTN size)
@@ -57,12 +66,12 @@ static EFI_STATUS check_madt(const SDT *table)
         } else if (entry[0] == 12) {
             const EFI_ACPI_6_3_GIC_DISTRIBUTOR_STRUCTURE *gic = (const VOID *)entry;
             if (dist || entry[1] != sizeof(*gic) || gic->GicVersion != 3 ||
-                gic->PhysicalBaseAddress != 0x5000000000ULL) return EFI_INCOMPATIBLE_VERSION;
+                gic->PhysicalBaseAddress != DIST) return EFI_INCOMPATIBLE_VERSION;
             dist = TRUE;
         } else if (entry[0] == 14) {
             const EFI_ACPI_6_3_GICR_STRUCTURE *gic = (const VOID *)entry;
             if (redist || entry[1] != sizeof(*gic) ||
-                gic->DiscoveryRangeBaseAddress != 0x5100000000ULL ||
+                gic->DiscoveryRangeBaseAddress != REDIST ||
                 gic->DiscoveryRangeLength != 12 * 0x20000) return EFI_INCOMPATIBLE_VERSION;
             redist = TRUE;
         }
@@ -71,7 +80,11 @@ static EFI_STATUS check_madt(const SDT *table)
     return seen == 0xfff && dist && redist ? EFI_SUCCESS : EFI_INCOMPATIBLE_VERSION;
 }
 
+#ifdef OB_MU_LAB
+static EFI_STATUS inspect(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
+#else
 EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
+#endif
 {
     (void)image;
     if (!inside((UINTN)system, sizeof(*system)) || system->Hdr.Signature != EFI_SYSTEM_TABLE_SIGNATURE)
@@ -114,3 +127,25 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
     }
     return found == 7 ? EFI_SUCCESS : EFI_NOT_FOUND;
 }
+
+#ifdef OB_MU_LAB
+EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
+{
+    EFI_STATUS status = inspect(image, system);
+    if (status != EFI_SUCCESS && status != EFI_INCOMPATIBLE_VERSION) return status;
+    BOOLEAN ok = !EFI_ERROR(status);
+    if (system->ConOut)
+        system->ConOut->OutputString(system->ConOut, ok ?
+            L"OpenBoot ARM - ACPI OK - 12 GICC - GICR 1.5 MiB\r\n" :
+            L"OpenBoot ARM - ACPI mismatch\r\n");
+    EFI_GUID guid = EFI_SERIAL_IO_PROTOCOL_GUID;
+    EFI_SERIAL_IO_PROTOCOL *serial = NULL;
+    if (!EFI_ERROR(system->BootServices->LocateProtocol(&guid, NULL, (VOID **)&serial))) {
+        CHAR8 success[] = "OB_MU_ACPI_12_OK\r\n";
+        CHAR8 failure[] = "OB_MU_ACPI_MISMATCH\r\n";
+        UINTN size = ok ? sizeof(success)-1 : sizeof(failure)-1;
+        serial->Write(serial, &size, ok ? success : failure);
+    }
+    return status;
+}
+#endif

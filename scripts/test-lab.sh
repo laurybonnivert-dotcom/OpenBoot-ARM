@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 tree=${1:?Indiquer le répertoire Mu 4ce521db assemblé}
+if [ -n "${OB_MU_SOURCE:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
+    echo "OB_MU_SOURCE exige le FD témoin OB_MU_FD" >&2
+    exit 2
+fi
 sh scripts/test.sh
 python3 -B tests/test_contract.py
 python3 -B tests/test_upstream_irq.py -v
@@ -27,6 +31,10 @@ for profile in j313 t6040-lab; do
                 echo "$app"
                 (cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
                 python3 -B tests/test_efi.py "$app" "$j313" "$out" -v
+            fi
+            if [ -n "${OB_MU_FD:-}" ]; then
+                python3 -B tests/test_mu_boot.py "$OB_MU_FD" "$out" "$tree" -v
+                python3 -B scripts/mu_boot.py "$tree" "$OB_MU_FD" "$j313" "$out"
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"

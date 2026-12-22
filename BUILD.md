@@ -115,3 +115,33 @@ Depuis la racine après chargement de scripts/env.sh, lancer `python3 -B scripts
 Pour rejouer les cinq essais C des révisions 57541fa9 et 896c1cba, utiliser `python3 -B tests/test_upstream_irq.py -v`. Git doit disposer des deux commits dans upstream/paulsmir/m1n1_windows. Contrôler leur présence avec `git -C upstream/paulsmir/m1n1_windows cat-file -t 896c1cba5723694f5f20952a03e8a2bed79a55ca` et la même commande pour 57541fa9930776f68beefdf5470b7ac2a25faf73. Un clone complet récent inclut la branche hv/vgic-psci-robust. En cas d’objet absent, arrêter la compilation et vérifier les références en ligne avant toute collecte.
 
 scripts/irq_sources.py extrait les fichiers revus et la licence depuis les objets locaux. Aucun script tiers n’est lancé. Pour Unicorn et QEMU, le compilateur lie port/sgi.c à hv_sgi_target.c avec HV_SGI_TARGET_HOST_TEST pour employer les types de stdint.h. L’extraction reste dans build. Les deux bancs utilisent la même révision épinglée, indépendamment de la branche active du clone. Le binaire de référence m1n1 reste inchangé.
+
+## Shell Mu sur un CPU émulé
+
+Utiliser le FD J313 de repli intact et les dépendances du laboratoire ARM64. Les noms des répertoires varient selon la compilation. Depuis la racine du dépôt, adapter les trois chemins puis lancer la suite complète.
+
+```sh
+. scripts/env.sh
+OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Sans OB_MU_FD le banc Mu est ignoré. Pour le lancer séparément, utiliser `python3 -B scripts/mu_boot.py ARBRE_MU J313_EFI.fd TABLES_J313 TABLES_T6040` avec les deux répertoires produits par scripts/acpi-volume.sh. Chaque essai a 30 secondes pour obtenir la réponse série. Les fichiers BMP et les journaux sont conservés dans le nouveau répertoire build/mu-boot.*. Les deux profils utilisent le même disque FAT16 en RAM. La variante de firmware reste exclusivement en mémoire. Voir [le rapport](audit/mu-boot.md).
+
+## Profil Mu compilé à douze cœurs
+
+Depuis la racine, la commande suivante réutilise la VM mu en cours d’exécution, la compilation Linux du témoin J313 et son environnement Python. Adapter les deux chemins au besoin. Elle écrit cinq sources dans un répertoire neuf et reconstruit dans une copie du projet Linux sans reprendre son répertoire Build. Aucun accès à une partition du Mac.
+
+```sh
+bash scripts/mu-rebuild.sh build/mu.anrejl4x build/linux.BGpRRr
+```
+
+Le script vérifie les sources du témoin, les fichiers transférés et l’empreinte du résultat. Le dossier affiché contient J614s-lab.fd et guest.log. Pour rejouer les essais sur les deux FD contrôlés, adapter le chemin du profil et exécuter les commandes suivantes.
+
+```sh
+. scripts/env.sh
+OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
+OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
+sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Les deux empreintes du [banc Mu](audit/mu-boot.md) sont épinglées. Une reconstruction différente exige une nouvelle comparaison des sources, de l’environnement et du FD avant exécution. La reproductibilité binaire du nouveau profil reste à mesurer. Sans OB_MU_SOURCE, seuls le témoin et sa variante en RAM démarrent. Les journaux, les images de compilation et les copies des sources restent exclus de Git.

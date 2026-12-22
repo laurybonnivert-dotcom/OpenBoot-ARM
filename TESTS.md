@@ -77,3 +77,13 @@ Avec OB_QEMU=1, six scénarios QEMU portent le total à 88 contrôles. Les trois
 93 contrôles réussis avec OB_QEMU=1, soit 62 locaux, 24 en émulation Unicorn et 7 scénarios QEMU. La suite à un argument en exécute 61. Les cinq ajouts au total précédent sont les tests C hv_sgi_target et hv_vgic_diag sur deux révisions pour ce dernier, un contrôle ARM64 des listes vides et plages sans destination, et le témoin QEMU d’inversion des priorités.
 
 Les quatre scénarios multicœurs ont réussi dix fois de suite avant la suite complète. Les répétitions ne sont pas ajoutées au total. L’essai nominal exige les cinq tours par interrogation puis les trois tours [par vecteur IRQ](audit/qemu.md). Le nouveau témoin doit observer 3, 4, 4 au lieu de 4, 4, 3. Les douze références Git ont été vérifiées en ligne séparément.
+
+## Exécution du firmware Mu · 22 décembre 2026
+
+101 contrôles réussis avec OB_MU_FD et OB_QEMU activés. La suite comprend 92 tests unitaires ou d'intégration, 7 scénarios QEMU et 2 démarrages Mu sous Unicorn. La sonde rejette le J313 à huit entrées comme attendu, puis accepte les douze GICC. Les sorties écran et série montrent que le shell a lancé startup.nsh et OBPROBE.EFI. La tentative de saisie par UART ne fonctionne pas encore. Le [rapport](audit/mu-boot.md) précise les limites de chaque mesure.
+
+## Réservations de PrePi et profil recompilé · 22 décembre 2026
+
+109 contrôles réussis avec OB_MU_FD, OB_MU_SOURCE et OB_QEMU. Le total comprend 99 tests unitaires ou d’intégration, sept scénarios QEMU et trois démarrages Mu. Les 97 validations PE/COFF du compilateur restent hors total.
+
+Les sept nouveaux tests couvrent les empreintes des sources, le refus d’une entrée modifiée ou d’une destination existante, les compteurs et noms ADT, les trois clusters ASL, les bornes de la liste HOB, les réservations manquantes et les recouvrements. Le troisième démarrage vérifie les douze réservations en mémoire. Le témoin à tables remplacées conserve huit réservations malgré le succès du diagnostic ACPI. Voir [le protocole](audit/mu-boot.md).
