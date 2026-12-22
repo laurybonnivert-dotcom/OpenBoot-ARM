@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 62 contrôles locaux et 24 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 101 contrôles réussis. Le firmware Mu J313 et sa variante ACPI à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -10,7 +10,7 @@ La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une r
 
 La compilation Linux ARM64 lancée depuis le Terminal a abouti sur Mu 4ce521db. Stuart a vérifié 97 images. La copie locale de J313_EFI.fd correspond au SHA-256 du journal de compilation. Les trois tables brutes MADT, PPTT et GTDT du firmware concordent octet par octet avec les références isolées. Voir [le rapport](audit/acpi.md).
 
-Ce résultat valide la fabrication du firmware M1 de repli et ses données ACPI. Le démarrage de cet UEFI reste à démontrer. L’adaptation du firmware au M4 Pro reste à réaliser.
+Ce résultat valide la fabrication du firmware M1 de repli et ses données ACPI. Le shell a ensuite été atteint dans Unicorn. L’adaptation du firmware au M4 Pro reste à réaliser.
 
 ## Topologie T6040 en laboratoire
 
@@ -38,7 +38,7 @@ Les deux ponts visibles ont été associés à leurs périphériques et aux nœu
 
 ## Application UEFI compilée et exécutée en émulation
 
-Le diagnostic PE32+ AArch64 lit le profil ACPI J614sAP depuis une table système synthétique et distingue le J313. Le volume de diagnostic est reproductible. Le démarrage du firmware Mu reste ouvert. Voir [les résultats](audit/efi-probe.md).
+Le diagnostic PE32+ AArch64 lit le profil ACPI J614sAP depuis une table système synthétique et distingue le J313. Le volume de diagnostic est reproductible. Le démarrage depuis m1n1 reste ouvert. Voir [les résultats](audit/efi-probe.md).
 
 ## Démarrage en VM ARM64
 
@@ -55,3 +55,7 @@ Le banc PSCI indépendant d’UEFI a reçu douze réponses individuelles et dét
 ## Réutilisation des tests et interruptions SGI
 
 Les cinq exécutions des tests C des deux révisions m1n1 passent sur l’hôte. Les douze affinités de la MADT concordent avec les nœuds CPU Asahi sélectionnés à partir du relevé macOS. Les sept scénarios QEMU passent, soit 93 contrôles en tout. Le banc EL1 utilise le décodeur SGI de la branche hv/vgic-psci-robust. Il vérifie la livraison par vecteur IRQ, les priorités et la répétition d’une interruption active. Le chemin EL2 de m1n1 et le contrôleur AICv3 du Mac restent à valider. Voir [les choix de réutilisation](audit/interrupts.md).
+
+## Mise à jour du 22 décembre · premier shell Mu en émulation
+
+Le FD de repli J313 et sa variante ACPI J614s de laboratoire atteignent le shell et exécutent la sonde EFI sur un Cortex-A57 émulé. Le témoin à huit processeurs est distingué du profil à douze. La [mesure en mémoire](audit/mu-boot.md) complète les essais QEMU. PrePi conserve une limite de huit cœurs. ConIn, la couche EL2 et le matériel restent à valider. Aucun essai Windows.

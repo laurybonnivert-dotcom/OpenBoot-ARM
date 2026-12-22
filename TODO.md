@@ -5,3 +5,4 @@
 3. Comparer le relevé macOS à l’ADT et vérifier les contraintes DART T8110 avant toute intégration du pilote PCIe.
 4. Reproduire les essais sous Clang 22.1.8 et étudier le relais logiciel des IRQ pour AICv3 et les registres de liste du vGIC. Aucun déploiement matériel.
 5. Comparer la même séquence d’IRQ avec un GIC virtuel à EL2 sous QEMU. Vérifier la saturation des registres de liste et le traitement PSCI des MPIDR inconnus en réutilisant les essais de hv/vgic-psci-robust. Étudier séparément la disponibilité de TCG2 dans un profil de simulation avec TPM.
+6. Porter dans les sources Mu le profil de laboratoire, en commençant par PcdCoreCount, les trois clusters ASL et les réservations de mémoire des douze CPU. Vérifier qu'une réservation sur cpu11 est vue par PrePi. Contrôler le chemin ConIn et la réception série puis le passage de m1n1 à Mu en simulation.

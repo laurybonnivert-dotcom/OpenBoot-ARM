@@ -38,8 +38,8 @@ def samples(folder):
     return '\n'.join(src + ['};', ''])
 
 
-def media(app):
-    """Unpartitioned FAT16 byte array. Only EFI/BOOT/BOOTAA64.EFI is present."""
+def media(app, startup=None):
+    """Unpartitioned FAT16 byte array. Optional shell test in place of removable-media boot."""
     require(0 < len(app) <= 1024*1024, 'application size')
     image = bytearray(16384 * 512)
     image[:11] = b'\xeb\x3c\x90OPENBOOT'
@@ -63,6 +63,14 @@ def media(app):
     entry(161, 2, b'BOOT', 3)
     entry(162, 2, b'BOOTAA64EFI', 4, len(app))
     image[163*512:163*512+len(app)] = app
+    if startup is not None:
+        require(0 < len(startup) <= 512, 'startup.nsh size')
+        entry(162, 2, b'OBPROBE EFI', 4, len(app))
+        entry(129, 1, b'STARTUP NSH', 4+n, len(startup))
+        for sector in (1, 65):
+            struct.pack_into('<H', image, sector*512 + 2*(4+n), 0xffff)
+        pos = (163+n)*512
+        image[pos:pos+len(startup)] = startup
     return image
 
 

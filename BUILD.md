@@ -115,3 +115,14 @@ Depuis la racine après chargement de scripts/env.sh, lancer `python3 -B scripts
 Pour rejouer les cinq essais C des révisions 57541fa9 et 896c1cba, utiliser `python3 -B tests/test_upstream_irq.py -v`. Git doit disposer des deux commits dans upstream/paulsmir/m1n1_windows. Contrôler leur présence avec `git -C upstream/paulsmir/m1n1_windows cat-file -t 896c1cba5723694f5f20952a03e8a2bed79a55ca` et la même commande pour 57541fa9930776f68beefdf5470b7ac2a25faf73. Un clone complet récent inclut la branche hv/vgic-psci-robust. En cas d’objet absent, arrêter la compilation et vérifier les références en ligne avant toute collecte.
 
 scripts/irq_sources.py extrait les fichiers revus et la licence depuis les objets locaux. Aucun script tiers n’est lancé. Pour Unicorn et QEMU, le compilateur lie port/sgi.c à hv_sgi_target.c avec HV_SGI_TARGET_HOST_TEST pour employer les types de stdint.h. L’extraction reste dans build. Les deux bancs utilisent la même révision épinglée, indépendamment de la branche active du clone. Le binaire de référence m1n1 reste inchangé.
+
+## Shell Mu sur un CPU émulé
+
+Utiliser le FD J313 de repli intact et les dépendances du laboratoire ARM64. Les noms des répertoires varient selon la compilation. Depuis la racine du dépôt, adapter les trois chemins puis lancer la suite complète.
+
+```sh
+. scripts/env.sh
+OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Sans OB_MU_FD le banc Mu est ignoré. Pour le lancer séparément, utiliser `python3 -B scripts/mu_boot.py ARBRE_MU J313_EFI.fd TABLES_J313 TABLES_T6040` avec les deux répertoires produits par scripts/acpi-volume.sh. Chaque essai a 30 secondes pour obtenir la réponse série. Les fichiers BMP et les journaux sont conservés dans le nouveau répertoire build/mu-boot.*. Les deux profils utilisent le même disque FAT16 en RAM. La variante de firmware reste exclusivement en mémoire. Voir [le rapport](audit/mu-boot.md).

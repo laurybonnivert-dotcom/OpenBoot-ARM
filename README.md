@@ -25,3 +25,7 @@ La [sonde UEFI ARM64](audit/efi-probe.md) vérifie que le profil ACPI à douze c
 [Premier démarrage EDK2 générique](audit/qemu.md) sur une VM ARM64. Trois essais supplémentaires vérifient la publication et le retrait des tables de test, y compris après interruption. Le démarrage de Mu pour T6040 reste à démontrer.
 
 Quatre scénarios PSCI complètent les trois démarrages UEFI. Ils vérifient la livraison par vecteur IRQ entre vCPU, la détection d’un cœur manquant, d’un mauvais routage et d’une inversion de priorité. Voir la [comparaison avec les projets existants](audit/interrupts.md).
+
+## Premier shell Mu en émulation
+
+Le [banc Mu](audit/mu-boot.md) lance le firmware de repli avec deux profils ACPI sur un CPU émulé. Le shell charge une application EFI depuis un disque virtuel. Voir [la procédure](BUILD.md). Aucun changement du démarrage du Mac.

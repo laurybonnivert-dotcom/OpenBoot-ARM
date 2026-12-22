@@ -28,6 +28,10 @@ for profile in j313 t6040-lab; do
                 (cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
                 python3 -B tests/test_efi.py "$app" "$j313" "$out" -v
             fi
+            if [ -n "${OB_MU_FD:-}" ]; then
+                python3 -B tests/test_mu_boot.py "$OB_MU_FD" "$out" -v
+                python3 -B scripts/mu_boot.py "$tree" "$OB_MU_FD" "$j313" "$out"
+            fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"
                 python3 -B scripts/qemu-smp.py "$out"

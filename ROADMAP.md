@@ -16,3 +16,5 @@
 Aucune garantie de faisabilité. Toute expérimentation de démarrage physique reste soumise à autorisation explicite.
 
 Le 22 décembre, le [banc QEMU](audit/qemu.md) a exécuté une application de test sous EDK2 générique. Le jalon 0.5 du portage reste ouvert jusqu’au démarrage du firmware cible.
+
+Le 22 décembre, le shell Mu est atteint sur un CPU émulé avec le FD J313 puis avec sa variante ACPI à douze entrées. Le jalon 0.5 reste partiel tant que le paquet cible T6040 et son passage depuis m1n1 ne sont pas validés.
