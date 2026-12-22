@@ -75,4 +75,4 @@ Une fois les dépendances disponibles, la suite fonctionne hors ligne. Remplacer
 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
-Sans second paramètre, la suite conserve les 32 contrôles sans Unicorn. Pour limiter l’essai aux sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
+Sans second paramètre, la suite conserve les 32 contrôles sans Unicorn. Pour limiter l’essai aux onze tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.

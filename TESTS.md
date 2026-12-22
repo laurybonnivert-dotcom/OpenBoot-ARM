@@ -37,3 +37,7 @@ Six contrôles supplémentaires portent sur les indices des ponts observés, les
 ## Émulation ARM64 · 22 décembre 2026
 
 Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilations du prototype. Le banc reproduit les quatre erreurs d’indexation attendues, vérifie les douze conversions, le retour ambigu de smp_get_id, le rejet des affinités inconnues, le rôle initial, les redistribueurs et le sélecteur PCIe. Voir [la procédure](BUILD.md) et [les hypothèses](audit/topology.md). Les tests n’exécutent aucun firmware complet.
+
+## Sélection SGI · 22 décembre 2026
+
+43 tests au total avec la commande complète de BUILD.md. Les quatre nouveaux essais AArch64 couvrent 90 listes ciblées (trois clusters, quinze masques non vides et deux numéros d’interruption), les douze émetteurs en diffusion, les cœurs hors ligne et les entrées invalides ou sans destinataire. Les onze tests Unicorn ont aussi été exécutés avec la seconde compilation de m1n1.

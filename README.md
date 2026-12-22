@@ -15,3 +15,7 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 ## Branches et intégration
 
 `main` conserve les jalons validés avec Laury. [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) rassemble les étapes testées. Chaque tâche évolue dans sa propre branche jusqu’à sa validation technique. Le détail du processus figure dans [AGENTS.md](AGENTS.md).
+
+## Banc de test ARM64
+
+La [procédure complète](BUILD.md) exécute 32 contrôles locaux et 11 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
