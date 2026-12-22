@@ -21,7 +21,7 @@ if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ]; then
     tag="$pin-openboot-$profile"
     if [ "$profile" = t6040-stop ]; then
         git apply --directory="$out/m1n1_windows" port/el2_stop.patch
-        cp port/el2_stop.h port/el2_retry.c "$out/m1n1_windows/src/"
+        cp port/el2_stop.h port/el2_restore.h port/el2_slot.h port/el2_retry.c "$out/m1n1_windows/src/"
     fi
 fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")

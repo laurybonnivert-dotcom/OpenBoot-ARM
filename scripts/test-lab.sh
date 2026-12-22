@@ -66,6 +66,7 @@ for profile in j313 t6040-lab; do
                         if [ -n "${OB_MU_STOP:-}" ]; then
                             OB_UC_EL2=1 python3 -B tests/test_mu_stop.py "$OB_MU_STOP" "$OB_MU_UART" -v
                             OB_UC_EL2=1 python3 -B scripts/mu_stop.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
+                            OB_UC_EL2=1 python3 -B scripts/mu_recover.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
                         fi
                     fi
                 fi

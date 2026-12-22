@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec reprise et arrêt compilés](#stop-el2) compte 178 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec reprise et arrêt compilés](#stop-el2) compte 188 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -196,23 +196,26 @@ La suite complète a réussi avec **166 contrôles**, soit 150 tests unitaires o
 
 <a name="stop-el2"></a>
 
-## Arrêt autonome du profil compilé · 22 décembre 2026
+## Restauration et arrêt autonome du profil compilé · 22 décembre 2026
 
-Préparer les images et le moteur de la [procédure EL2](#reprise-el2), puis construire le [profil séparé](audit/mu-stop.md). Remplacer `build/ref.xicAIN` par le répertoire imprimé au début de la compilation. Conserver la référence ordinaire `build/ref.Kk25Pv` pour les témoins.
+Préparer les images et le moteur de la [procédure EL2](#reprise-el2), puis construire le [profil séparé](audit/mu-stop.md). Remplacer `build/ref.uaCTHY` par le répertoire imprimé au début de la compilation. Conserver la référence ordinaire `build/ref.Kk25Pv` pour les témoins.
 
 ```sh
 . scripts/env.sh
 sh scripts/reference.sh t6040-stop
-(cd build/ref.xicAIN/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-stop.sha256)
-OB_UC_EL2=1 python3 -B tests/test_mu_stop.py build/ref.xicAIN build/mu-profile.x7xmff6l/J614s-lab.fd -v
-OB_UC_EL2=1 python3 -B scripts/mu_stop.py build/ref.xicAIN build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
-OB_MU_STOP=build/ref.xicAIN OB_MU_RETRY=1 OB_QEMU=1 \
+(cd build/ref.uaCTHY/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-stop.sha256)
+OB_UC_EL2=1 python3 -B tests/test_mu_stop.py build/ref.uaCTHY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_stop.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_UC_EL2=1 python3 -B scripts/mu_recover.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_MU_STOP=build/ref.uaCTHY OB_MU_RETRY=1 OB_QEMU=1 \
   OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
   OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
   OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
   sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
-Les onze tests couvrent un témoin désactivé, la lecture rejouée, le refus de permission pendant PrePi, une écriture, un autre PC, une autre page, une source incorrecte, une seconde faute et trois échecs de pagination. Les neuf arrêts contrôlent le verrou, les masques CPU, le chien de garde, la quarantaine et les deux voies de réentrée. Le dixième démarrage Mu vérifie le retour au shell après la sonde ACPI avec le code de m1n1 inchangé après relocalisation.
+Les onze premiers tests couvrent un témoin désactivé, la lecture rejouée, le refus de permission pendant PrePi, une écriture, un autre PC, une autre page, une source incorrecte, une seconde faute et trois échecs de pagination. Les neuf arrêts contrôlent le verrou, les masques CPU, le chien de garde, la quarantaine et les deux voies de réentrée. Le dixième démarrage Mu vérifie le retour au shell après la sonde ACPI avec le code de m1n1 inchangé après relocalisation.
 
-La suite complète a réussi avec **178 contrôles** répartis entre 161 tests unitaires ou d’intégration, sept scénarios QEMU et dix démarrages Mu. Les exécutions isolées des mêmes tests et les deux compilations comparées sont exclues de ce décompte.
+Neuf tests supplémentaires vérifient la restauration et ses limites. Ils couvrent deux échecs pendant la restauration, neuf combinaisons de pannes persistantes regroupées dans un test, la reprise après un échec transitoire, un défaut de permission en mode 2, une entrée invalide non nulle, la préservation d’une traduction inconnue, un contrôle final négatif et le rejet tardif de hv_handle_dabort. Le [onzième démarrage](scripts/mu_recover.py) provoque un échec transitoire de publication ADT et vérifie la reprise jusqu’à la seconde invite. Le binaire de la première version du profil ne correspond plus aux empreintes actuelles.
+
+La suite complète a réussi avec **188 contrôles** répartis entre 170 tests unitaires ou d’intégration, sept scénarios QEMU et onze démarrages Mu. Les exécutions isolées des mêmes tests et les deux compilations comparées sont exclues de ce décompte.

@@ -111,3 +111,7 @@ Intégration de hv_exc_sync et hv_handle_dabort au banc EL2 sur le modèle ARM64
 ## 22 décembre · arrêt de l’invité sur refus de mémoire en EL2
 
 Le [profil t6040-stop](audit/mu-stop.md) intègre la reprise dans m1n1 et réutilise la quarantaine amont. Deux compilations concordent. Onze tests supplémentaires et un dixième démarrage Mu portent la suite à 178 contrôles réussis. Les pannes provoquées pendant le changement de page confirment l’arrêt sans reprise automatique ni restauration des traductions.
+
+## 22 décembre · restauration de boot_args et reprise de Mu
+
+Le [profil compilé](audit/mu-stop.md) restaure les traductions avant de décider de la suite. Le mode 2 permet une nouvelle tentative après un refus de l’API de pagination. Les erreurs de permission ou de vérification restent terminales. Neuf tests et un démarrage Mu supplémentaires portent la suite à 188 contrôles. Les empreintes de t6040-stop et la procédure de compilation ont été mises à jour.
