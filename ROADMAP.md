@@ -14,3 +14,5 @@
 | 1.0 | Assistant graphique d’installation |
 
 Aucune garantie de faisabilité. Toute expérimentation de démarrage physique reste soumise à autorisation explicite.
+
+Le 22 décembre, le [banc QEMU](audit/qemu.md) a exécuté une application de test sous EDK2 générique. Le jalon 0.5 du portage reste ouvert jusqu’au démarrage du firmware cible.

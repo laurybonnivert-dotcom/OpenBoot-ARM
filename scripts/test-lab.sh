@@ -24,8 +24,12 @@ for profile in j313 t6040-lab; do
                 echo "$app"
                 (cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
                 python3 -B tests/test_efi.py "$app" "$j313" "$out" -v
+            fi
+            if [ "${OB_QEMU:-0}" = 1 ]; then
+                python3 -B scripts/qemu-acpi.py "$tree" "$out"
             fi ;;
     esac
 done
 python3 -B tests/test_pcie.py
 python3 -B tests/test_iommu.py
+python3 -B tests/test_vm_acpi.py

@@ -18,6 +18,8 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 
 ## Banc de test ARM64
 
-La [procédure complète](BUILD.md) exécute 39 contrôles locaux et 23 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+La [procédure complète](BUILD.md) exécute 44 contrôles locaux et 23 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
 
 La [sonde UEFI ARM64](audit/efi-probe.md) vérifie que le profil ACPI à douze cœurs est lisible depuis une table système synthétique. Le volume de diagnostic est non amorçable.
+
+[Premier démarrage EDK2 générique](audit/qemu.md) sur une VM ARM64. Trois essais supplémentaires vérifient la publication et le retrait des tables de test, y compris après interruption. Le démarrage de Mu pour T6040 reste à démontrer.

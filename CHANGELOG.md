@@ -51,3 +51,7 @@ Ajout de la sonde en lecture seule, du profil filtré et de six tests hors ligne
 ## 22 décembre · sonde EFI ARM64
 
 Construction d’une application EFI et d’un volume non amorçable avec les tables du prototype. Exécution du point d’entrée sur données synthétiques en mémoire haute. Ajout des empreintes, de sept contrôles et des limites de la simulation.
+
+## 22 décembre · premier démarrage EDK2 générique
+
+Compilation de QEMU TCG sur le SSD externe et reconstruction hors ligne. Ajout du programme UEFI de publication, d’un disque FAT virtuel en lecture seule et de tests de retrait après interruption. Comparaison des affinités avec la MADT de la VM à 12 vCPU. Aucune modification du Mac ou des clones amont.
