@@ -5,7 +5,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 | Fonction | M1 T8103, J313, sources paulsmir | M4 Pro T6040, J614sAP | Validation à obtenir |
 |---|---|---|---|
 | CPU | Profil invité fixé à 8 | 12 physiques relevés | Valider le chemin m1n1 après les [essais PSCI en VM](audit/qemu.md) |
-| Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
+| Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques, [traduction de second niveau](audit/mu-stage2.md) testée sur le plan J313 en émulation | Déduire les réservations EL2 et UEFI du matériel avant allocation |
 | Interruptions | GICv3 virtuel | AICv3 relevé dans macOS, SGI et priorités testées par vecteur IRQ sur GICv3 en VM | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
 | Firmware | Mu 4ce521db lancé dans Unicorn | [Profil recompilé](audit/mu-boot.md) à douze entrées et douze réservations en émulation, [passage EL2 → EL1h](audit/mu-handoff.md) réussi sur un seul cœur, paquet T604X absent | Définir les paramètres matériels T6040 et tester le démarrage |
 | Stockage | Pont NVMe autonome, AppleAns annoncé | ANS relié à [SART v3](audit/iommu.md), profil direct limité au T8103 | Commencer par un disque simulé |

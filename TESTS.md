@@ -115,3 +115,17 @@ python3 -B scripts/mu_handoff.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-pro
 Huit tests vérifient les structures C, les bornes calculées, les débordements et la destination nulle, les cinq variations de taille, le rejet du FD tronqué, le branchement de quarantaine, l’entrée EL1h avec un essai d’adresse ADT erronée et le rejet d’un pointeur X0 erroné. Le cinquième démarrage Mu passe par m1n1. La commande consomme 26 octets, puis la sonde réussit et l’invite réapparaît. Les tables actives et les douze réservations mémoire concordent.
 
 Les 121 contrôles de la suite complète passent, dont 109 tests unitaires ou d’intégration, sept scénarios QEMU et cinq démarrages de Mu.
+
+## Traduction mémoire de second niveau · 22 décembre 2026
+
+Le [scénario de traduction](audit/mu-stage2.md) s’ajoute à celui du transfert assisté lorsque la référence m1n1 et OB_MU_UART sont fournies à la suite. Les contrôles unitaires nécessitent seulement la référence m1n1 et Unicorn. Pour reproduire ces essais dans les répertoires locaux existants, exécuter les commandes suivantes depuis la racine.
+
+```sh
+. scripts/env.sh
+python3 -B tests/test_mu_stage2.py build/ref.Kk25Pv -v
+python3 -B scripts/mu_stage2.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+Onze tests contrôlent la lecture et l’écriture avec ou sans traduction, les trois refus d’accès, le retrait d’une page avant le transfert, la subdivision d’un bloc, les bornes, les paramètres invalides, le journal m1n1 et le rejet d’un VTCR_EL2 incohérent. Le sixième démarrage Mu vérifie le transfert après déplacement de la première page ADT, la fenêtre basse, les réservations HOB, les tables ACPI, la commande série et le retour au shell.
+
+Les 133 contrôles passent avec la configuration complète, soit 120 tests unitaires ou d’intégration, sept scénarios QEMU et six démarrages de Mu.
