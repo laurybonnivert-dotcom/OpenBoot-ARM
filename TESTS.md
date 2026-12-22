@@ -49,3 +49,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## PCIe et traduction mémoire · 22 décembre 2026
 
 55 contrôles réussis. Six nouveaux essais couvrent les associations PCIe, les références absentes ou ambiguës, les doublons macOS et la comparaison des profils DART, SART et AIC avec le fork épinglé. Deux lectures indépendantes reproduisent le fichier filtré. Aucune opération DMA.
+
+## Diagnostic UEFI · 22 décembre 2026
+
+62 tests réussis au total. Les sept nouveaux essais vérifient le contenu du volume et six scénarios en émulation, dont les contrôles négatifs sur la MADT avec somme recalculée. La suite intégrale compte 39 contrôles locaux et 23 en émulation. Sans deuxième argument, 38 contrôles restent disponibles. Voir [le rapport](audit/efi-probe.md).

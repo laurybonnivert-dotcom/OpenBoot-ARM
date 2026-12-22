@@ -47,3 +47,7 @@ Ajout du décodeur IROUTER, de la file de bits SGI de test et de six essais en �
 ## 22 décembre · associations DART et SART
 
 Ajout de la sonde en lecture seule, du profil filtré et de six tests hors ligne. Identification du chemin distinct du stockage interne et des hypothèses J313 qui restent à traiter.
+
+## 22 décembre · sonde EFI ARM64
+
+Construction d’une application EFI et d’un volume non amorçable avec les tables du prototype. Exécution du point d’entrée sur données synthétiques en mémoire haute. Ajout des empreintes, de sept contrôles et des limites de la simulation.

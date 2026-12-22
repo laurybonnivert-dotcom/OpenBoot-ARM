@@ -18,4 +18,6 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 
 ## Banc de test ARM64
 
-La [procédure complète](BUILD.md) exécute 38 contrôles locaux et 17 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+La [procédure complète](BUILD.md) exécute 39 contrôles locaux et 23 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+
+La [sonde UEFI ARM64](audit/efi-probe.md) vérifie que le profil ACPI à douze cœurs est lisible depuis une table système synthétique. Le volume de diagnostic est non amorçable.
