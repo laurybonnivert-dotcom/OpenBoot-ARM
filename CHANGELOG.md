@@ -67,3 +67,7 @@ Ajout des sondes RNG, TCG2 et MP Services à l’application de laboratoire. Com
 ## 22 décembre · vérification des dépôts et livraison SGI
 
 Ajout du contrôle explicite de onze références Git et de sa procédure de revue. Réutilisation de deux tests m1n1, comparaison des affinités avec Asahi et extension du banc PSCI avec le GICv3 de QEMU. Ajout d’une erreur de ciblage volontaire dans un ELF séparé. Aucun changement de révision de compilation ni de firmware sur le Mac.
+
+## 22 décembre · décodeur m1n1 et vecteur IRQ
+
+Réutilisation sélective de hv_sgi_target à la révision 896c1cba dans les deux bancs ARM64 et ajout de la branche spécialisée à la veille. Correction des listes vides et plages non représentées. Reprise des tests de priorité et d’état des registres de liste. Compilation et essai du gestionnaire IRQ EL1 sous QEMU avec deux émetteurs secondaires, réactivation avant EOI et témoin d’ordre inversé. Les API GitHub du fork Mu et de microsoft/mu_basecore renvoient toujours HTTP 422 pour 636ae5d4. Aucun changement du firmware de référence ou de la configuration du Mac.

@@ -1,17 +1,11 @@
-/* QEMU virt only, GICv3 without security extensions, flat Aff0 = UID.
- * IRQ exceptions stay masked. Poll the CPU interface directly at EL1. */
+/* QEMU virt only. Poll first, then switch to vector-driven delivery. */
+#include "qemu_irq.h"
 #include "sgi.h"
 #include "topology.h"
 
-#define REG32(addr) (*(volatile uint32_t *)(uintptr_t)(addr))
 #define GICD_CTLR REG32(0x08000000)
-#define GICR(uid) (0x080a0000U + (uid) * 0x20000U)
-#define INTID 3U
-#define SGI_BIT (1U << INTID)
 #define SPURIOUS 1023U
 #define ONLINE ((1U << OB_VCPUS) - 1)
-#define LOAD(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
-#define STORE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
 static unsigned round_id;
 static struct {
@@ -24,9 +18,14 @@ void sgi_init(unsigned uid)
     if (!uid) GICD_CTLR = (1U << 4) | (1U << 1); /* ARE, group 1 */
     REG32(base + 0x14) = 0; /* Clear ProcessorSleep. */
     while (REG32(base + 0x14) & 4) __asm__ volatile ("yield");
-    REG32(base + 0x10080) = SGI_BIT; /* IGROUPR0 */
+    REG32(base + 0x10080) = BOTH; /* IGROUPR0 */
     REG32(base + 0x10400) = 0x80000000; /* INTID 3 priority */
-    REG32(base + 0x10100) = SGI_BIT; /* ISENABLER0 */
+#ifdef OB_IRQ_REVERSE_PRIORITY
+    REG32(base + 0x10404) = 0xc0; /* Negative control, INTID 4 below 3. */
+#else
+    REG32(base + 0x10404) = 0x20;
+#endif
+    REG32(base + 0x10100) = BOTH; /* ISENABLER0 */
     __asm__ volatile ("dsb sy\n"
                       "msr ICC_SRE_EL1, %0\n isb\n"
                       "msr ICC_CTLR_EL1, xzr\n" /* EOI also deactivates */
@@ -47,11 +46,39 @@ static unsigned take(unsigned uid)
     return (after == SPURIOUS && !(REG32(active) & SGI_BIT)) ? 1 : 2;
 }
 
+/* CPU 0 publishes the command before round_id. A secondary sends all
+ * requests with IRQs masked, then releases every participant via sent. */
+static struct {
+    unsigned sender;
+    uint64_t targets;
+    int pair, failed;
+    struct ob_sgi_targets plan;
+} command;
+static unsigned sent;
+
+static unsigned participate(unsigned uid, unsigned round)
+{
+    if (!command.sender) return take(uid);
+    if (uid == command.sender) {
+        uint64_t request = command.targets | (INTID << 24);
+        command.failed = ob_sgi_plan(request, ob_host_cpu(uid), ONLINE, &command.plan);
+        if (!command.failed) {
+            uint64_t irm = request & (UINT64_C(1) << 40);
+            uint64_t dest = irm ? irm : command.plan.guest_mask;
+            send_sgi((INTID << 24) | dest);
+            if (command.pair) send_sgi((HIGH_ID << 24) | dest);
+        }
+        STORE(&sent, round);
+    }
+    while (LOAD(&sent) != round) __asm__ volatile ("yield");
+    return command.failed ? UINT32_MAX : irq_drain(uid);
+}
+
 void sgi_receiver(unsigned uid)
 {
     for (unsigned round = 1; ; ++round) {
         while (LOAD(&round_id) != round) __asm__ volatile ("yield");
-        result[uid].received = take(uid);
+        result[uid].received = participate(uid, round);
         STORE(&result[uid].done, round);
     }
 }
@@ -73,14 +100,36 @@ int sgi_round(unsigned round, uint64_t request, unsigned *guests,
     /* Fault injection in the negative-control ELF only. */
     if (round == 3) wire = (plan.intid << 24) | plan.host_mask;
 #endif
-    __asm__ volatile ("dsb sy\n msr ICC_SGI1R_EL1, %0\n isb\n dsb sy"
-                      :: "r"(wire) : "memory");
+    send_sgi(wire);
     STORE(&round_id, round);
     result[0].received = take(0);
     for (unsigned uid = 0; uid < OB_VCPUS; ++uid) {
         while (uid && LOAD(&result[uid].done) != round) __asm__ volatile ("yield");
         if (result[uid].received > 1) return -1;
         *received |= result[uid].received << uid;
+    }
+    return 0;
+}
+
+int irq_round(unsigned round, unsigned sender, uint64_t targets, int pair,
+              unsigned *guests, unsigned *hosts, unsigned *trace)
+{
+    if (!sender || sender >= OB_VCPUS) return -1;
+    command.sender = sender;
+    command.targets = targets;
+    command.pair = pair;
+    STORE(&round_id, round);
+    result[0].received = participate(0, round);
+    *guests = command.plan.guest_mask;
+    *hosts = command.plan.host_mask;
+    *trace = 0;
+    for (unsigned uid = 0; uid < OB_VCPUS; ++uid) {
+        while (uid && LOAD(&result[uid].done) != round) __asm__ volatile ("yield");
+        unsigned seen = result[uid].received;
+        if (seen == UINT32_MAX || !!seen != !!(*guests & (1U << uid))) return -1;
+        if (!seen) continue;
+        if (*trace && *trace != seen) return -1;
+        *trace = seen;
     }
     return 0;
 }

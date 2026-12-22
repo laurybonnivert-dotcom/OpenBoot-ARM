@@ -1,5 +1,6 @@
 paulsmir/windows-on-m1 HEAD c507c8d00f6617a47814d6ce76a798342e3279f7
 paulsmir/m1n1_windows HEAD 9cd80ac652ac404e92ae279deeaec8c629d7d184
+paulsmir/m1n1_windows refs/heads/hv/vgic-psci-robust 896c1cba5723694f5f20952a03e8a2bed79a55ca
 paulsmir/apple_silicon_platforms_mu HEAD 8b4dc4b4e3ff8606d0af36163acf9de79b7b4737
 NT-for-ASi/m1n1_windows HEAD 6dcca4760cd5b1634f3b52f8f741322d6866d991
 NT-for-ASi/apple_silicon_platforms_mu HEAD 861dcc490c564bd362197fdd7c30fcf4f7cafd15

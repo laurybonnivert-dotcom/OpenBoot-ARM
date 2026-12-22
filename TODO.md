@@ -4,4 +4,4 @@
 2. Comparer les MPIDR réels au modèle synthétique avant intégration. Examiner PSCI, IPI et le routage inverse du vGIC.
 3. Comparer le relevé macOS à l’ADT et vérifier les contraintes DART T8110 avant toute intégration du pilote PCIe.
 4. Reproduire les essais sous Clang 22.1.8 et étudier le relais logiciel des IRQ pour AICv3 et les registres de liste du vGIC. Aucun déploiement matériel.
-5. Étendre le test SGI à une entrée par vecteur IRQ et à un émetteur du troisième cluster. Comparer les tests de priorité et de réinjection de WatariBoot et m1n1 avant adaptation à EL2. Étudier séparément la disponibilité de TCG2 dans un profil de simulation avec TPM.
+5. Comparer la même séquence d’IRQ avec un GIC virtuel à EL2 sous QEMU. Vérifier la saturation des registres de liste et le traitement PSCI des MPIDR inconnus en réutilisant les essais de hv/vgic-psci-robust. Étudier séparément la disponibilité de TCG2 dans un profil de simulation avec TPM.
