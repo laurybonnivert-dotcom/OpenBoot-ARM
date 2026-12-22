@@ -53,3 +53,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## Diagnostic UEFI · 22 décembre 2026
 
 62 tests réussis au total. Les sept nouveaux essais vérifient le contenu du volume et six scénarios en émulation, dont les contrôles négatifs sur la MADT avec somme recalculée. La suite intégrale compte 39 contrôles locaux et 23 en émulation. Sans deuxième argument, 38 contrôles restent disponibles. Voir [le rapport](audit/efi-probe.md).
+
+## Démarrage générique en VM · 22 décembre 2026
+
+67 tests automatisés réussis, dont cinq nouveaux contrôles du volume FAT, des tailles et des séquences de résultats. L’option OB_QEMU=1 ajoute trois démarrages indépendants. Les scénarios complet, interrompu et témoin ont réussi, soit 70 contrôles au total. Les conditions de réussite et les limites sont décrites dans [le rapport QEMU](audit/qemu.md).

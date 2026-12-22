@@ -75,7 +75,7 @@ Une fois les dépendances disponibles, la suite fonctionne hors ligne. Remplacer
 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
-Sans second paramètre, la suite conserve les 38 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
+Sans second paramètre, la suite conserve les 43 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
 
 Pour comparer le profil PCIe et stockage sur le Mac de référence uniquement, lancer `python3 -B scripts/iommu_probe.py | diff -u tests/j614s-iommu.json -`. Le test reproductible `python3 -B tests/test_iommu.py` utilise le relevé versionné et le clone local, sans interroger le Mac.
 
@@ -91,3 +91,15 @@ python3 -B tests/test_efi.py "$app" build/madt.ZSyYCI build/t6040-acpi.DP66fR -v
 ```
 
 La commande ne fabrique aucun support de démarrage. Les fichiers restent dans un nouveau dossier build/efi-probe.*. La [sonde](audit/efi-probe.md) dépend du plan mémoire de la simulation.
+
+## Démarrage EDK2 générique sous QEMU
+
+Prérequis de la construction testée sur macOS ARM64 : outils de développement Apple, Python 3.13 sous /opt/homebrew/bin, GLib et ses fichiers pkg-config sous /opt/homebrew/lib/pkgconfig, Ninja déjà préparé par scripts/build-emulator.sh. Le script de compilation utilise pkgconf 3.0.11, libfdt de dtc 1.8.1 et QEMU 11.2.0. Les [empreintes des entrées](audit/qemu-deps.sha256) sont vérifiées avant extraction. Pour la première collecte uniquement, utiliser `sh scripts/build-qemu.sh --fetch`. Les sources et la compilation sont placées dans cache/qemu-lab. Un lien temporaire évite le séparateur de chemin du volume dans le venv. La commande sans option utilise le cache local.
+
+```sh
+. scripts/env.sh
+sh scripts/build-qemu.sh
+OB_QEMU=1 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Adapter les deux dossiers aux compilations disponibles. Pour les trois scénarios seuls, exécuter `python3 -B scripts/qemu-acpi.py build/mu.anrejl4x build/t6040-acpi.DP66fR`. Les journaux, l’application et le disque virtuel restent dans le nouveau dossier build/qemu.*. Les copies du firmware et des variables de test sont temporaires. Le banc n’exige ni Lima ni accès aux disques bruts. Voir [le protocole](audit/qemu.md).
