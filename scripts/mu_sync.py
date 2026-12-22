@@ -36,7 +36,7 @@ def check_lock(vm, locked):
 
 
 class Host:
-    def __init__(self, vm, code=None, *, target=ABORT, extra_regs=None):
+    def __init__(self, vm, code=None, *, target=ABORT, extra_regs=None, seed_guest=True):
         self.shadow = {PMCR: 1, TIMER: 0}
         self.hooks = []
         self.seen = set()
@@ -55,8 +55,9 @@ class Host:
             vm.mem_write(CALL_ABORT, bl(HANDLER, CALL_ABORT))
         vm.cpr_write(3, 4, 12, 0, 0, VECTOR)
         vm.cpr_write(*VPIDR, GUEST_MIDR)
-        vm.mem_write(IN_GUEST, struct.pack('<Q', 1))
-        check_lock(vm, False)
+        if seed_guest:
+            vm.mem_write(IN_GUEST, struct.pack('<Q', 1))
+            check_lock(vm, False)
 
     def system(self, vm, pc, size, op):
         require(vm.reg_read(arm.UC_ARM64_REG_PSTATE) & 15 == 9, 'registre hors EL2')

@@ -115,3 +115,7 @@ Le [profil t6040-stop](audit/mu-stop.md) intègre la reprise dans m1n1 et réuti
 ## 22 décembre · restauration de boot_args et reprise de Mu
 
 Le [profil compilé](audit/mu-stop.md) restaure les traductions avant de décider de la suite. Le mode 2 permet une nouvelle tentative après un refus de l’API de pagination. Les erreurs de permission ou de vérification restent terminales. Neuf tests et un démarrage Mu supplémentaires portent la suite à 188 contrôles. Les empreintes de t6040-stop et la procédure de compilation ont été mises à jour.
+
+## 22 décembre · transfert depuis l’entrée de hv_start
+
+Le [banc de démarrage](audit/mu-start.md) exécute hv_start depuis son entrée, initialise les structures du vGIC avec des paramètres synthétiques et vérifie la séparation des deux ADT. Onze tests et un démarrage de Mu supplémentaires portent la suite à 200 contrôles. Le README identifie la configuration T6040 manquante dans le vGIC et le contrôle du retour de hv_map_hw à intégrer dans m1n1.

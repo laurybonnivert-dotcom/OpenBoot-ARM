@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 188 contrôles réussis avec la variante EL2 compilée. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 200 contrôles réussis avec le transfert depuis hv_start. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -95,3 +95,7 @@ Le [dixième démarrage Mu](audit/mu-stop.md) atteint le shell avec la correctio
 ## Restauration des traductions mémoire
 
 Au [onzième démarrage Mu](audit/mu-stop.md#restauration-sous-verrou), la première publication ADT est refusée. m1n1 restaure la page des paramètres, vérifie les deux entrées et effectue une nouvelle tentative sous le même verrou. Mu rejoint le shell et exécute la sonde ACPI. En cas d’échec persistant ou de traduction inconnue, le vCPU reste en quarantaine. Deux compilations de cette version du profil donnent des images identiques. La cohérence entre cœurs reste à démontrer.
+
+## Entrée de hv_start
+
+Le [douzième démarrage de Mu](audit/mu-start.md) part de la première instruction de hv_start. m1n1 charge les arguments, publie deux pages de l’ADT hôte à 0x5300000000 et passe à Mu en EL1h. Le shell et la sonde ACPI fonctionnent après la reprise mémoire. Un essai séparé vérifie la lecture des deux pages depuis EL1. Le banc fournit encore les paramètres T6040 du vGIC et simule des registres et des interruptions. Une erreur de publication est détectée par le banc. Le contrôle correspondant reste à ajouter dans m1n1.

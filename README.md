@@ -2,9 +2,9 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 188 contrôles réussis**
+**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 200 contrôles réussis**
 
-Le prototype atteint le **shell UEFI en émulation**. Pendant le démarrage de Mu, le banc provoque une faute de lecture puis fait échouer la première tentative de réparation. m1n1 restaure les traductions initiales et réussit au second essai. Mu reprend la lecture, lance la sonde ACPI et revient au shell. Une lecture interdite entraîne toujours l’arrêt de l’invité.
+Le prototype atteint le **shell UEFI en émulation depuis la première instruction de [hv_start](audit/mu-start.md)**. m1n1 prépare le processeur invité, rend son arbre matériel accessible à Mu et passe en EL1 par `ERET`. Mu reprend après la panne mémoire injectée, exécute la sonde ACPI et revient au shell.
 
 Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur **un seul cœur émulé**. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
 
@@ -14,7 +14,8 @@ Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur **un seul cœ
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc commence à la [fin de hv_start](audit/mu-handoff.md). L’initialisation complète reste à exécuter. |
+| [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc prépare encore une partie de l’état normalement fourni par `hv_init`. |
+| [Transfert vers Mu](audit/mu-start.md) | m1n1 charge les arguments depuis la mémoire, initialise le masque invité et publie deux pages de l’arbre matériel hôte. Leur lecture est vérifiée séparément en EL1. | Le banc fournit les paramètres T6040 du contrôleur d’interruptions et simule certains registres. |
 | [Mémoire et exceptions EL2](audit/mu-sync.md) | Avec les [tables de second niveau](audit/mu-stage2.md) actives, `hv_exc_sync` et `hv_handle_dabort` exécutent la [reprise de la lecture ADT](audit/mu-retry.md). Le verrou est libéré avant ERET. | La réparation est limitée à une lecture. Le banc simule des registres EL2 et présente à Mu un identifiant Cortex-A57. |
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
 | [Restauration et reprise](audit/mu-stop.md#restauration-sous-verrou) | Après une erreur de pagination, m1n1 rétablit les entrées ADT et `boot_args` sous verrou. Le mode 2 autorise une seule nouvelle tentative. | Le défaut est injecté. Le test suppose des tables préparées et un seul CPU. |
@@ -43,6 +44,8 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
+| [Initialisation du vGIC](audit/mu-start.md) | Le profil T6040 manque dans la sélection des puces. Sans redistributeur initialisé, le retour d’exception échoue. | Intégrer le profil dans les sources et relier le plan 42 bits de m1n1 au firmware Mu encore en 36 bits. |
+| [Retour de hv_map_hw](audit/mu-start.md) | Le banc intercepte l’échec de publication de l’arbre hôte. La fonction `hv_start` ignore encore le code de retour. | Interrompre le transfert dans m1n1 avant `hv_enter_guest` si la publication échoue. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
 | [Indexation des CPU](audit/topology.md) | Les identifiants matériels passent de 7 à 10. L’indexation directe produit quatre erreurs sur douze. Une affinité inconnue peut être confondue avec le cœur 0. | Intégrer la conversion testée, contrôler les identifiants MPIDR réels et vérifier le routage dans les deux sens. |
@@ -50,7 +53,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Réduire les adaptations du banc.** Inclure le dernier appel à `hv_map_hw` de `hv_start` dans le transfert et vérifier la seconde adresse de l’ADT. Contrôler ensuite les minuteurs et les compteurs.
+1. **Réduire les adaptations du banc.** Intégrer les paramètres du vGIC dans le profil compilé, vérifier le retour de `hv_map_hw` dans m1n1 et remonter vers `hv_init`.
 2. **Étendre le test mémoire.** Vérifier sur plusieurs cœurs les invalidations du TLB, la libération du verrou et la quarantaine en cas d’échec.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
@@ -63,7 +66,7 @@ Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hô
 sh scripts/test.sh
 ```
 
-La [dernière suite complète](TESTS.md#stop-el2) compte **170 tests unitaires ou d’intégration, 7 scénarios QEMU et 11 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), puis suivre la [procédure du profil compilé](TESTS.md#stop-el2) avec `OB_MU_RETRY=1` et `OB_MU_STOP`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
+La [dernière suite complète](TESTS.md#start-el2) compte **181 tests unitaires ou d’intégration, 7 scénarios QEMU et 12 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), puis suivre la [procédure du profil compilé](TESTS.md#stop-el2) avec `OB_MU_RETRY=1` et `OB_MU_STOP`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
 
 ## Références et suivi
 

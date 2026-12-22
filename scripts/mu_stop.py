@@ -16,6 +16,7 @@ class Linked(Sync):
     trace_prefix = 'linked.'
     profile = ('audit/t6040-stop.sha256', 0x8ba78, 0x90fc8)
     handler = HOST+0x769ac
+    seed_guest = True
 
     def __init__(self, vm):
         # La relocalisation initiale inclut des pointeurs dans les vecteurs.
@@ -27,7 +28,8 @@ class Linked(Sync):
         return u64(self.vm, STATUS)
 
     def install_handler(self, *, arm=True, retry=False):
-        self.host = Host(self.vm, target=self.handler, extra_regs=STOP_REGS)
+        self.host = Host(self.vm, target=self.handler, extra_regs=STOP_REGS,
+                         seed_guest=self.seed_guest)
         require(self.vm.mem_read(ARMED, 4) == bytes(4) and self.progress() == 0,
                 'état initial du banc EL2')
         if arm:
