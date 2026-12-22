@@ -131,3 +131,7 @@ Le [profil J614s](audit/mu-psci.md) exécute hv_psci_init dans m1n1 et contrôle
 ## 22 décembre · initialisation secondaire et attentes SMP
 
 Correction de la lecture des symboles ELF et ajout de [six essais](tests/test_mu_secondary.py) au profil t6040-stop. Le banc partage sa préparation avec PSCI et exécute les deux commandes via la table SMP, y compris les boucles d’attente. Les onze passages séquentiels en EL1h réussissent. Une confirmation absente maintient le primaire en attente. La suite atteint 234 contrôles, avec treize démarrages de Mu en émulation.
+
+## 22 décembre · appels PSCI depuis la sonde EFI
+
+La [sonde du shell Mu](audit/mu-smc.md) appelle ArmCallSmc et vérifie le démarrage du CPU 11 par m1n1. Ajout du retour EFI_TIMEOUT, du contrôle d’arrivée tardive et de trois diagnostics de blocage SMP avant le retour du gestionnaire. Le modèle EL2 distribue SMC #0 et conserve le comportement initial pour SMC #1. Quatre nouveaux tests et deux démarrages portent la suite à 240 contrôles.

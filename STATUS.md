@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 234 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 240 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -110,4 +110,8 @@ Le [profil PSCI J614s](audit/mu-psci.md) valide le lien entre les nœuds de l’
 
 ## Initialisation secondaire et attente SMP
 
-Les [six essais de démarrage secondaire](audit/mu-secondary.md) exécutent le code compilé de publication, d’attente et d’initialisation. Les onze secondaires retrouvent à tour de rôle les paramètres de traduction, les huit registres de liste du vGIC et la cadence de 100 Hz du profil. Une réponse tardive permet la reprise. En son absence, le primaire attend et le masque invité reste inchangé pendant la fenêtre observée. Le banc simule la signalisation matérielle. Une demande SMC émise par Mu et la récupération après une perte de réponse restent à vérifier.
+Les [six essais de démarrage secondaire](audit/mu-secondary.md) exécutent le code compilé de publication, d’attente et d’initialisation. Les onze secondaires retrouvent à tour de rôle les paramètres de traduction, les huit registres de liste du vGIC et la cadence de 100 Hz du profil. Une réponse tardive permet la reprise. En son absence, le primaire attend et le masque invité reste inchangé pendant la fenêtre observée. Le banc simule la signalisation matérielle. Ce premier parcours invoque le gestionnaire directement.
+
+## Du shell Mu au vecteur SMC de m1n1
+
+Les [deux démarrages avec la sonde PSCI](audit/mu-smc.md) vérifient 21 puis 22 appels SMC. La sonde émet une seule demande de lancement du CPU 11. Elle observe soit une écriture en EL1h, soit quatre réponses ON_PENDING avant de rendre la main au shell avec EFI_TIMEOUT. Dans le second essai, le cœur tardif retrouve la page réservée après la sortie de la sonde. Trois blocages plus précoces interrompent le banc avant le retour de CPU_ON. La récupération autonome de m1n1 et l’exécution concurrente restent ouvertes.

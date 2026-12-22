@@ -5,6 +5,9 @@
 
 #ifdef OB_MU_LAB
 #include <Protocol/SerialIo.h>
+#ifdef OB_MU_PSCI
+EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
+#endif
 #define ARENA 0x9f8000000ULL
 #define LIMIT 0xa00000000ULL
 #define DIST  0xf00000000ULL
@@ -145,6 +148,9 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
         CHAR8 failure[] = "OB_MU_ACPI_MISMATCH\r\n";
         UINTN size = ok ? sizeof(success)-1 : sizeof(failure)-1;
         serial->Write(serial, &size, ok ? success : failure);
+#ifdef OB_MU_PSCI
+        if (ok) return ProbePsci(system, serial);
+#endif
     }
     return status;
 }

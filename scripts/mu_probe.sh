@@ -5,9 +5,24 @@ cd "$(dirname "$0")/.."
 inc="${1:?Indiquer le répertoire Mu}/MU_BASECORE/MdePkg/Include"
 out=$(mktemp -d build/mu-probe.XXXXXX)
 llvm=cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin
-clang --target=aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -O2 \
+compile() {
+    clang --target=aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -O2 \
     -Wall -Werror -mgeneral-regs-only -fno-stack-protector -DOB_MU_LAB \
-    -I"$inc" -I"$inc/AArch64" -c port/acpi_probe.c -o "$out/probe.obj"
+    -I"$inc" -I"$inc/AArch64" -c "$@"
+}
+case "${2:-}" in
+    '') compile port/acpi_probe.c -o "$out/probe.obj"
+        set -- "$out/probe.obj" ;;
+    --psci)
+        asm="$1/MU_BASECORE/MdePkg/Library/ArmSmcLib/AArch64/ArmSmc.S"
+        test "$(shasum -a 256 "$asm" | cut -d' ' -f1)" = 41421ccf4cbc1bfcf228f4f2f39015fe38161e8f6d879a5765c95ec3010c8d5c
+        # Remplacer uniquement la directive de symbole MSVC par celle de Clang COFF.
+        compile -DASM_MACRO_LIB_H_ '-DASM_FUNC(name)=.globl name ; name:' "$asm" -o "$out/smc.obj"
+        compile -DOB_MU_PSCI port/acpi_probe.c -o "$out/probe.obj"
+        compile port/psci_probe.c -o "$out/psci.obj"
+        set -- "$out/probe.obj" "$out/psci.obj" "$out/smc.obj" ;;
+    *) exit 2 ;;
+esac
 "$llvm/rust-lld" -flavor link /machine:arm64 /subsystem:efi_application /entry:EfiMain \
-    /nodefaultlib /timestamp:0 /base:0x9fb000000 "/out:$out/probe.efi" "$out/probe.obj"
+    /nodefaultlib /timestamp:0 /base:0x9fb000000 "/out:$out/probe.efi" "$@"
 echo "$out/probe.efi"
