@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/env.sh
+tree=${1:?Indiquer le répertoire Mu 4ce521db assemblé}
+sh scripts/test.sh
+python3 -B tests/test_contract.py
+run=$(mktemp -d build/regression.XXXXXX)
+for profile in j313 t6040-lab; do
+    sh scripts/acpi-volume.sh "$tree" "$profile" >"$run/$profile.log"
+    cat "$run/$profile.log"
+    out=$(head -1 "$run/$profile.log")
+    case "$profile" in
+        j313)
+            (cd "$out" && shasum -a 256 -c ../../audit/acpi.sha256)
+            python3 -B tests/test_acpi.py "$out" ;;
+        t6040-lab)
+            (cd "$out" && shasum -a 256 -c ../../audit/t6040-acpi.sha256)
+            python3 -B tests/test_topology.py "$out" ;;
+    esac
+done
