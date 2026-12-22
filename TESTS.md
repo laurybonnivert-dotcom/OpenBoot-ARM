@@ -17,3 +17,7 @@ Huit contrôles SHA-256 réussis et neuf tests hôte réussis. Deux répertoires
 ## Première adaptation T6040
 
 Neuf tests précédents et quatre tests supplémentaires dans tests/test_contract.py réussis. Les derniers lisent les sources épinglées, rejettent notamment 12 CPU dans le profil J313, les collisions mémoire, les MPIDR dupliqués et une base GICR incohérente. Contrôles statiques supplémentaires sur les trois rôles et les deux profils CPU. Deux constructions T6040 dans ref.Kk25Pv et ref.i1gRlX comparées avec cmp sur les formats BIN et Mach-O. Empreintes dans audit/t6040-lab.sha256 et audit/j313-release.sha256. Aucun test de démarrage.
+
+## Tables compilées · 22 décembre
+
+19 tests réussis au total, dont 6 dans tests/test_acpi.py avec les trois tables compilées. Essais de troncature GICR, UID incohérent, temporisateur erroné, taille nulle et table écourtée. Comparaison exacte des deux volumes madt.kfPDGn et madt.g3qBwk. Empreintes dans audit/acpi.sha256. Scripts Linux vérifiés syntaxiquement. Échec avant le démarrage de la VM, aucun résultat Stuart.

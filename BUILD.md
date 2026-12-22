@@ -46,3 +46,14 @@ python3 -B tests/test_contract.py
 Pour vérifier les images, adapter les chemins dans `python3 -B scripts/check-images.py build/j313.ml1Lef build/ref.Kk25Pv`. Le script de vérification cible les instructions émises par le compilateur local. Les logs J313 et les dossiers de compilation doivent rester ensemble.
 
 La commande sh scripts/mu-sources.sh tente la récupération des dépendances directes épinglées et signale tout manque par un code non nul. Avec l’argument pre-ans elle examine séparément 4ce521db. Aucune compilation UEFI ni installation effectuée.
+
+## Mu · essai macOS et Linux ARM64
+
+Depuis la racine, python3 -B scripts/mu-tree.py --fetch peuple le cache Git et extrait la plateforme de repli dans un dossier neuf. Sans --fetch le script reste hors ligne. Utiliser le chemin affiché à la place de build/mu.anrejl4x.
+
+```sh
+sh scripts/acpi-volume.sh build/mu.anrejl4x
+python3 -B tests/test_acpi.py build/madt.kfPDGn
+```
+
+Remplacer le second chemin par le dossier affiché par la première commande. Pour le firmware complet, bash scripts/linux-build.sh depuis Terminal utilise l’instance mu déjà configurée sur le SSD. Le script démarre Ubuntu, transfère une nouvelle extraction par SSH et lance les installations apt et pip dans l’invité seulement. Le script invité compile BaseTools en natif et tente Stuart sur les sources préassemblées, sans stuart_setup sur les archives Git. Le résultat attendu est build/linux.*/J313_EFI.fd, contrôlé par SHA-256. Cette voie reste à tester. Pour arrêter la VM après utilisation, exécuter sh scripts/lab-vm.sh stop mu. Aucun déploiement.

@@ -8,3 +8,5 @@ Aucun code tiers intégré, aucune licence de publication choisie pour les compo
 - [Autres projets](audit/others.md) inventaire préliminaire. Aucun droit de redistribution de Windows ou de firmware Apple présumé.
 
 Le correctif port/t6040.patch adapte le commit e7061018d0b65523f45d36e0f0a7e47efd9279da de NT-for-ASi/m1n1_windows, Florian Klink, à la révision 57541fa9. Licence MIT conservée dans port/ASAHI-MIT.txt. Les sources et objets tiers restent locaux et exclus du dépôt de travail.
+
+Les arbres Mu extraits conservent leurs licences et notices. Les tables J313 et les exécutables BaseTools restent dans build, hors Git. Lima 2.3.1 provient de https://github.com/lima-vm/lima/releases/tag/v2.3.1 et reste dans cache, hors Git. Aucune redistribution d’images ou de dépendances.

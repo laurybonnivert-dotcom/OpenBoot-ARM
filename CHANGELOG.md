@@ -15,3 +15,7 @@ Correction du message de cache absent dans deps.sh, extraction locale Rust et LL
 ## 22 décembre · premiers essais v0.3
 
 Trois variantes release J313 compilées. Correctif T6040 isolé dans une copie de construction. Deux compilations identiques et contrôle des rôles. Tests de cohérence mémoire, ACPI et GICR. Récupération des dépendances Mu disponibles et inventaire séparé de la révision antérieure. Voir audit/port.md.
+
+## 22 décembre · Mu et ACPI
+
+Récupération des dépendances de deuxième niveau, extraction isolée, compilation native BaseTools, compilation croisée de trois tables, assemblage et validation d’un volume non amorçable. Préparation de Lima et des scripts Linux sur le SSD. Le démarrage VZ est bloqué dans la session de l’agent.
