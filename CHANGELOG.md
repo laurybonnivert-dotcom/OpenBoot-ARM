@@ -35,3 +35,7 @@ Sonde filtrée du contrôleur apcie0, modèle des descripteurs en C, tests de co
 ## 22 décembre · émulation de fonctions ARM64
 
 Compilation locale d’Unicorn, ajout du contrôle des affinités inverses et de sept tests en mémoire. Les deux compilations m1n1 du laboratoire reproduisent les mêmes résultats. Aucun changement dans les clones, le firmware ou la configuration du Mac.
+
+## 22 décembre · sélection SGI
+
+Ajout du calcul séparé des masques de destination invités et matériels dans port/sgi.c et de quatre essais en émulation. Le banc compile désormais les routines C de laboratoire avec les avertissements traités comme erreurs. Aucune interruption matérielle émise.

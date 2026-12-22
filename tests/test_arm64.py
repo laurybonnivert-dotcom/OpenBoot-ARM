@@ -49,9 +49,9 @@ class Arm64(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         root=Path(temp.name)
         objects=[]
-        for unit in ('topology','pcie_layout'):
+        for unit in ('topology','pcie_layout','sgi'):
             obj=root/(unit+'.o')
-            sp.run(['clang','--target=aarch64-none-elf','-O2','-mgeneral-regs-only',
+            sp.run(['clang','--target=aarch64-none-elf','-O2','-Wall','-Werror','-mgeneral-regs-only',
                     '-ffreestanding','-c','port/'+unit+'.c','-o',obj],check=True)
             objects.append(obj)
         elf=root/'lab.elf'
@@ -86,7 +86,7 @@ class Arm64(unittest.TestCase):
         # Copy only the selected leaf routines to their relative offsets.
         pages=set()
         self.addr={n:self.labsyms[n][0] for n in
-                   ('ob_host_cpu','ob_vcpu','ob_checked_vcpu','ob_guest_affinity','ob_pcie_plan_j614s')}
+                   ('ob_host_cpu','ob_vcpu','ob_sgi_plan','ob_checked_vcpu','ob_guest_affinity','ob_pcie_plan_j614s')}
         for name in ('smp_get_mpidr','smp_get_id','hv_vgic_redist_decode','hv_stage_role_current'):
             offset,length=self.syms[name]
             self.assertTrue(0<length<=512 and 0<offset<len(self.img)-length)
@@ -157,6 +157,51 @@ class Arm64(unittest.TestCase):
             self.assertEqual(self.call('hv_vgic_redist_decode',addr,base,12,RESULT),1)
             self.assertEqual(struct.unpack('<I4xQ',self.vm.mem_read(RESULT,16)),(i,0x10104))
         self.assertEqual(self.call('hv_vgic_redist_decode',base+size,base,12,RESULT),0)
+
+    def sgi(self, value, sender=0, online=0xfff, invalid=False):
+        self.vm.mem_write(RESULT, b'\xff' * 12)
+        ret = self.call('ob_sgi_plan', value, sender, online, RESULT)
+        self.assertEqual(ret & 0xffffffff, 0xffffffff if invalid else 0)
+        plan = struct.unpack('<III', self.vm.mem_read(RESULT, 12))
+        if invalid:
+            self.assertEqual(plan, (0, 0, 0))
+        return plan
+
+    def test_sgi_target_lists(self):
+        # Construct requests from the MADT and expectations from the CPU fixture.
+        for first in (0, 4, 8):
+            mpidr = self.ids[first]
+            cluster = ((mpidr >> 8) & 255) << 16 | ((mpidr >> 16) & 255) << 32
+            for mask in range(1, 16):
+                hosts = sum(1 << row['cpu_id'] for row in self.cpus
+                            if (mask << first) & (1 << row['logical']))
+                for irq in (0, 15):
+                    self.assertEqual(self.sgi(cluster | mask | (irq << 24)),
+                                     (mask << first, hosts, irq))
+
+    def test_sgi_others(self):
+        all_hosts = sum(1 << row['cpu_id'] for row in self.cpus)
+        for row in self.cpus:
+            host, uid = row['cpu_id'], row['logical']
+            self.assertEqual(self.sgi((1 << 40) | (7 << 24), host),
+                             (0xfff ^ (1 << uid), all_hosts ^ (1 << host), 7))
+
+    def test_sgi_offline(self):
+        online = (1 << 8) | (1 << 11)
+        self.assertEqual(self.sgi(1 << 40, 10, online), (1 << 11, 1 << 13, 0))
+        self.assertEqual(self.sgi((1 << 32) | (2 << 16) | 15, 13, online),
+                         (online, (1 << 10) | (1 << 13), 0))
+        self.assertEqual(self.sgi(1 << 40, 0, 1), (0, 0, 0))
+
+    def test_sgi_invalid(self):
+        for sender in (8, 9, 14, 32):
+            self.sgi(1 << 40, sender, invalid=True)
+        for online in (0, 0xffe, 0x1fff):
+            self.sgi(1, online=online, invalid=True)
+        for request in (0, (1 << 44) | 1):
+            self.sgi(request, invalid=True)
+        for request in (1 << 15, (1 << 48) | 1, (4 << 16) | 1, (2 << 32) | 1):
+            self.assertEqual(self.sgi(request), (0, 0, 0))
 
     def test_pcie(self):
         p=json.loads(Path('tests/j614s-apcie0.json').read_text())

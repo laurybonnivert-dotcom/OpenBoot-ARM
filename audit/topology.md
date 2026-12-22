@@ -27,3 +27,11 @@ Le banc charge quatre fonctions du m1n1.bin du prototype, aux offsets vérifiés
 Dans ce scénario, smp_get_id renvoie 0 pour une affinité inconnue et pour le premier cœur. La fonction de laboratoire ob_checked_vcpu écarte les numéros hors profil et compare les quatre champs d’affinité avec la valeur relue sur le candidat. Cette vérification suppose une table initialisée, avec des affinités uniques dans le même espace de numérotation. Avant de lier le modèle à l’hyperviseur, il faudra distinguer les affinités physiques de celles exposées à l’invité et vérifier les CPU réellement en ligne.
 
 Les autres appels vérifient le rôle initial, le décodage des douze plages GICR et le calcul des indices PCIe. Aucun contrôleur n’est émulé. Aucune instruction de démarrage, d’initialisation EL2 ou d’accès au matériel n’est lancée.
+
+## Interruptions logicielles entre vCPU
+
+Dans hv_exc.c de 57541fa9, le traitement de ICC_SGI1R_EL1 compare smp_id() à l’indice de boucle pour exclure l’émetteur. Pour les listes ciblées, il lit smp_get_mpidr(cpu). Ces deux usages nécessitent de définir précisément le domaine de chaque identifiant avant de passer à douze vCPU.
+
+Le modèle isolé port/sgi.c convertit le cpu-id émetteur en UID invité, applique le masque des vCPU en ligne et produit deux masques distincts. Par exemple, avec seulement les vCPU 8 et 11 en ligne, une diffusion depuis le cpu-id 10 doit atteindre le vCPU 11, donc le cpu-id 13. Une liste ciblant les quatre cœurs du dernier cluster avec les mêmes CPU actifs doit sélectionner les deux.
+
+Les champs testés sont ceux de hv_vgic.h, lignes 200 à 211. Le laboratoire refuse les listes vides et les sélections de plage RS autres que zéro en mode liste. Une affinité sans correspondance produit des masques vides. Les tests émulent le nouveau calcul C uniquement. L’injection, les priorités, les files d’attente, la concurrence et les registres AIC ne sont pas couverts.
