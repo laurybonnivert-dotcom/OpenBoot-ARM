@@ -11,3 +11,7 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 - [Firmware et pilotes NT](audit/nt.md)
 - [Autres projets](audit/others.md)
 - [Matériel](HARDWARE.md), [tests](TESTS.md), [licences](LICENSES.md), [suite](TODO.md), [jalons](ROADMAP.md), [journal](CHANGELOG.md), [consignes](AGENTS.md)
+
+## Branches et intégration
+
+`main` conserve les jalons validés avec Laury. [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) rassemble les étapes testées. Chaque tâche évolue dans sa propre branche jusqu’à sa validation technique. Le détail du processus figure dans [AGENTS.md](AGENTS.md).
