@@ -61,3 +61,5 @@ Remplacer le second chemin par le dossier affiché par la première commande. Po
 ## Topologie invitée expérimentale
 
 Depuis la racine, `python3 -B scripts/topology.py --probe` relit uniquement les propriétés CPU sélectionnées sur le J614sAP. Le test hors ligne utilise tests/j614s-cpus.json. Lancer `sh scripts/test-lab.sh build/mu.anrejl4x` en remplaçant le dernier argument par l’arbre de repli assemblé. La commande construit les volumes de test J313 et T6040 séparément. Pour le second seul, utiliser `sh scripts/acpi-volume.sh build/mu.anrejl4x t6040-lab`. Les fichiers .fv sont non amorçables.
+
+Pour vérifier le sélecteur PCIe seul, exécuter `python3 -B tests/test_pcie.py`. Le test lit les objets Git des deux clones NT et Asahi sans accès réseau. Sur le Mac de référence, `python3 -B scripts/pcie_probe.py | diff -u tests/j614s-apcie0.json -` permet de comparer le relevé actuel.

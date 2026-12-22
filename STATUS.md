@@ -15,3 +15,7 @@ Ce résultat valide la fabrication du firmware M1 de repli et ses données ACPI.
 ## Topologie T6040 en laboratoire
 
 Le relevé J614sAP confirme les CPU matériels 0 à 7 et 10 à 13. Le modèle d’essai les associe à 12 vCPU contigus. La MADT et la PPTT générées pour trois clusters et le décodeur de redistribueurs ont été testés hors ligne. Cette variante n’est pas liée au démarrage m1n1. Les MPIDR matériels restent inconnus. Voir [le contrat de laboratoire](audit/topology.md).
+
+## PCIe en laboratoire
+
+Le sélecteur de descripteurs J614sAP compile en ELF AArch64 et sur l’hôte. Les 32 tests passent. Les relevés CPU et PCIe ont été relus et comparés aux fichiers de test. L’API du fork ne trouve toujours pas MU_BASECORE 636ae5d4. Aucune activation PCIe sur le Mac.

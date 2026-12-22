@@ -27,3 +27,7 @@ Compilation réussie du firmware de repli dans Ubuntu ARM64 depuis Terminal. Con
 ## 22 décembre · topologie J614sAP
 
 Ajout du relevé CPU filtré, d’une conversion bidirectionnelle en C, de tables expérimentales à 12 vCPU et des tests croisés avec le décodeur vGIC. Aucune modification du firmware de référence.
+
+## 22 décembre · disposition PCIe
+
+Sonde filtrée du contrôleur apcie0, modèle des descripteurs en C, tests de cohérence avec les deux versions amont et compilation croisée. Aucun accès aux registres PCIe.

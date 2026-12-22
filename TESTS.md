@@ -29,3 +29,7 @@ Les 9 tests de scripts/test.sh et les 4 tests de tests/test_contract.py passent.
 ## Topologie J614sAP · 22 décembre 2026
 
 26 tests hôte réussis dont sept tests de topologie. La bibliothèque C est compilée sur macOS et pour ELF AArch64. Le décodeur hv_vgic_redist_decode de 57541fa9 est exécuté sur l’hôte à 36 adresses valides et trois hors plage. Contrôles de correspondance des identifiants, des tables, d’une affinité altérée et des CPU absents. Les empreintes J313 restent inchangées. Aucun démarrage ni accès MMIO.
+
+## PCIe J614sAP · 22 décembre 2026
+
+Six contrôles supplémentaires portent sur les indices des ponts observés, les ponts absents, le filtrage des variantes, les tailles et nombres incohérents, le décodage du relevé et la comparaison avec NT et Asahi épinglés. Tous sont inclus dans scripts/test-lab.sh. Les tests utilisent des données enregistrées. Les deux sondes macOS ont également reproduit les fichiers de référence.
