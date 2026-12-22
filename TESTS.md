@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec entrée dans hv_start](#start-el2) compte 200 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec entrée dans hv_init](#init-el2) compte 214 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -198,16 +198,16 @@ La suite complète a réussi avec **166 contrôles**, soit 150 tests unitaires o
 
 ## Restauration et arrêt autonome du profil compilé · 22 décembre 2026
 
-Préparer les images et le moteur de la [procédure EL2](#reprise-el2), puis construire le [profil séparé](audit/mu-stop.md). Remplacer `build/ref.uaCTHY` par le répertoire imprimé au début de la compilation. Conserver la référence ordinaire `build/ref.Kk25Pv` pour les témoins.
+Préparer les images et le moteur de la [procédure EL2](#reprise-el2), puis construire le [profil séparé](audit/mu-stop.md). Remplacer `build/ref.BNuZzY` par le répertoire imprimé au début de la compilation. Conserver la référence ordinaire `build/ref.Kk25Pv` pour les témoins.
 
 ```sh
 . scripts/env.sh
 sh scripts/reference.sh t6040-stop
-(cd build/ref.uaCTHY/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-stop.sha256)
-OB_UC_EL2=1 python3 -B tests/test_mu_stop.py build/ref.uaCTHY build/mu-profile.x7xmff6l/J614s-lab.fd -v
-OB_UC_EL2=1 python3 -B scripts/mu_stop.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
-OB_UC_EL2=1 python3 -B scripts/mu_recover.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
-OB_MU_STOP=build/ref.uaCTHY OB_MU_RETRY=1 OB_QEMU=1 \
+(cd build/ref.BNuZzY/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-stop.sha256)
+OB_UC_EL2=1 python3 -B tests/test_mu_stop.py build/ref.BNuZzY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_stop.py build/ref.BNuZzY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_UC_EL2=1 python3 -B scripts/mu_recover.py build/ref.BNuZzY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_MU_STOP=build/ref.BNuZzY OB_MU_RETRY=1 OB_QEMU=1 \
   OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
   OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
   OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
@@ -224,14 +224,33 @@ La suite complète a réussi avec **188 contrôles** répartis entre 170 tests u
 
 ## Transfert depuis la première instruction de hv_start · 22 décembre 2026
 
-La commande complète de la [procédure du profil compilé](#stop-el2) inclut désormais les [essais de démarrage](audit/mu-start.md). Les images et leurs empreintes sont inchangées. Pour isoler le nouveau scénario depuis la racine du dépôt, adapter les chemins au répertoire de compilation.
+La commande complète de la [procédure du profil compilé](#stop-el2) inclut désormais les [essais de démarrage](audit/mu-start.md). Reconstruire t6040-stop avec les nouvelles empreintes avant les essais. Pour isoler le nouveau scénario depuis la racine du dépôt, adapter les chemins au répertoire de compilation.
 
 ```sh
 . scripts/env.sh
-OB_UC_EL2=1 python3 -B tests/test_mu_start.py build/ref.uaCTHY build/mu-profile.x7xmff6l/J614s-lab.fd -v
-OB_UC_EL2=1 python3 -B scripts/mu_start.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_UC_EL2=1 python3 -B tests/test_mu_start.py build/ref.BNuZzY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_start.py build/ref.BNuZzY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
 ```
 
-Trois essais positifs contrôlent le passage en EL1h malgré des valeurs sentinelles dans X21 et X22, le journal des quatorze opérations de traduction et la lecture des deux pages hôtes par un microprogramme ARM64. Huit essais négatifs couvrent un CPU de démarrage absent, le bit WFI manquant, une mauvaise sélection de puce, une taille tronquée, un échec de hv_map_hw, une affinité dupliquée, un masque invité déjà renseigné et des arguments incorrects. Les deux premiers suivent le refus de m1n1. Le banc détecte les six autres anomalies.
+Trois essais positifs contrôlent le passage en EL1h malgré des valeurs sentinelles dans X21 et X22, le journal des quatorze opérations de traduction et la lecture des deux pages hôtes par un microprogramme ARM64. Huit essais négatifs couvrent un CPU de démarrage absent, le bit WFI manquant, une mauvaise sélection de puce, une taille tronquée, un échec de hv_map_hw, une affinité dupliquée, un masque invité déjà renseigné et des arguments incorrects. Dans le profil actuel, m1n1 traite les deux premiers cas et l’échec de hv_map_hw. Le banc détecte les cinq autres anomalies.
 
-Le douzième démarrage de Mu vérifie le transfert après initialisation du vGIC, la reprise après une erreur de publication ADT injectée dans PrePi, le retour au shell après la sonde et l’intégrité de l’ADT hôte. La suite complète compte **200 contrôles**, soit 181 tests unitaires ou d’intégration, sept scénarios QEMU et douze démarrages de Mu. Les relances ciblées sont exclues du total.
+Le douzième démarrage de Mu vérifie le transfert après initialisation du vGIC, la reprise après une erreur de publication ADT injectée dans PrePi, le retour au shell après la sonde et l’intégrité de l’ADT hôte. À cette étape, la suite comptait **200 contrôles**, soit 181 tests unitaires ou d’intégration, sept scénarios QEMU et douze démarrages de Mu. Les relances ciblées sont exclues du total.
+
+<a name="init-el2"></a>
+
+## vGIC T6040, publication de l’ADT et hv_init · 22 décembre 2026
+
+La [procédure complète](#stop-el2) inclut les [essais de hv_init](audit/mu-init.md). Deux constructions isolées du profil t6040-stop donnent les mêmes [empreintes](audit/t6040-stop.sha256). Pour tester uniquement cette étape, adapter les chemins aux répertoires créés localement.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=1 python3 -B tests/test_mu_start.py build/ref.BNuZzY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B tests/test_mu_init.py build/ref.BNuZzY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_init.py build/ref.BNuZzY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+- Les [18 tests de démarrage](tests/test_mu_start.py) ajoutent aux onze cas précédents les emplacements hôtes discontinus, un bloc L2 complet, une taille nulle, un débordement de plage, une fausse réussite, une traduction partielle et un retour négatif malgré deux pages valides. L’ancien cas d’erreur force désormais un refus d’alignement dans hv_map_hw. Les six refus de publication atteignent WFE sans passer par hv_enter_guest.
+- Les [6 tests d’initialisation](tests/test_mu_init.py) vérifient le passage en EL1h, trois refus (quarantaine, routes AGX G2 et disponibilité SMP), puis la détection d’une modification des délais ou de HCR_EL2.
+- Le treizième démarrage vérifie les deux lectures ID assistées, la reprise de PrePi, le retour au shell après la sonde, les cinq tables ACPI et douze réservations CPU. Un seul cœur exécute Mu.
+
+La suite complète compte **214 contrôles**, soit 194 tests unitaires ou d’intégration, sept scénarios QEMU et treize démarrages de Mu. Les compilations et les relances ciblées sont exclues de ce décompte.

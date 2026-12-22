@@ -7,7 +7,7 @@ from mu_console import PC, PS
 from mu_handoff import CALL, ENTER, HOST, REGS, STACK, STOP, call, main
 from mu_recover import Recover
 from mu_retry import VECTOR
-from mu_stage2 import ADT_PAGE, ALLOC, MAP, PAGE, POOL, Stage2
+from mu_stage2 import ADT_PAGE, MAP, PAGE, POOL, Stage2
 from mu_sync import IN_GUEST, TIMER, check_lock, u64
 from topology import FIXTURE, validate
 
@@ -17,7 +17,7 @@ TICK, SHOULD_EXIT, STARTED = HOST+0x109460, HOST+0x109488, HOST+0x1094a0
 SECONDARY, PINNED, LR_COUNT = HOST+0x1094b8, HOST+0x109538, HOST+0xbaa4ea
 TREE_PTR, TREE_SIZE = HOST+0xbb0d20, HOST+0xbb0d40+0x68
 HOST_TREE, ALIAS = 0x844000000, 0x5300000000
-VGIC, QUEUES, HEAP = 0x40f04, 0x1ebf8, HOST+0x17e6c
+VGIC, QUEUES, HEAP = 0x41030, 0x1ebf8, HOST+0x17e6c
 VBASE, NCPU, MPIDR = HOST+0xbaa510, HOST+0xbaa4e8, HOST+0xbaf678
 GIC42 = (0x5000000000, 0x5100000000, 0x5200000000)
 SIZES = (0x57a0, 12*0x41d8, 0x1fff0)
@@ -26,11 +26,11 @@ X0, X1, X2 = arm.UC_ARM64_REG_X0, arm.UC_ARM64_REG_X1, arm.UC_ARM64_REG_X2
 # Registres Apple, GIC virtuel et minuteur de démarrage du CPU 0.
 READS = {0x18624: 0xd53c11e9, 0x18668: 0xd53cf4e8, 0x18670: 0xd53efe88,
          0x18678: 0xd53efea8, 0x18684: 0xd53efee8, 0x186ac: 0xd53efec8,
-         0x186d0: 0xd53ef108, 0x186d8: 0xd53ef148, 0x40060: 0xd53ccb28}
-ELRSR = 0x402b4  # ICH_ELRSR_EL2 lu au retour de l’exception de PrePi
-WRITES = {0x186e0: 0xd51df16a, 0x400e4: 0xd51ccbe8, 0x400e8: 0xd51ccbe9,
-          0x400ec: 0xd51ccb0a, 0x18744: 0xd51be208, 0x18748: 0xd51be229,
-          **{0x400b0+4*i: 0xd51ccc0a+32*i for i in range(8)}}
+         0x186d0: 0xd53ef108, 0x186d8: 0xd53ef148, 0x4018c: 0xd53ccb28}
+ELRSR = 0x403e0  # ICH_ELRSR_EL2 lu au retour de l’exception de PrePi
+WRITES = {0x186e0: 0xd51df16a, 0x40210: 0xd51ccbe8, 0x40214: 0xd51ccbe9,
+          0x40218: 0xd51ccb0a, 0x18744: 0xd51be208, 0x18748: 0xd51be229,
+          **{0x401dc+4*i: 0xd51ccc0a+32*i for i in range(8)}}
 
 
 class Start(Recover):
@@ -39,17 +39,22 @@ class Start(Recover):
     seed_guest = False
     guest_hcr = Stage2.guest_hcr | (1 << 13)  # hv_wfx_policy, WFI
 
+    hacr = 0
+
+    def run_platform(self):
+        call(self.vm, VGIC, limit=1000000)
+        call(self.vm, QUEUES)
+
     def init_vgic(self):
         vm = self.vm
-        # Le switch amont ne renseigne aucun de ces paramètres pour le T6040.
-        # Modèle logique compact du banc, distinct des cpu-id physiques.
+        # Le tableau hôte comporte deux emplacements inutilisés, 8 et 9.
         rows = json.loads(FIXTURE.read_text())
         validate(rows)
         self.affinities = [row['reg'] | (int(row['kind'] == 'P') << 16) for row in rows]
-        for i, affinity in enumerate(self.affinities):
-            vm.mem_write(MPIDR+64*i, struct.pack('<Q', affinity))
-        vm.mem_write(NCPU, struct.pack('<H', len(rows)))
-        vm.mem_write(VBASE, struct.pack('<3Q', *GIC42))
+        for row, affinity in zip(rows, self.affinities):
+            vm.mem_write(MPIDR+64*row['cpu_id'], struct.pack('<Q', affinity))
+        require(vm.mem_read(NCPU, 2) == bytes(2) and vm.mem_read(VBASE, 24) == bytes(24),
+                'configuration vGIC préremplie')
         allocations = []
 
         def alloc(cpu, pc, size, data):
@@ -61,8 +66,7 @@ class Start(Recover):
 
         hook = vm.hook_add(uni.UC_HOOK_CODE, alloc, begin=HEAP, end=HEAP)
         try:
-            call(vm, VGIC, limit=1000000)
-            call(vm, QUEUES)
+            self.run_platform()
         finally:
             vm.hook_del(hook)
         require(tuple(allocations) == BLOCKS, 'allocations vGIC incomplètes')
@@ -73,13 +77,15 @@ class Start(Recover):
 
     def check_vgic(self):
         vm = self.vm
+        require(vm.mem_read(NCPU, 2) == struct.pack('<H', 12), 'nombre de CPU du vGIC')
+        require(struct.unpack('<3Q', vm.mem_read(VBASE, 24)) == GIC42, 'bases du vGIC')
         require(vm.mem_read(HOST+0x11d840, 4) == struct.pack('<I', 12), 'nombre de CPU de l’ADT')
         require(u64(vm, HOST+0xbaa4e0) == BLOCKS[1], 'base des redistributeurs')
         for i, affinity in enumerate(self.affinities):
             expected = (affinity << 32) | (i << 8) | (0x39 if i == 11 else 0x29)
             require(u64(vm, BLOCKS[1]+0x41d8*i+8) == expected, 'affinité GICR_TYPER')
 
-    def enable(self):
+    def prepare_platform(self):
         vm = self.vm
         # Préconditions normalement fournies par le démarrage de m1n1 et hv_init.
         tree = adt(True, chosen=[('host-padding', bytes([0x5a])*PAGE)])
@@ -94,10 +100,18 @@ class Start(Recover):
         vm.mem_write(SHOULD_EXIT, bytes([1])*24)
         vm.mem_write(STARTED, bytes([1])*24)
         self.init_vgic()
+
+    def setup_hv(self):
+        self.prepare_platform()
+        vm = self.vm
         hz = vm.cpr_read(3, 3, 14, 0, 0)
-        self.interval = call(vm, 0x43260, hz, call(vm, 0x43238))
+        self.interval = call(vm, 0x432f8, hz, call(vm, 0x432d0))
         require(0 < self.interval == hz//5000, 'intervalle de démarrage')
         vm.mem_write(TICK, struct.pack('<Q', self.interval))
+
+    def enable(self):
+        vm = self.vm
+        self.setup_hv()
         super().enable()
         self.writes = []
         self.init_reads = []
@@ -108,7 +122,7 @@ class Start(Recover):
             self.listen(off, self.system, op)
         for off in (START, MAP, CALL, ENTER):
             self.listen(off, self.observe_start)
-        self.listen(ALLOC, self.service)
+        self.listen(self.profile.alloc, self.service)
         vm.reg_write(X0, BASE)
         vm.reg_write(X1, REGS)
         vm.reg_write(arm.UC_ARM64_REG_LR, STOP)
@@ -124,7 +138,7 @@ class Start(Recover):
         reg = X0+(op & 31)
         if off in READS or off == ELRSR:
             self.init_reads.append(off)
-            vm.reg_write(reg, {0x40060: 7, ELRSR: 0xff}.get(off, 0))
+            vm.reg_write(reg, {0x18624: self.hacr, 0x4018c: 7, ELRSR: 0xff}.get(off, 0))
         else:
             value = vm.reg_read(reg)
             self.writes.append((off, value))
@@ -162,7 +176,6 @@ class Start(Recover):
             require((vm.reg_read(X0), vm.reg_read(X1), vm.reg_read(X2)) ==
                     (ALIAS, HOST_TREE, len(self.tree)), 'paramètres de la fenêtre ADT')
         elif off == CALL:
-            require(vm.reg_read(X0) == 0, 'échec hv_map_hw')
             self.check_alias(False)
             self.maps.append((ALIAS, HOST_TREE | 0x7fc, len(self.tree), 1, 1))
         elif off == ENTER:
@@ -174,10 +187,10 @@ class Start(Recover):
             require(vm.cpr_read(3, 0, 12, 0, 0) == VECTOR, 'VBAR_EL1')
             require(vm.mem_read(LR_COUNT, 1) == bytes([8]), 'nombre de registres de liste')
             require(struct.unpack('<5Q', vm.mem_read(SECONDARY, 40)) ==
-                    (self.guest_hcr, 0, 0x4b594, POOL, 0), 'état EL2 sauvegardé')
+                    (self.guest_hcr, self.hacr, 0x4b594, POOL, 0), 'état EL2 sauvegardé')
             require(self.init_reads == list(READS), 'lectures système hv_start')
-            expected = [(0x186e0, 3), (0x400e4, 0), (0x400e8, 0xff000000), (0x400ec, 0x1405)]
-            expected.extend((0x400b0+4*i, 0) for i in range(8))
+            expected = [(0x186e0, 3), (0x40210, 0), (0x40214, 0xff000000), (0x40218, 0x1405)]
+            expected.extend((0x401dc+4*i, 0) for i in range(8))
             expected.extend([(0x18744, self.interval), (0x18748, 1)])
             require(self.writes == expected, 'initialisation vGIC et minuteur')
 

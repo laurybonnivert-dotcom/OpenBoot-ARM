@@ -1,5 +1,6 @@
 """Passage EL2 → EL1h de m1n1 vers Mu, en RAM dans Unicorn, profil assisté."""
 import argparse
+from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import re
@@ -26,12 +27,26 @@ SIZES = (0x5c000, 0x58000, 0x1d88000, 0x56c000, 0x40000)
 EXPECTED = (ADT, 0x85105c000, BASE, 0x852e3c000, 0x8533a8000, ARGS, ARGS+0x4000)
 
 
-LAB = ('audit/t6040-lab.sha256', RELA_START, RELA_END)
+@dataclass(frozen=True)
+class Profile:
+    manifest: str
+    begin: int
+    end: int
+    relocate: int
+    compute: int
+    snapshot: int
+    alloc: int
+    debug: int
+    kick: int
+
+
+LAB = Profile('audit/t6040-lab.sha256', RELA_START, RELA_END, RELA, COMPUTE,
+              0x63578, 0x6a824, 0x5f5e0, 0x460ac)
 
 
 def load_host(ref, profile=LAB):
     image = (ref/'m1n1_windows/build/m1n1.bin').read_bytes()
-    rows = Path(profile[0]).read_text().splitlines()
+    rows = Path(profile.manifest).read_text().splitlines()
     pins = {name: digest for digest, name in (line.split() for line in rows)}
     require(hashlib.sha256(image).hexdigest() == pins['m1n1.bin'], 'm1n1 inconnu')
     return image
@@ -54,23 +69,23 @@ def relocate(vm, image, profile=LAB):
     vm.cpr_write(3, 4, 1, 1, 0, 1 << 31)  # HCR_EL2.RW, VM=0
     vm.cpr_write(3, 4, 13, 0, 2, 0)  # TPIDR_EL2, processeur de démarrage
     vm.reg_write(arm.UC_ARM64_REG_SP, HOST+STACK)
-    call(vm, RELA, HOST, HOST+profile[1], HOST+profile[2])
+    call(vm, profile.relocate, HOST, HOST+profile.begin, HOST+profile.end)
     require(vm.mem_read(HOST+0x7998, 8) == struct.pack('<Q', HOST+SAVED_SP), 'relocation hv_saved_sp')
 
 
-def layout(vm, sizes):
-    require(call(vm, COMPUTE, RAM, *sizes, RESULT) == 1, 'débordement m1n1')
+def layout(vm, sizes, profile=LAB):
+    require(call(vm, profile.compute, RAM, *sizes, RESULT) == 1, 'débordement m1n1')
     actual = struct.unpack('<7Q', vm.mem_read(RESULT, 56))
     require(actual == EXPECTED, 'plan incompatible avec Mu')
     return actual
 
 
-def prepare(vm, fd, *, full_start=False):
+def prepare(vm, fd, *, full_start=False, profile=LAB):
     require(hashlib.sha256(fd).hexdigest() == FD_UART, 'FD UART inconnu')
     # Propriété synthétique pour reproduire exactement la taille ADT du cas amont.
     pad = SIZES[0] - len(adt(True, chosen=[('lab-padding', b'')]))
     tree = adt(True, chosen=[('lab-padding', bytes(pad))])
-    tree_pa, _, entry, _, _, args, top = layout(vm, (len(tree), SIZES[1], len(fd), *SIZES[3:]))
+    tree_pa, _, entry, _, _, args, top = layout(vm, (len(tree), SIZES[1], len(fd), *SIZES[3:]), profile)
     boot = bytearray(0x480)  # struct boot_args rv3 de xnuboot.h
     struct.pack_into('<HH4x10QI4xQI', boot, 0, 3, 2, VIRT, RAM, END-RAM, top,
                      FB, 1, 10240, 2560, 1600, 32, 0, VIRT+tree_pa-RAM, len(tree))
@@ -141,7 +156,7 @@ def main(*, stage2=None):
         translation = stage2(vm)
         translation.build()
     start = getattr(stage2, 'start', CALL)
-    prepare(vm, args.fd.read_bytes(), full_start=start != CALL)
+    prepare(vm, args.fd.read_bytes(), full_start=start != CALL, profile=profile)
     if stage2:
         translation.activate_guest()
     console = Console(vm)

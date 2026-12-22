@@ -4,7 +4,7 @@
 
 Le [profil optionnel](../scripts/reference.sh) `t6040-stop` dérive de la même révision que `t6040-lab`. Le [correctif](../port/el2_stop.patch) ajoute le [traitement de laboratoire](../port/el2_stop.h) dans hv_exc.c et réserve une section aux fonctions ajoutées dans les deux scripts de liaison. La [réparation](../port/el2_retry.c) utilise les champs de struct exc_info de m1n1. Les profils antérieurs restent disponibles comme témoins.
 
-Deux extractions et compilations séparées ont produit les mêmes [empreintes](t6040-stop.sha256) pour m1n1.bin et m1n1.macho. Le [banc](../scripts/mu_stop.py) vérifie m1n1.bin, utilise les bornes de relocalisation propres au profil, puis protège les 0x78000 premiers octets en lecture et exécution. Il compare cette zone après installation et à la fin de chaque parcours actif. Le branchement à 0x1ffb4 cible déjà la fonction à 0x769ac. Le banc écrit 1 dans ob_lab_armed pour restaurer puis arrêter, ou 2 pour permettre une nouvelle tentative après restauration. La valeur initiale 0 conserve le gestionnaire amont.
+Deux extractions et compilations séparées ont produit les mêmes [empreintes](t6040-stop.sha256) pour m1n1.bin et m1n1.macho. Le [banc](../scripts/mu_stop.py) vérifie m1n1.bin, utilise les bornes de relocalisation propres au profil, puis protège les 0x78000 premiers octets en lecture et exécution. Il compare cette zone après installation et à la fin de chaque parcours actif. Le branchement à 0x1ffb4 cible déjà la fonction à 0x76b60. Le banc écrit 1 dans ob_lab_armed pour restaurer puis arrêter, ou 2 pour permettre une nouvelle tentative après restauration. La valeur initiale 0 conserve le gestionnaire amont.
 
 ## Traitement en EL2
 

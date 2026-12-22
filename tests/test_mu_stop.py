@@ -15,7 +15,7 @@ from mu_stop import ACTIVE, OBSERVED, RETRY, STOP_REGS, Linked
 from mu_sync import ABORT, BHL, EXIT, IN_GUEST, PMCR, PROXY, UNLOCKED, check_lock, u64
 
 REF, FD = (Path(sys.argv.pop(1)) for _ in range(2))
-UNLOCK, QUARANTINE, WFE = HOST+0x5f944, HOST+0x1b688, HOST+0x1b680
+UNLOCK, QUARANTINE, WFE = HOST+0x5f9dc, HOST+0x1b688, HOST+0x1b680
 WDT, RENDEZVOUS = HOST+0xba8c29, HOST+0x109908
 LDR, STR, MARKER = 0xb9400009, 0xb9000009, 0x81423105
 DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE = range(2, 10)
@@ -127,7 +127,7 @@ class Terminal(unittest.TestCase):
         relocate(vm, self.image, Linked.profile)
         stage = self.stage = Linked(vm)
         stage.build()
-        prepare(vm, FD.read_bytes())
+        prepare(vm, FD.read_bytes(), profile=Linked.profile)
         stage.activate_guest()
         self.assertEqual(u64(vm, self.slot(ADT)), 0)
         vm.mem_write(self.slot(ADT), struct.pack('<Q', ADT_PAGE | 0x73f))
@@ -259,7 +259,7 @@ class Terminal(unittest.TestCase):
         self.setup_guest(retry=True)
         self.inject_failures(set())
         injected = []
-        slot_check = HOST+0x76928  # ob_lab_slot_is, image épinglée
+        slot_check = HOST+0x76adc  # ob_lab_slot_is, image épinglée
 
         def reject_once(cpu, pc, size, data):
             if len(self.calls) == 3 and not injected:

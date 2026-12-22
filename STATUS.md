@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 200 contrôles réussis avec le transfert depuis hv_start. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 214 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -98,4 +98,8 @@ Au [onzième démarrage Mu](audit/mu-stop.md#restauration-sous-verrou), la premi
 
 ## Entrée de hv_start
 
-Le [douzième démarrage de Mu](audit/mu-start.md) part de la première instruction de hv_start. m1n1 charge les arguments, publie deux pages de l’ADT hôte à 0x5300000000 et passe à Mu en EL1h. Le shell et la sonde ACPI fonctionnent après la reprise mémoire. Un essai séparé vérifie la lecture des deux pages depuis EL1. Le banc fournit encore les paramètres T6040 du vGIC et simule des registres et des interruptions. Une erreur de publication est détectée par le banc. Le contrôle correspondant reste à ajouter dans m1n1.
+Le [douzième démarrage de Mu](audit/mu-start.md) part de la première instruction de hv_start. m1n1 charge les arguments, publie deux pages de l’ADT hôte à 0x5300000000 et passe à Mu en EL1h. Le shell et la sonde ACPI fonctionnent après la reprise mémoire. Un essai séparé vérifie la lecture des deux pages depuis EL1. Le profil t6040-stop contrôle désormais la publication dans le code compilé. Une erreur de hv_map_hw ou une traduction incomplète entraîne la quarantaine avant ERET.
+
+## Entrée de hv_init
+
+Le [treizième démarrage de Mu](audit/mu-init.md) passe par hv_init, le chargement assisté et hv_start. m1n1 configure les tables, les files et les douze redistributeurs T6040, puis calcule les délais. Trois retours négatifs de hv_init bloquent le lancement. Le shell et la sonde ACPI fonctionnent sur un seul CPU émulé. Les réponses SMP et PSCI, deux lectures ID, l’accès au minuteur et les IRQ restent assistés. Le plan du vGIC 42 bits reste à raccorder à Mu.
