@@ -20,16 +20,22 @@ HANDLER, STATUS = 0x2500000, 0x2504000
 FAULT_PC = BASE+0x11834
 
 
-def compile_handler(*, remap=False):
+def compile_handler(*, remap=False, dabort=None):
     symbols = dict(hv_stage2_get_leaf=HOST+LEAF, hv_window_map_page=HOST+WINDOW,
                    hv_window_sync=HOST+SYNC, retry_status=STATUS)
+    flags = ['-DREMAP_BOOT_ARGS'] if remap else []
+    if dabort is not None:
+        symbols['hv_handle_dabort'] = dabort
+        flags.append('-DCHAIN_DABORT')
     with tempfile.TemporaryDirectory(dir='build') as tmp:
         obj, elf, binary = [Path(tmp)/('retry.'+ext) for ext in ('o', 'elf', 'bin')]
         subprocess.run(['clang', '--target=aarch64-none-elf', '-O2', '-Wall', '-Wextra', '-Werror',
                         '-ffreestanding', '-mgeneral-regs-only', '-fno-stack-protector',
-                        *(['-DREMAP_BOOT_ARGS'] if remap else []),
-                        '-c', 'port/el2_retry.c', '-o', obj], check=True)
-        subprocess.run([LLVM/'rust-lld', '-flavor', 'gnu', '-Ttext='+hex(HANDLER),
+                        *flags, '-c', 'port/el2_retry.c', '-o', obj], check=True)
+        # La fonction auxiliaire peut être émise séparément selon les options.
+        layout = Path(tmp)/'retry.ld'
+        layout.write_text('SECTIONS { .text ' + hex(HANDLER) + ' : { *(.text.entry) *(.text*) } }')
+        subprocess.run([LLVM/'rust-lld', '-flavor', 'gnu', '-T', layout,
                         '-e', 'retry_adt', '-o', elf, obj,
                         *[f'--defsym={k}={v:#x}' for k, v in symbols.items()]], check=True)
         symbols_out = subprocess.check_output([LLVM/'llvm-nm', '--defined-only', elf], text=True)
@@ -40,8 +46,8 @@ def compile_handler(*, remap=False):
         return code
 
 
-def bl(dest):
-    delta = dest-BRANCH
+def bl(dest, site=BRANCH):
+    delta = dest-site
     require(delta % 4 == 0 and -(1 << 27) <= delta < (1 << 27), 'portée BL')
     return struct.pack('<I', 0x94000000 | ((delta >> 2) & 0x3ffffff))
 
@@ -53,12 +59,16 @@ def install(vm, code):
     # Remplacement du seul appel C dans la copie RAM du banc. Le vecteur,
     # la sauvegarde, le retour et les fonctions de pagination restent ceux de m1n1.
     require(vm.mem_read(BRANCH, 4) == bl(DISPATCH), 'appel hv_exc_sync inattendu')
-    vm.mem_map(HANDLER, PAGE, uni.UC_PROT_READ | uni.UC_PROT_EXEC)
-    vm.mem_map(STATUS, PAGE, uni.UC_PROT_READ | uni.UC_PROT_WRITE)
-    vm.mem_write(HANDLER, code)
+    load_handler(vm, code)
     vm.mem_write(HOST+0x78a4, struct.pack('<I', 0xd503201f))  # NOP sur le Cortex-A57
     vm.mem_write(BRANCH, bl(HANDLER))
     vm.cpr_write(3, 4, 12, 0, 0, VECTOR)
+
+
+def load_handler(vm, code):
+    vm.mem_map(HANDLER, PAGE, uni.UC_PROT_READ | uni.UC_PROT_EXEC)
+    vm.mem_map(STATUS, PAGE, uni.UC_PROT_READ | uni.UC_PROT_WRITE)
+    vm.mem_write(HANDLER, code)
 
 
 def status(vm):
@@ -72,13 +82,19 @@ class Retry(Stage2):
     def operations(self):
         return [(HOST+WINDOW, (ADT, ADT_PAGE)), (HOST+SYNC, (1,))]
 
+    def install_handler(self):
+        install(self.vm, compile_handler(remap=self.remap))
+
+    def route(self):
+        return [(HANDLER, 0, ())] + [(pc, 1, args) for pc, args in self.operations()]
+
     def activate_guest(self):
         vm = self.vm
-        install(vm, compile_handler(remap=self.remap))
+        self.install_handler()
         require(call(vm, WINDOW, ADT, 0) == 1 and self.leaf(ADT) is None, 'retrait de la page ADT')
         # Adresses observées et état du gestionnaire (initial, occupé, terminé).
-        self.path = [(FAULT_PC, 0, ()), (VECTOR+0x400, 0, ()), (ENTRY, 0, ()), (HANDLER, 0, ())]
-        self.path.extend((pc, 1, args) for pc, args in self.operations())
+        self.path = [(FAULT_PC, 0, ()), (VECTOR+0x400, 0, ()), (ENTRY, 0, ())]
+        self.path.extend(self.route())
         self.path.extend([(RETURN, 2, ()), (FAULT_PC, 2, ()), (FAULT_PC+4, 2, ())])
         self.step = 0
         self.h = [vm.hook_add(uni.UC_HOOK_CODE, self.observe, begin=a, end=a)

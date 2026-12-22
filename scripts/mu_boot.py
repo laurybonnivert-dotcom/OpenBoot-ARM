@@ -59,9 +59,9 @@ def adt(lab, *, chosen=()):
     return node('device-tree', children=[node('cpus', children=cpus), node('chosen', chosen)])
 
 
-def platform_vm(disk, lab):
+def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57):
     vm = uni.Uc(uni.UC_ARCH_ARM64, uni.UC_MODE_ARM)
-    vm.ctl_set_cpu_model(arm.UC_CPU_ARM64_A57)
+    vm.ctl_set_cpu_model(model)
     # EL1 AArch64 non sécurisé. Traduction par les tables construites par Mu.
     vm.cpr_write(3, 6, 1, 1, 0, 0x401)       # SCR_EL3.NS et RW
     vm.cpr_write(3, 4, 1, 1, 0, 1 << 31)     # HCR_EL2.RW

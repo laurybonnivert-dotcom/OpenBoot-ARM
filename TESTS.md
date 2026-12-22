@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec reprise et changement de page](#remap-el2) compte 156 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec traitement synchrone de m1n1](#sync-el2) compte 166 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -170,8 +170,26 @@ OB_UC_EL2=1 python3 -B tests/test_mu_remap.py build/ref.Kk25Pv build/mu-profile.
 OB_UC_EL2=1 python3 -B scripts/mu_remap.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
 ```
 
-- Les 19 tests du gestionnaire comprennent les douze cas de reprise précédents et sept cas supplémentaires. Ces derniers vérifient les lectures et écritures, l’entrée absente au moment du TLBI, le témoin sans TLBI et quatre refus (bloc L2, lecture seule, mauvaise page d’origine et destination déjà directement accessible).
+- Les 19 premiers tests du gestionnaire comprennent les douze cas de reprise précédents et sept cas supplémentaires. Ces derniers vérifient les lectures et écritures, l’entrée absente au moment du TLBI, le témoin sans TLBI et quatre refus (bloc L2, lecture seule, mauvaise page d’origine et destination déjà directement accessible).
 - Deux essais exécutent le firmware jusqu’au chargement du champ vidéo dans PrePi. Avec TLBI, X8 vaut 0x85f000000. Dans la copie témoin sans TLBI, X8 vaut 0x85f004000. Ces deux essais s’arrêtent avant le stockage de la valeur et sont inclus dans les tests d’intégration.
 - Le huitième démarrage Mu exécute la séquence avec TLBI jusqu’au retour au shell après la sonde ACPI. Les deux copies des paramètres restent intactes.
 
 La suite complète a réussi avec **156 contrôles**, soit 141 tests unitaires ou d’intégration, sept scénarios QEMU et huit démarrages Mu. Une exécution lancée avant la fin des modifications du script a été écartée. Le total provient de la relance complète avec le script final.
+
+<a name="sync-el2"></a>
+
+## Traitement des exceptions synchrones de m1n1 · 22 décembre 2026
+
+Le [scénario hv_exc_sync](audit/mu-sync.md) s’ajoute à la [procédure EL2](#reprise-el2) lorsque `OB_MU_RETRY=1`. Pour rejouer uniquement les neuf tests supplémentaires et le neuvième démarrage dans l’environnement préparé, utiliser les commandes suivantes.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=1 python3 -B tests/test_mu_retry.py build/ref.Kk25Pv -v SyncAbort
+OB_UC_EL2=1 python3 -B scripts/mu_sync.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+Deux témoins vérifient le transfert de la faute de traduction au proxy et la répétition d’un défaut de permission. Cinq essais vérifient la reprise sous verrou et les quatre refus transmis au proxy (permission, écriture, autre page et reprise déjà consommée). Les deux derniers contrôlent le rejet d’un branchement inconnu et l’identifiant CPU lu par l’invité.
+
+Le démarrage observe le contexte, le verrou, le masque CPU, les compteurs simulés, le changement de traduction et les deux ajustements de l’adresse de reprise. Après la reprise, la sonde ACPI répond une seule fois et le shell réaffiche son invite. Les essais négatifs s’arrêtent avant tout échange avec un débogueur externe.
+
+La suite complète a réussi avec **166 contrôles**, soit 150 tests unitaires ou d’intégration, sept scénarios QEMU et neuf démarrages Mu. Après ajustement de la lecture du verrou aux tailles de ses champs (64 et 32 bits), les 28 tests du gestionnaire et le neuvième démarrage ont été relancés avec succès.

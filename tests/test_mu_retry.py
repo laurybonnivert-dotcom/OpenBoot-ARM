@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, 'scripts')
 import mu_retry as retry
+import mu_sync as sync
 from mu_boot import ADT, ARGS, RAM, arm, uni
 from mu_console import PC, PS
 from mu_remap import NEW_ARGS, TLBI
@@ -20,15 +21,17 @@ DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE
 
 class GuestCase(unittest.TestCase):
     remap = False
+    cpu = arm.UC_CPU_ARM64_A57
+    dabort = None
 
     @classmethod
     def setUpClass(cls):
         cls.image = load_host(REF)
-        cls.code = retry.compile_handler(remap=cls.remap)
+        cls.code = retry.compile_handler(remap=cls.remap, dabort=cls.dabort)
 
     def setUp(self):
         vm = self.vm = uni.Uc(uni.UC_ARCH_ARM64, uni.UC_MODE_ARM)
-        vm.ctl_set_cpu_model(arm.UC_CPU_ARM64_A57)
+        vm.ctl_set_cpu_model(self.cpu)
         vm.cpr_write(3, 6, 1, 1, 0, 0x401)
         relocate(vm, self.image)
         self.stage = Stage2(vm)
@@ -37,7 +40,10 @@ class GuestCase(unittest.TestCase):
         vm.mem_write(ADT_PAGE, struct.pack('<I', MARKER))
         self.stage.map(RAM, RAM, 0x4000000)
         self.stage.map(ADT, ADT_PAGE, PAGE)
-        retry.install(vm, self.code)
+        self.install()
+
+    def install(self):
+        retry.install(self.vm, self.code)
 
     def leaf_slot(self, ipa):
         table = POOL
@@ -268,6 +274,112 @@ class LiveMapping(GuestCase):
         self.stage.map(NEW_ARGS, NEW_ARGS, PAGE)
         self.launch(reject=BAD_SOURCE)
         self.assertEqual(self.stage.leaf(ARGS), (ARGS | 0x7ff, 14))
+
+
+class SyncAbort(GuestCase):
+    cpu = sync.Sync.cpu_model
+    dabort = sync.ABORT
+    remap = True
+
+    def install(self):
+        # Chaque essai choisit entre le binaire témoin et le raccord sous verrou.
+        self.stage.map(ARGS, ARGS, PAGE)
+        self.vm.mem_map(ARGS, PAGE)
+        self.vm.mem_map(NEW_ARGS, PAGE)
+
+    def transfer(self, *, guarded=True, denied=False, instruction=LDR, target=ADT,
+                 proxy=False, repeated=False):
+        vm = self.vm
+        host = sync.Host(vm, self.code if guarded else None)
+        slot = self.leaf_slot(target)
+        if denied:
+            vm.mem_write(slot, struct.pack('<Q', ADT_PAGE | 0x73f))
+        else:
+            self.remove(target)
+        if repeated:
+            vm.mem_write(retry.STATUS, struct.pack('<Q', DONE))
+        before = bytes(vm.mem_read(slot, 8))
+        args_slot = self.leaf_slot(ARGS)
+        original = bytes(vm.mem_read(args_slot, 8))
+        pc = retry.FAULT_PC
+        vm.mem_write(pc, struct.pack('<II', instruction, 0xd503201f))
+        vm.reg_write(X0, target)
+        vm.reg_write(X4, pc)
+        events = []
+
+        def observe(cpu, address, size, data):
+            events.append(address)
+            if address in (sync.PROXY, sync.ABORT, retry.HANDLER, sync.EXIT):
+                sync.check_lock(cpu, True)
+            if address in (retry.DISPATCH, retry.RETURN):
+                sync.check_lock(cpu, False)
+            if address == sync.PROXY or events.count(retry.DISPATCH) == 2:
+                cpu.emu_stop()
+
+        for addr in [retry.DISPATCH, retry.HANDLER, sync.ABORT, sync.PROXY, sync.EXIT, retry.RETURN]:
+            vm.hook_add(uni.UC_HOOK_CODE, observe, begin=addr, end=addr)
+        self.stage.enable()
+        vm.emu_start(HOST+ENTER, pc+4, count=5000)
+        prefix = [retry.DISPATCH, retry.HANDLER if guarded else sync.ABORT]
+        self.assertEqual(vm.mem_read(ADT_PAGE, 4), struct.pack('<I', MARKER))
+        if proxy:
+            self.assertEqual(events, prefix+[sync.PROXY])
+            self.assertEqual(vm.reg_read(PC), sync.PROXY)
+            self.assertEqual(vm.reg_read(PS) & 0x1f, 9)
+            self.assertEqual(sync.u64(vm, vm.reg_read(X0)+0x108), pc)
+            self.assertEqual(vm.mem_read(slot, 8), before)
+            self.assertEqual(vm.mem_read(args_slot, 8), original)
+            return retry.status(vm) if guarded else None
+        if denied:
+            self.assertEqual(events, prefix+[sync.EXIT, retry.RETURN, retry.DISPATCH])
+            self.assertEqual(vm.reg_read(PC), retry.DISPATCH)
+            self.assertEqual(vm.cpr_read(3, 4, 4, 0, 1), pc)
+            self.assertEqual(vm.cpr_read(3, 4, 5, 2, 0), 0x9389000f)
+            self.assertEqual(vm.mem_read(slot, 8), before)
+            return
+        self.assertEqual(events, prefix+[sync.ABORT, sync.EXIT, retry.RETURN])
+        self.assertEqual(vm.reg_read(PC), pc+4)
+        self.assertEqual(vm.reg_read(X9), MARKER)
+        self.assertEqual(vm.reg_read(PS) & 0x1f, 5)
+        self.assertEqual(host.shadow, {sync.PMCR: 1, sync.TIMER: 3})
+        self.assertEqual(host.seen, sync.REGS.keys())
+        self.assertEqual(retry.status(vm), DONE)
+
+    def test_upstream_absent_to_proxy(self):
+        self.transfer(guarded=False, proxy=True)
+
+    def test_upstream_permission_repeats(self):
+        self.transfer(guarded=False, denied=True)
+
+    def test_restore_under_lock(self):
+        self.transfer()
+
+    def test_denied_to_proxy_once(self):
+        self.assertEqual(self.transfer(denied=True, proxy=True), BAD_ACCESS)
+
+    def test_store_to_proxy(self):
+        self.assertEqual(self.transfer(instruction=STR, proxy=True), BAD_ACCESS)
+
+    def test_other_page_to_proxy(self):
+        self.assertEqual(self.transfer(target=ADT+PAGE, proxy=True), BAD_ADDRESS)
+
+    def test_second_fault_to_proxy(self):
+        self.assertEqual(self.transfer(repeated=True, proxy=True), REPEATED)
+
+    def test_unknown_call_rejected(self):
+        self.vm.mem_write(sync.CALL_ABORT, bytes(4))
+        with self.assertRaisesRegex(ValueError, 'appel hv_handle_dabort'):
+            sync.Host(self.vm, self.code)
+
+    def test_guest_midr(self):
+        sync.Host(self.vm)
+        pc = retry.FAULT_PC
+        self.vm.mem_write(pc, struct.pack('<II', 0xd5380009, 0xd503201f))
+        self.vm.reg_write(X4, pc)
+        self.stage.enable()
+        self.vm.emu_start(HOST+ENTER, pc+4, count=100)
+        self.assertEqual(self.vm.reg_read(PC), pc+4)
+        self.assertEqual(self.vm.reg_read(X9), sync.GUEST_MIDR)
 
 
 if __name__ == '__main__':

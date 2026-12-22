@@ -130,7 +130,7 @@ def main(*, stage2=None):
     image = load_host(args.ref)
     app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu], text=True).strip())
     disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
-    vm = platform_vm(disk, True)
+    vm = platform_vm(disk, True, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
     relocate(vm, image)
     if stage2:
         translation = stage2(vm)

@@ -58,6 +58,7 @@ for profile in j313 t6040-lab; do
                         OB_UC_EL2=1 python3 -B tests/test_mu_remap.py "$2" "$OB_MU_UART" -v
                         OB_UC_EL2=1 python3 -B scripts/mu_retry.py "$2" "$tree" "$OB_MU_UART" "$out"
                         OB_UC_EL2=1 python3 -B scripts/mu_remap.py "$2" "$tree" "$OB_MU_UART" "$out"
+                        OB_UC_EL2=1 python3 -B scripts/mu_sync.py "$2" "$tree" "$OB_MU_UART" "$out"
                     fi
                 fi
             fi
