@@ -63,3 +63,7 @@ Ajout du convertisseur bidirectionnel par UID ACPI, liaison avec le calcul des c
 ## 22 décembre · services UEFI et démarrage multicœur
 
 Ajout des sondes RNG, TCG2 et MP Services à l’application de laboratoire. Compilation d’un programme de test EL1 pour QEMU virt avec une pile par vCPU et lancement par PSCI. Ajout du contrôle des douze réponses et du témoin à onze vCPU. Aucun appel de démarrage sur le matériel du Mac.
+
+## 22 décembre · vérification des dépôts et livraison SGI
+
+Ajout du contrôle explicite de onze références Git et de sa procédure de revue. Réutilisation de deux tests m1n1, comparaison des affinités avec Asahi et extension du banc PSCI avec le GICv3 de QEMU. Ajout d’une erreur de ciblage volontaire dans un ELF séparé. Aucun changement de révision de compilation ni de firmware sur le Mac.

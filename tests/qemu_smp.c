@@ -5,6 +5,10 @@
 #define AFFINITY_INFO64 0xc4000004U
 #define AFF_MASK UINT64_C(0xff00ffffff)
 
+extern void sgi_init(unsigned uid);
+extern void sgi_receiver(unsigned uid);
+extern int sgi_round(unsigned round, uint64_t request, unsigned *guests,
+                     unsigned *hosts, unsigned *received);
 extern void secondary(void);
 extern long psci(uint64_t fn, uint64_t target, uint64_t entry, uint64_t context);
 
@@ -49,8 +53,9 @@ static int checked(unsigned uid)
 
 void run_cpu(unsigned uid, uint64_t mpidr)
 {
+    sgi_init(uid);
     record(uid, mpidr);
-    if (uid != 0) return;
+    if (uid != 0) { sgi_receiver(uid); return; }
     serial("SMP START\n");
     if (!checked(0)) { serial("SMP BOOT_ERROR\n"); return; }
     for (unsigned id = 1; id < OB_VCPUS; ++id) {
@@ -71,6 +76,26 @@ void run_cpu(unsigned uid, uint64_t mpidr)
         hex(id); serial(" "); hex((unsigned)slots[id].observed);
         serial(" "); hex((unsigned)(slots[id].model >> 16)); hex((unsigned)slots[id].model);
         serial(" "); hex((unsigned)slots[id].host); serial("\n");
+    }
+    /* Synthetic J614sAP guest requests. Repeat the sparse pair after EOI. */
+    const uint64_t targets[] = {
+        0xau, (UINT64_C(1) << 32) | (1u << 16) | 5u,
+        (UINT64_C(1) << 32) | (2u << 16) | 9u,
+        (UINT64_C(1) << 32) | (2u << 16) | 9u,
+        UINT64_C(1) << 40
+    };
+    for (unsigned i = 0; i < sizeof(targets)/sizeof(targets[0]); ++i) {
+        unsigned guests, hosts, received;
+        if (sgi_round(i+1, targets[i] | (3u << 24), &guests, &hosts, &received)) {
+            serial("SMP SGI_ERROR "); hex(i+1); serial("\n");
+            return;
+        }
+        if (received != guests) {
+            serial("SMP SGI_MISMATCH "); hex(guests); serial(" "); hex(received); serial("\n");
+            return;
+        }
+        serial("SGI "); hex(guests); serial(" "); hex(hosts);
+        serial(" "); hex(received); serial("\n");
     }
     serial("SMP COMPLETE\n");
 }

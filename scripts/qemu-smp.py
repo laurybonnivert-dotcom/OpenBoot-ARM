@@ -12,13 +12,15 @@ QEMU = Path('cache/qemu-lab/current/out/qemu-system-aarch64')
 LLVM = Path('cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin')
 
 
-def build(out):
+def build(out, wrong_target=False):
+    flags = ['-DOB_SGI_WRONG_TARGET'] if wrong_target else []
     objects = []
-    for path in ('tests/qemu_smp.S', 'tests/qemu_smp.c', 'port/topology.c'):
+    for path in ('tests/qemu_smp.S', 'tests/qemu_smp.c', 'tests/qemu_sgi.c',
+                 'port/sgi.c', 'port/topology.c'):
         obj = out / (Path(path).name + '.o')
         sp.run(['clang', '--target=aarch64-none-elf', '-O2', '-mgeneral-regs-only',
                 '-mstrict-align', '-ffreestanding', '-fno-stack-protector', '-Iport',
-                '-Wall', '-Wextra', '-Werror', '-c', path, '-o', obj], check=True)
+                '-Wall', '-Wextra', '-Werror', *flags, '-c', path, '-o', obj], check=True)
         objects.append(obj)
     sp.run([LLVM/'rust-lld', '-flavor', 'gnu', '-T', 'tests/qemu_smp.ld',
             '-o', out/'probe.elf', *objects], check=True)
@@ -36,6 +38,11 @@ def expected(folder):
         if rows[uid]['logical'] != uid:
             raise ValueError('unexpected CPU fixture')
         lines.append(f"CPU {uid:04x} {uid:04x} {model:08x} {rows[uid]['cpu_id']:04x}")
+    # Independent UID sets, physical IDs from the macOS fixture only.
+    for pair in ((1, 3), (4, 6), (8, 11), (8, 11), range(1, 12)):
+        guest = sum(1 << uid for uid in pair)
+        host = sum(1 << rows[uid]['cpu_id'] for uid in pair)
+        lines.append(f'SGI {guest:04x} {host:04x} {guest:04x}')
     return lines + ['SMP COMPLETE']
 
 
@@ -80,6 +87,12 @@ def main(folder):
     build(out)
     run(out, True, lines)
     run(out, False, ['SMP START', 'SMP MISSING_LAST'])
+    fault = out/'wrong-target'
+    fault.mkdir()
+    build(fault, wrong_target=True)
+    # A host mask of 0x2400 reaches UID 10 only. UID 13 is absent in virt.
+    first_sparse = lines.index('SGI 0900 2400 0900')
+    run(fault, True, lines[:first_sparse] + ['SMP SGI_MISMATCH 0900 0400'])
 
 
 if __name__ == '__main__':

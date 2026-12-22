@@ -6,6 +6,10 @@ Aucune modification de partition, sécurité, démarrage ou firmware. Aucun dép
 
 Mettre à jour STATUS, TESTS et CHANGELOG à chaque étape. Distinguer une annonce, une lecture de code, une compilation, une simulation et une validation physique.
 
+## Réutilisation des travaux publiés
+
+Avant chaque nouveau composant, chercher les implémentations et les tests existants sur le Web, comparer les sources et lancer `python3 -B scripts/upstream-status.py` si le réseau est disponible. Distinguer les branches de développement des révisions de fabrication. Consigner dans audit les liens, révisions, limites et choix de réutilisation. En cas d’indisponibilité, documenter les sources locales et les vérifications à reprendre. Garder les tests ordinaires hors ligne.
+
 ## Suivi Git et validation
 
 Pendant les sessions de développement, synchroniser chaque avancée cohérente avec le dépôt privé laurybonnivert-dotcom/OpenBoot-ARM. Vérifier l’URL d’origin, la visibilité privée, les branches distantes et l’état local avant d’écrire. Ne jamais pousser vers les projets amont.

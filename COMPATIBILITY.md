@@ -6,7 +6,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 |---|---|---|---|
 | CPU | Profil invité fixé à 8 | 12 physiques relevés | Valider le chemin m1n1 après les [essais PSCI en VM](audit/qemu.md) |
 | Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
-| Interruptions | GICv3 virtuel | AICv3 relevé dans macOS | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
+| Interruptions | GICv3 virtuel | AICv3 relevé dans macOS, SGI testées sur GICv3 générique en VM | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
 | Firmware | Mu 4ce521db compilé, trois tables ACPI vérifiées | Aucun paquet T604X dans les révisions examinées | Définir les paramètres matériels T6040 et tester le démarrage |
 | Stockage | Pont NVMe autonome, AppleAns annoncé | ANS relié à [SART v3](audit/iommu.md), profil direct limité au T8103 | Commencer par un disque simulé |
 | Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |

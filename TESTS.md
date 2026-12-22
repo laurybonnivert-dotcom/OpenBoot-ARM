@@ -65,3 +65,9 @@ Sept nouveaux tests de tests/test_affinity.py utilisent la MADT expérimentale c
 ## Services et démarrage multicœur · 22 décembre 2026
 
 76 tests automatisés réussis, dont deux nouveaux tests des résultats des sondes UEFI. Cinq scénarios QEMU réussis avec OB_QEMU=1, soit 81 contrôles. Les trois démarrages EFI couvrent la publication et les services. Les deux essais autonomes PSCI contrôlent les réponses individuelles des douze vCPU et le cas négatif avec onze vCPU. Les tests de non-régression constatent l’absence de TCG2 et MP Services sur ce profil.
+
+## Réutilisation et interruptions multicœurs · 22 décembre 2026
+
+82 tests réussis, dont 59 locaux et 23 en émulation. Les six ajouts sont les deux tests C amont, trois simulations de réponses Git et le rapprochement du Device Tree Asahi avec les valeurs de la MADT. La suite sans second paramètre en exécute 58.
+
+Avec OB_QEMU=1, six scénarios QEMU portent le total à 88 contrôles. Les trois essais PSCI ont également réussi trois fois de suite séparément. Le [protocole SGI](audit/qemu.md) précise les cinq tours du scénario nominal et le diagnostic exigé pour la faute volontaire. La vérification en ligne des onze références a réussi séparément. Elle ne participe pas au décompte.

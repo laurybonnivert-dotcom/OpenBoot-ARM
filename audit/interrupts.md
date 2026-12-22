@@ -15,3 +15,22 @@ Deux fonctions du binaire enregistrent puis relisent une route fictive 601 vers 
 ## SGI en attente
 
 Le banc applique le masque de cibles de port/sgi.c à un tableau synthétique de bits en attente par CPU. Il appelle ensuite la fonction hv_sgi_ack_and_take_pending du binaire avec un acquittement simulé. Les envois répétés du même numéro fusionnent. Un bit ajouté pendant le rappel est récupéré par l’échange atomique. Le test vérifie l’ordre des opérations sur un seul fil. L’envoi physique, les registres de liste du GIC, les priorités et les courses réelles restent à vérifier.
+
+## Vérification des projets existants · 22 décembre 2026
+
+Le fichier [upstream-refs.txt](upstream-refs.txt) enregistre les 11 références consultées sur GitHub. Il sert à détecter les évolutions. Les [révisions de fabrication](revisions.txt) restent inchangées. Parmi les huit dépôts déjà relevés, seul WatariBoot a changé de tête. Les branches NT aic_hal_ext et ans_driver concordent avec les références locales.
+
+| Source examinée | Résultat et décision |
+|---|---|
+| [Windows-on-M1](https://github.com/paulsmir/windows-on-m1/tree/c507c8d00f6617a47814d6ce76a798342e3279f7) | Le gitlink m1n1 57541fa9 descend de la tête principale 9cd80ac6 avec 275 commits supplémentaires. Conserver ce gitlink et Mu 4ffc4744. |
+| [m1n1 Windows](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73/tests) | Réutilisation directe des tests hv_sgi_pending et hv_vgic_redist. Le premier modélise une course autour de l’acquittement. Son émetteur factice évite certains réveils. Dans src/hv_exc.c, hv_vgic3_queue_sgi fusionne les bits mais appelle smp_send_ipi à chaque passage. Le second contrôle huit fenêtres du redistribueur. Notre étude en couvre douze. |
+| [NT for ASi](https://github.com/NT-for-ASi/m1n1_windows/blob/6dcca4760cd5b1634f3b52f8f741322d6866d991/src/hv_exc.c) | La file SGI utilise une priorité 0x20. Le gitlink paulsmir tient compte de la priorité du destinataire. Préserver son chemin de livraison pour une future adaptation. |
+| [WatariBoot](https://github.com/ZonatedCord/WatariBoot/compare/2a92c8e06886e4089800db638e5eba54fcd3066c...f5f7853258b27d6ec7afbba29e655ac00e84d023) | 472 commits supplémentaires. Les objets Git de el2/tests/test_vgic_sgi.c, el2/tests/test_vgic_smp.c et el2/guest/gic.c sont identiques aux trois objets locaux. Tests existants sur le ciblage, l’exclusion de l’émetteur, l’état privé et la mise en attente. Aucun besoin d’importer la branche pour ces fichiers. |
+| [kvm-unit-tests](https://kernel.googlesource.com/pub/scm/virt/kvm/kvm-unit-tests/+/ae58bf18d7bea9fdfb0c08badb5c09ee5b78358d/arm/gic.c) et [QEMU](https://github.com/qemu/qemu/blob/v11.2.0/hw/intc/arm_gicv3_cpuif.c) | Reprendre les scénarios liste et diffusion. Employer le GICv3 de QEMU et spécialiser la vérification pour les identifiants discontinus du J614sAP. Aucune copie de code. |
+| [Asahi m1n1](https://github.com/AsahiLinux/m1n1/blob/1c6e5d8914628250709350418546f6bdc426f8cd/src/smp.c) et [Linux](https://github.com/AsahiLinux/linux/blob/8488d50bbc52ada419f972adb8625a20d0d096a5/drivers/irqchip/irq-apple-aic.c) | Références pour le SMP T6040 et les IPI locales ou interclusters. Distinguer ces IPI du routage matériel d’une IRQ de périphérique. Le support Linux d’AICv3 ne valide aucun pilote Windows. |
+
+Pour reproduire la comparaison des historiques, lancer `git -C upstream/paulsmir/m1n1_windows rev-list --left-right --count 9cd80ac...57541fa`. Le résultat observé est 0 à gauche et 275 à droite. Les deux tests et leurs quatre fichiers sources et en-têtes sont inchangés entre ces révisions.
+
+## Livraison en VM
+
+Le [banc QEMU](qemu.md) ajoute la lecture du GICv3 par les douze vCPU et la détection d’une destination erronée. L’intégration du vGIC de m1n1 à EL2 et la vérification des priorités restent ouvertes.
