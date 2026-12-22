@@ -135,3 +135,7 @@ Correction de la lecture des symboles ELF et ajout de [six essais](tests/test_mu
 ## 22 décembre · appels PSCI depuis la sonde EFI
 
 La [sonde du shell Mu](audit/mu-smc.md) appelle ArmCallSmc et vérifie le démarrage du CPU 11 par m1n1. Ajout du retour EFI_TIMEOUT, du contrôle d’arrivée tardive et de trois diagnostics de blocage SMP avant le retour du gestionnaire. Le modèle EL2 distribue SMC #0 et conserve le comportement initial pour SMC #1. Quatre nouveaux tests et deux démarrages portent la suite à 240 contrôles.
+
+## 22 décembre · reprise des blocages SMP et essais multicœurs
+
+Ajout du profil t6040-smp et de cinq attentes bornées dans le chemin PSCI. Le secondaire admis publie lui-même sa présence. La sonde EFI vérifie les refus, puis lance le CPU 11. Cinq nouveaux tests, deux démarrages Mu et deux scénarios QEMU portent la [suite à 249 contrôles](TESTS.md#smp-recovery). Le profil t6040-stop reste le témoin.

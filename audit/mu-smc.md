@@ -1,5 +1,7 @@
 # Appels PSCI depuis le shell Mu du J614s
 
+Ce relevé concerne le témoin `t6040-stop`. Le profil suivant ajoute la [récupération des blocages dans m1n1](mu-smp-recovery.md).
+
 ## Résultats du 22 décembre 2026
 
 Le shell charge la [sonde EFI](../port/psci_probe.c) après le passage par `hv_init`, la reprise de la faute ADT et le contrôle ACPI. Cette application emploie la bibliothèque ArmSmcLib de Mu. L’image FD, le binaire m1n1 et les autres variantes de la sonde restent inchangés. Le [banc](../tests/test_mu_smc.py) exécute deux démarrages indépendants sur une instance Unicorn par essai.

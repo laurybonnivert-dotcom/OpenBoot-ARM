@@ -1,0 +1,141 @@
+--- a/m1n1.ld
++++ b/m1n1.ld
+@@ -132,4 +132,5 @@
+         *(.text.*)
+         *(.ob_lab)
++        *(.ob_smp)
+         . = ALIGN(8);
+         *(.got.plt)
+@@ -171,5 +172,5 @@
+         _file_end = .;
+     } :data
+-    .bss : ALIGN(0x4000) {
++    .bss (NOLOAD) : ALIGN(0x4000) {
+         _bss_start = .;
+         *(.bss)
+@@ -177,4 +178,5 @@
+         *(.dynbss)
+         *(COMMON)
++        *(.ob_smp_bss)
+         . = ALIGN(0x4000);
+         _bss_end = .;
+--- a/m1n1-raw.ld
++++ b/m1n1-raw.ld
+@@ -27,4 +27,5 @@
+         *(.text.*)
+         *(.ob_lab)
++        *(.ob_smp)
+         . = ALIGN(8);
+         *(.got.plt)
+@@ -66,5 +67,5 @@
+         _file_end = .;
+     } :data
+-    .bss : ALIGN(0x4000) {
++    .bss (NOLOAD) : ALIGN(0x4000) {
+         _bss_start = .;
+         *(.bss)
+@@ -72,4 +73,5 @@
+         *(.dynbss)
+         *(COMMON)
++        *(.ob_smp_bss)
+         _bss_end = .;
+     } : data
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -215,4 +215,6 @@
+ }
+
++/* Conserver l'alignement du début du vGIC sur le banc t6040-stop. */
++__attribute__((aligned(16)))
+ bool hv_vgic_rearm_j313_xhci_trace(void)
+ {
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -609,9 +609,11 @@
+ }
+
++static bool ob_enter_checked(void);
++
+ __attribute__((noinline, section(".ob_lab")))
+ static void ob_secondary_guest(u64 x0, u64 x1, u64 x2, u64 x3, void *entry)
+ {
+-    if (chip_id == T6040 && !ob_psci_ready())
+-        hv_quarantine_guest();
++    if (chip_id == T6040 && !ob_enter_checked())
++        hv_quarantine_park();
+     hv_enter_guest(x0, x1, x2, x3, entry);
+ }
+@@ -664,4 +666,7 @@
+     smp_call1(cpu, hv_enter_secondary, (u64)launch);
+ }
++
++#include "hv_psci.h"
++#include "smp_start.h"
+
+ void hv_exit_cpu(int cpu)
+--- a/src/memory.c
++++ b/src/memory.c
+@@ -581,4 +581,12 @@
+ }
+
++#include "smp_gate.h"
++unsigned ob_send(int cpu, void *callback, u64 arg, unsigned phase);
++__attribute__((noinline, section(".ob_smp")))
++unsigned ob_prepare_mmu(int cpu)
++{
++    return ob_send(cpu, mmu_secondary_setup, 0, OB_MMU_ACK);
++}
++
+ void mmu_shutdown(void)
+ {
+--- a/src/smp.c
++++ b/src/smp.c
+@@ -479,4 +479,6 @@
+ }
+
++#include "smp_send.h"
++
+ void smp_set_wfe_mode(bool new_mode)
+ {
+--- a/src/psci_t6040.h
++++ b/src/psci_t6040.h
+@@ -1,4 +1,16 @@
+ /* Profil J614s du banc, intégré uniquement dans hv_psci.c de t6040-stop. */
+ #include "topology.h"
++
++bool ob_available(int cpu);
++int ob_start_checked(int cpu, void *entry, u64 regs[4]);
++
++__attribute__((noinline, section(".ob_smp")))
++void ob_psci_offline(int slot)
++{
++    int cpu = ob_vcpu(slot);
++    if (cpu >= 0)
++        __atomic_store_n(&psci_cpu_data_array[cpu].affinity_state, AFFINITY_STATE_OFF,
++                         __ATOMIC_RELEASE);
++}
+
+ static bool ob_cpu_property(int node, const char *name, u32 *out)
+@@ -132,5 +144,5 @@
+         return PSCI_STATUS_INVALID_ADDRESS;
+     int slot = ob_host_cpu(cpu);
+-    if (slot < 0 || !smp_is_alive(slot))
++    if (slot < 0 || !ob_available(slot))
+         return PSCI_STATUS_OPERATION_DENIED;
+     u64 args[4] = {regs[3] & mask, 0, 0, 0};
+@@ -138,5 +150,4 @@
+                                      false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+         return state == AFFINITY_STATE_ON ? PSCI_STATUS_ALREADY_ON : PSCI_STATUS_ON_PENDING;
+-    hv_start_secondary(slot, (void *)arg, args);
+-    return PSCI_STATUS_SUCCESS;
++    return ob_start_checked(slot, (void *)arg, args);
+ }
+--- a/src/hv_psci.c
++++ b/src/hv_psci.c
+@@ -812,5 +812,5 @@
+ //
+ void hv_psci_set_non_cpu_power_domain_node_local_state(unsigned int parent_index, platform_local_state_t state) {
+-   psci_non_cpu_nodes[parent_index].local_power_state = state;
++   __atomic_store_n(&psci_non_cpu_nodes[parent_index].local_power_state, state, __ATOMIC_RELAXED);
+    //
+    // Flush and invalidate caches here for safety in case we're not cache coherent.

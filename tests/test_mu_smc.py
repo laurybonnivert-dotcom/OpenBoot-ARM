@@ -4,6 +4,7 @@ import sys
 
 import test_mu_psci as p
 import test_mu_secondary as smp
+import smp_recovery as recovery
 from mu_boot import require, uni
 from mu_console import Console, PS
 from mu_handoff import ENTER, ERET, HOST, main
@@ -37,6 +38,10 @@ class Firmware(Init):
             super().observe_start(vm, pc, size, data)
 
 
+class Recovered(Firmware):
+    profile = recovery.PROFILE
+
+
 class Client(Console):
     secondary_slot = SLOT
 
@@ -44,7 +49,12 @@ class Client(Console):
         vm = stage.vm
         super().__init__(vm)
         self.stage, self.stalled = stage, stalled
-        self.watch = smp.SmpWatch(vm)
+        self.bounded = stage.profile == recovery.PROFILE
+        self.signal = recovery.SIGNAL if self.bounded else smp.SEND
+        if self.bounded:
+            self.failures = recovery.Failures(vm, stage.affinities)
+        else:
+            self.watch = smp.SmpWatch(vm)
         self.fresh = vm.context_save()
         self.event = None
         self.path = []
@@ -54,6 +64,7 @@ class Client(Console):
         self.entered = False
         # Réutiliser les contrôles du banc SMP sans amorcer une autre machine.
         worker = self.worker = smp.Secondary()
+        worker.bounded = self.bounded
         worker.vm, worker.stage = vm, stage
         worker.gxf = smp.gxf_entry(ref, image)
         worker.cpu, worker.slot = CPU, SLOT
@@ -64,7 +75,7 @@ class Client(Console):
         vm.mem_write(worker.mailbox+8, struct.pack('<Q', 1))
         for off in (p.FLUSH, p.MMU, smp.ACK, p.ENTER_SECONDARY, ENTER, ERET):
             vm.hook_add(uni.UC_HOOK_CODE, worker.transport, begin=HOST+off, end=HOST+off)
-        for pc in (*ROUTE, HOST+smp.SEND):
+        for pc in (*ROUTE, HOST+self.signal):
             vm.hook_add(uni.UC_HOOK_CODE, self.observe, begin=pc, end=pc)
         vm.ctl_flush_tb()
 
@@ -72,8 +83,11 @@ class Client(Console):
         if self.stage.step < len(self.stage.path):
             return
         require(vm.reg_read(PS) & 31 == 9, 'appel hors EL2h')
-        if pc == HOST+smp.SEND:
+        if pc == HOST+self.signal:
             require(self.path == list(ROUTE[:-1]) and self.request[0] == p.ON64, 'publication hors CPU_ON')
+            if self.bounded and self.request[1] != TARGET:
+                self.failures.publish(vm, self.request)
+                return
             self.event = 'mailbox'
             vm.emu_stop()
             return
@@ -97,6 +111,9 @@ class Client(Console):
             require(struct.unpack('<4Q', vm.mem_read(self.ctx, 32)) == self.request, 'arguments SMC')
             if pc == PSCI and self.request[0] == p.ON64:
                 _, target, entry, arg = self.request
+                if self.bounded and target != TARGET:
+                    require(target in self.failures.targets, 'cible hors scénario')
+                    return
                 require(self.page is None and target == TARGET and entry == arg and
                         entry > 0xffffffff and entry % 4096 == 0, 'cible ou répétition CPU_ON')
                 require(self.worker.entries == [ENTER, ERET], 'entrée du CPU 0')
@@ -109,7 +126,8 @@ class Client(Console):
             self.calls.append((*self.request, result))
             if self.page and self.request[0] == p.INFO64:
                 self.polls += 1
-            check_lock(vm, False, self.stage.final_mask if self.page else 1)
+            joined = self.entered if self.bounded else self.page is not None
+            check_lock(vm, False, self.stage.final_mask if joined else 1)
             self.path.clear()
 
     def resume_secondary(self):
@@ -134,7 +152,14 @@ class Client(Console):
         super().advance()
         vm, worker = self.vm, self.worker
         if self.event == 'mailbox':
-            worker.transport(vm, HOST+smp.SEND, 4, None)
+            if self.bounded:
+                phase, packet = recovery.signal(vm, SLOT, None)
+                if phase == 4:
+                    self.event = None
+                    return
+                worker.messages.append((SLOT, *packet))
+            else:
+                worker.transport(vm, HOST+self.signal, 4, None)
             if len(worker.messages) == 1:
                 worker.check_waiting()
                 worker.receive_init(self.fresh)
@@ -151,7 +176,10 @@ class Client(Console):
                     (p.FEATURES, p.INFO64, 0, 0, 0), (p.FEATURES, 0xc4000023, 0, 0, -1)]
         expected.extend((p.INFO64, affinity, 0, 0, int(i != 0))
                         for i, affinity in enumerate(self.stage.affinities))
-        expected.extend([(p.INFO64, 0x10204, 0, 0, -2), (p.ON64, TARGET, self.page, self.page, 0)])
+        expected.append((p.INFO64, 0x10204, 0, 0, -2))
+        if self.bounded:
+            expected.extend(self.failures.verify(self.vm, self.page))
+        expected.append((p.ON64, TARGET, self.page, self.page, 0))
         states = [2]*4 if self.stalled else [2, 2, 0]
         expected.extend((p.INFO64, TARGET, 0, 0, state) for state in states)
         require(not self.path and self.calls == expected, 'réponses PSCI incorrectes')
@@ -174,5 +202,9 @@ if __name__ == '__main__':
     stalled = '--stalled' in sys.argv
     if stalled:
         sys.argv.remove('--stalled')
-    main(stage2=Firmware, probe_args=('--psci',),
+    bounded = '--recovery' in sys.argv
+    if bounded:
+        sys.argv.remove('--recovery')
+    main(stage2=Recovered if bounded else Firmware,
+         probe_args=('--recovery' if bounded else '--psci',),
          console_factory=lambda *args: Client(*args, stalled))

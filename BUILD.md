@@ -149,3 +149,7 @@ Les deux empreintes du [banc Mu](audit/mu-boot.md) sont épinglées. Une reconst
 ## Sonde PSCI de Mu
 
 Reconstruire la variante locale avec `sh scripts/build-emulator.sh --el2` même si une version précédente existe. L’ancienne boucle ne transmettait que les abandons de données. Le script reconnaît les deux versions de la modification locale et refuse une source inconnue. La [procédure PSCI](TESTS.md#smc-el2) compile automatiquement la variante `--psci` de la sonde avec ArmCallSmc de MU_BASECORE dcb182ec. Pour contrôler uniquement la compilation, lancer `sh scripts/mu_probe.sh build/mu.anrejl4x --psci` en remplaçant le chemin local. La variante sans option conserve le diagnostic ACPI seul.
+
+## Profil de récupération SMP
+
+Depuis la racine après chargement de `scripts/env.sh`, lancer `sh scripts/reference.sh t6040-smp` dans les mêmes conditions que pour le témoin `t6040-stop`. Conserver les deux répertoires distincts. Comparer les images avec [les empreintes SMP](audit/t6040-smp.sha256) avant les [essais](TESTS.md#smp-recovery). La variante `sh scripts/mu_probe.sh build/mu.anrejl4x --recovery` ajoute cinq demandes en échec avant le lancement du CPU 11. Adapter le chemin local. La suite compile cette variante automatiquement.
