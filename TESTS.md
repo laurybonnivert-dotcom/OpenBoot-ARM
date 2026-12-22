@@ -129,3 +129,24 @@ python3 -B scripts/mu_stage2.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-prof
 Onze tests contrôlent la lecture et l’écriture avec ou sans traduction, les trois refus d’accès, le retrait d’une page avant le transfert, la subdivision d’un bloc, les bornes, les paramètres invalides, le journal m1n1 et le rejet d’un VTCR_EL2 incohérent. Le sixième démarrage Mu vérifie le transfert après déplacement de la première page ADT, la fenêtre basse, les réservations HOB, les tables ACPI, la commande série et le retour au shell.
 
 Les 133 contrôles passent avec la configuration complète, soit 120 tests unitaires ou d’intégration, sept scénarios QEMU et six démarrages de Mu.
+
+## Reprise après une faute de second niveau · 22 décembre 2026
+
+Le [scénario de reprise](audit/mu-retry.md) utilise une seconde construction d’Unicorn 2.1.4. Conserver la construction ordinaire pour les scénarios témoins. Les commandes suivantes utilisent les chemins du banc existant, le compilateur Clang et les outils LLVM extraits localement.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --el2
+OB_UC_EL2=1 python3 -B tests/test_mu_retry.py build/ref.Kk25Pv -v
+OB_UC_EL2=1 python3 -B scripts/mu_retry.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_MU_RETRY=1 OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
+  OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
+  OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
+  sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Sept essais exécutent des instructions invitées. Ils couvrent la lecture rejouée, une écriture, une autre page, un autre PC, un état de reprise déjà terminé, deux fautes successives et une page présente sans permission de lecture. Cinq essais appellent directement le gestionnaire avec des contextes construits pour vérifier ses refus face à une page déjà présente, une faute de parcours de table, un HPFAR incohérent, un autre opcode ou une origine EL0.
+
+Le démarrage complet du scénario assisté suit neuf points entre la première lecture et l’instruction suivante. Le contrôle observe aussi la demande d’invalidation, compare le contexte invité avant et après ERET et vérifie le mot chargé. La commande UART consomme 26 octets. La sonde ACPI réussit une fois, puis le shell affiche de nouveau son invite. Les douze réservations HOB sont vérifiées dans la même exécution.
+
+La suite complète réussit avec 132 tests unitaires ou d’intégration, sept scénarios QEMU et sept démarrages Mu, soit 146 contrôles. Les onze tests du scénario de traduction ordinaire passent aussi sur la variante EL2 sans vecteur configuré. Cette répétition est exclue du total.
