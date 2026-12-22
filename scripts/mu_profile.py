@@ -1,8 +1,8 @@
-"""Générer cinq sources de laboratoire dans un dossier neuf, sans éditer Mu."""
+"""Générer les sources de laboratoire dans un dossier neuf, sans éditer Mu."""
 import hashlib
 import json
 from pathlib import Path
-import sys
+import argparse
 import tempfile
 
 from topology import FIXTURE, validate, cpu_tables
@@ -14,7 +14,9 @@ PPTT = FAMILY/'AcpiTables/PPTT.aslc'
 MEM = FAMILY/'Library/MemoryInitPeiLib/MemoryInitPeiLib.c'
 DSDT = Path('Platform/MacBookAirMid2020Pkg/AcpiTables/DSDT.asl')
 # Blobs de Mu 4ce521db. Vérifier également l'original dans la VM avant copie.
-BLOBS = {DSC: '508eb0ced889f62781da044feb58f2ebc88b8a91',
+UART = Path('Silicon/Apple/AppleSiliconPkg/Library/AppleUartSerialPortLib/AppleUartSerialPortLib.c')
+BLOBS = {UART: '1ad7fb86977ee25ff09171e7db15ea5f6ba4cdec',
+         DSC: '508eb0ced889f62781da044feb58f2ebc88b8a91',
          MADT: '61c8595f61dd7da39398c2e0edfbf13fd9812a02',
          PPTT: '9bae2405005b4e29b448475087c3c88fe378f98b',
          MEM: 'b9783058b2a6d786cee404bc4d9a5b06dd3b2b0a',
@@ -28,8 +30,16 @@ def checked(tree, path):
     return raw.decode()
 
 
-def profile(tree, out):
-    src = {path: checked(tree, path) for path in BLOBS}
+def profile(tree, out, *, uart=False):
+    src = {path: checked(tree, path) for path in BLOBS if uart or path != UART}
+    if uart:
+        # SerialDxe attend le nombre d’octets envoyés. Conserver le masque IRQ du demandeur.
+        src[UART] = (src[UART]
+                     .replace('UINTN NumberOfBytesToTransmit = NumberOfBytes;',
+                              'BOOLEAN IrqEnabled = ArmGetInterruptState ();')
+                     .replace('i < NumberOfBytesToTransmit', 'i < NumberOfBytes')
+                     .replace('        NumberOfBytes--;\n', '')
+                     .replace('    ArmEnableInterrupts();', '    if (IrqEnabled) ArmEnableInterrupts ();'))
     rows = json.loads(FIXTURE.read_text())
     validate(rows)
     src[MADT], src[PPTT] = cpu_tables(tree)
@@ -64,6 +74,10 @@ def profile(tree, out):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('tree', type=Path)
+    parser.add_argument('--uart', action='store_true')
+    args = parser.parse_args()
     dest = Path(tempfile.mkdtemp(dir='build', prefix='mu-profile.'))
-    profile(Path(sys.argv[1]), dest/'overlay')
+    profile(args.tree, dest/'overlay', uart=args.uart)
     print(dest)

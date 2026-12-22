@@ -6,13 +6,14 @@ import tempfile
 from pathlib import Path
 import runpy
 import struct
+import subprocess
 import sys
 import unittest
 
 sys.path.insert(0, 'scripts')
 from mu_boot import (COMMANDS, CPU_IDS, END, STACK_SIZE, adt, check_stacks, live_tables,
                      resources, stack_base)
-from mu_profile import DSC, DSDT, MEM, checked, profile
+from mu_profile import DSC, DSDT, MEM, UART, checked, profile
 from mu_volume import tables, variant
 
 FD = Path(sys.argv.pop(1)).read_bytes()
@@ -90,6 +91,38 @@ class MuLab(unittest.TestCase):
         for line in manifest:
             digest, name = line.split()
             self.assertEqual(hashlib.sha256((self.overlay/name).read_bytes()).hexdigest(), digest)
+
+    def test_uart_overlay(self):
+        with tempfile.TemporaryDirectory(dir='build') as tmp:
+            out = Path(tmp)/'overlay'
+            profile(MU, out, uart=True)
+            self.assertFalse((self.overlay/UART).exists())
+            files = {f.relative_to(out) for f in out.rglob('*') if f.is_file()}
+            original = {f.relative_to(self.overlay) for f in self.overlay.rglob('*') if f.is_file()}
+            self.assertEqual(files, original | {UART})
+            for name in original:
+                self.assertEqual((out/name).read_bytes(), (self.overlay/name).read_bytes())
+            self.assertEqual(hashlib.sha256((out/UART).read_bytes()).hexdigest(),
+                             '0632d02537e9d4fd8a1d826baa0ccb0c4fac3e8bbb31815c7a5332ca4703f1e4')
+            with self.assertRaisesRegex(ValueError, 'Source Mu inattendue'):
+                checked(out, UART)
+
+    def test_uart_write(self):
+        # Exécuter uniquement les deux versions de SerialPortWrite sur des registres factices.
+        with tempfile.TemporaryDirectory(dir='build') as tmp:
+            out = Path(tmp)/'overlay'
+            profile(MU, out, uart=True)
+            program = Path('tests/mu_uart.c').read_text()
+            for tree, name in [(MU, 'original'), (out, 'patched')]:
+                source = (tree/UART).read_text()
+                start = source.index('UINTN EFIAPI SerialPortWrite(')
+                end = source.index('\n}', start) + 2
+                body = source[start:end].replace('SerialPortWrite(', name+'(')
+                program = program.replace('/* '+name+' */', body)
+            exe = Path(tmp)/'write'
+            subprocess.run(['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-x', 'c',
+                            '-', '-o', exe], input=program, text=True, check=True)
+            subprocess.run([exe], check=True, timeout=5)
 
     def test_modified_input(self):
         with self.assertRaisesRegex(ValueError, 'Source Mu inattendue'):

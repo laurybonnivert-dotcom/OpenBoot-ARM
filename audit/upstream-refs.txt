@@ -9,4 +9,4 @@ NT-for-ASi/apple_silicon_nt_drivers refs/heads/aic_hal_ext d1ba2791b01cbaebdff69
 NT-for-ASi/apple_silicon_nt_drivers refs/heads/ans_driver 56cc395ca3d1247c87e93e9f069e42c094c3524d
 AsahiLinux/m1n1 HEAD 1c6e5d8914628250709350418546f6bdc426f8cd
 AsahiLinux/linux HEAD 8488d50bbc52ada419f972adb8625a20d0d096a5
-ZonatedCord/WatariBoot HEAD f5f7853258b27d6ec7afbba29e655ac00e84d023
+ZonatedCord/WatariBoot HEAD f784b969c2d3961255a3271dcba97fddedcd481c

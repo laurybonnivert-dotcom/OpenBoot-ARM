@@ -87,3 +87,17 @@ Les quatre scénarios multicœurs ont réussi dix fois de suite avant la suite c
 109 contrôles réussis avec OB_MU_FD, OB_MU_SOURCE et OB_QEMU. Le total comprend 99 tests unitaires ou d’intégration, sept scénarios QEMU et trois démarrages Mu. Les 97 validations PE/COFF du compilateur restent hors total.
 
 Les sept nouveaux tests couvrent les empreintes des sources, le refus d’une entrée modifiée ou d’une destination existante, les compteurs et noms ADT, les trois clusters ASL, les bornes de la liste HOB, les réservations manquantes et les recouvrements. Le troisième démarrage vérifie les douze réservations en mémoire. Le témoin à tables remplacées conserve huit réservations malgré le succès du diagnostic ACPI. Voir [le protocole](audit/mu-boot.md).
+
+## Console UART · 22 décembre 2026
+
+Compilation de la variante avec `bash scripts/mu-rebuild.sh --uart` réussie. Contrôle SHA-256 positif entre la VM et la copie locale. Les 112 contrôles passent avec les quatre options activées. Le total inclut 101 tests unitaires ou d’intégration, sept scénarios QEMU et quatre démarrages Mu. Le quatrième démarrage vérifie l’écho de la commande avant Entrée, le chargement de la sonde, la réponse ACPI unique et le retour à l’invite. Les trois répétitions isolées réussies ne sont pas ajoutées au total.
+
+Depuis la racine du projet, avec l’environnement de référence déjà assemblé, exécuter le [test isolé](audit/mu-uart.md) puis la suite complète.
+
+```sh
+. scripts/env.sh
+OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
+OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
+OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
+sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```

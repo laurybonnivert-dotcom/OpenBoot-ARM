@@ -7,6 +7,10 @@ if [ -n "${OB_MU_SOURCE:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
     echo "OB_MU_SOURCE exige le FD témoin OB_MU_FD" >&2
     exit 2
 fi
+if [ -n "${OB_MU_UART:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
+    echo "OB_MU_UART exige le FD témoin OB_MU_FD" >&2
+    exit 2
+fi
 sh scripts/test.sh
 python3 -B tests/test_contract.py
 python3 -B tests/test_upstream_irq.py -v
@@ -35,6 +39,9 @@ for profile in j313 t6040-lab; do
             if [ -n "${OB_MU_FD:-}" ]; then
                 python3 -B tests/test_mu_boot.py "$OB_MU_FD" "$out" "$tree" -v
                 python3 -B scripts/mu_boot.py "$tree" "$OB_MU_FD" "$j313" "$out"
+            fi
+            if [ -n "${OB_MU_UART:-}" ]; then
+                python3 -B scripts/mu_console.py "$tree" "$OB_MU_UART"
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"
