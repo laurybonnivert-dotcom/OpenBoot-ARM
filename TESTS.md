@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec PSCI dans hv_init](#psci-el2) compte 228 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec initialisation secondaire](#secondary-el2) compte 234 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -274,3 +274,20 @@ Les [14 nouveaux tests](tests/test_mu_psci.py) se répartissent en deux groupes.
 - Huit essais du gestionnaire compilé vérifient les fonctions annoncées, les douze affinités, les cibles inconnues, un hôte indisponible, deux adresses invalides, la largeur SMC32, une entrée secondaire non demandée et les onze transferts SMC64 séquentiels. Ce dernier essai vérifie les réponses OFF, ON_PENDING et ON, la destination SMP, la pile EL2 et l’argument reçu par le microprogramme.
 
 La [suite PSCI](audit/mu-psci.md) porte le total à **228 contrôles**, soit 208 tests unitaires ou d’intégration, sept scénarios QEMU et treize démarrages Mu. Les onze transferts forment un seul test. Le shell de Mu s’exécute encore sur un seul cœur.
+
+<a name="secondary-el2"></a>
+
+## Initialisation secondaire et attentes SMP
+
+Utiliser la [procédure du profil compilé](#stop-el2) avec la même image t6040-stop, son ELF brut et le FD UART du banc. Remplacer les chemins par ceux de la construction locale. Les commandes ci-dessous partent de la racine du dépôt.
+
+```sh
+. scripts/env.sh
+python3 -B scripts/upstream-status.py
+OB_UC_EL2=1 python3 -B tests/test_mu_psci.py build/ref.SdBKqs -v
+OB_UC_EL2=1 python3 -B tests/test_mu_secondary.py build/ref.SdBKqs build/mu-profile.x7xmff6l/J614s-lab.fd -v
+```
+
+Le [banc secondaire](tests/test_mu_secondary.py) lit les symboles de `m1n1-raw.elf` ligne par ligne et vérifie l’appel à `gxf_init` dans le binaire épinglé. Les six essais couvrent les onze passages successifs en EL1h, les réponses retardées, une fin de commande absente, la restauration du bit WFI, une racine VTTBR_EL2 nulle et la cadence du primaire appliquée au secondaire. Le banc détecte les deux dernières anomalies avant de reprendre le primaire.
+
+La [suite complète](#stop-el2) a réussi avec **234 contrôles** dont 214 tests unitaires ou d’intégration, sept scénarios QEMU et treize démarrages de Mu. Les onze passages secondaires constituent un test. Les [attentes bornées](audit/mu-secondary.md) ne mesurent aucun délai physique. Les répétitions sur une autre compilation sont exclues du total.

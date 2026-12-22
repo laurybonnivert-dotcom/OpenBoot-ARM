@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 228 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 234 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -106,4 +106,8 @@ Le [treizième démarrage de Mu](audit/mu-init.md) passe par hv_init, le chargem
 
 ## PSCI et démarrage des secondaires
 
-Le [profil PSCI J614s](audit/mu-psci.md) valide le lien entre les nœuds de l’arbre matériel, les douze domaines CPU et les affinités du vGIC. Le banc surveille les réservations et les confirmations de CPU_ON. Dans un essai séparé du shell, les onze secondaires franchissent ERET à tour de rôle et vérifient leur argument en EL1h. Le gestionnaire SMC est appelé directement, le transport SMP est simulé et hv_init_secondary reste à exécuter. Le lancement concurrent de Mu reste ouvert.
+Le [profil PSCI J614s](audit/mu-psci.md) valide le lien entre les nœuds de l’arbre matériel, les douze domaines CPU et les affinités du vGIC. Le banc surveille les réservations et les confirmations de CPU_ON. Dans un essai séparé du shell, les onze secondaires franchissent ERET à tour de rôle et vérifient leur argument en EL1h. Le gestionnaire SMC est appelé directement, le transport SMP est simulé dans ce premier test. Le lancement concurrent de Mu reste ouvert.
+
+## Initialisation secondaire et attente SMP
+
+Les [six essais de démarrage secondaire](audit/mu-secondary.md) exécutent le code compilé de publication, d’attente et d’initialisation. Les onze secondaires retrouvent à tour de rôle les paramètres de traduction, les huit registres de liste du vGIC et la cadence de 100 Hz du profil. Une réponse tardive permet la reprise. En son absence, le primaire attend et le masque invité reste inchangé pendant la fenêtre observée. Le banc simule la signalisation matérielle. Une demande SMC émise par Mu et la récupération après une perte de réponse restent à vérifier.
