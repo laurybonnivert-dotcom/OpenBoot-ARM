@@ -7,3 +7,7 @@ Création du dépôt externe et des répertoires isolés. Inspection en lecture 
 ## 21 décembre · deuxième passe
 
 Huit clones reçus. Contrôle des SHA, comparaison des graphes Git isolés, inspection des branches pilotes, compilation partielle dans build, ajout des scripts reference.sh, compare-build.sh et deps.sh. Correction de l’extraction AGX pour inclure les sources partagées. Aucun changement dans les clones, aucun paquet installé globalement.
+
+## 22 décembre 2026
+
+Correction du message de cache absent dans deps.sh, extraction locale Rust et LLVM, compilation Cargo hors ligne sous un alias temporaire du volume, liaison et contrôle de deux constructions du m1n1 par défaut. Ajout du contrôle des empreintes. Aucun déploiement.

@@ -23,3 +23,11 @@ Le clonage échoue avant la compilation. Clang Homebrew 22.1.8, LLD, Rust avec c
 Le blocage du premier clonage décrit plus haut est levé. Depuis la racine, sh scripts/compare-build.sh compare les historiques locaux et compile quatre objets NT et Asahi. sh scripts/reference.sh -k all tente la référence paulsmir dans un nouveau dossier build/ref.*. Ces essais utilisent Apple Clang. Les diagnostics sont résumés dans audit/local.md.
 
 sh scripts/deps.sh télécharge rust-fatfs, Rust 1.89.0 avec Cargo, bibliothèques hôte et cible et outils LLVM, ainsi que les trois crates du verrou. Version de travail choisie pour essai. Les archives restent dans cache/dist, sans installation. SHA-256 comparés aux fichiers du distributeur pour Rust et au Cargo.lock pour les crates. Script vérifié syntaxiquement, transfert non testé au-delà du blocage DNS. Après inspection, préparer les outils hors ligne, intégrer fatfs à sa révision, puis ajuster TOOLCHAIN et LLDDIR avant la prochaine liaison.
+
+## 22 décembre 2026 · procédure actualisée
+
+Après téléchargement par scripts/deps.sh, exécuter une seule fois sh scripts/tools.sh si cache/toolchain est absent. Les cinq archives vérifiées sont extraites localement. Les anciens blocages de compilation ci-dessus sont levés pour la cible par défaut.
+
+Lancer sh scripts/reference.sh all puis sh scripts/verify-reference.sh build/ref.XXXXXX en reprenant le répertoire indiqué sur la première ligne. Les empreintes de contrôle concernent uniquement cette chaîne locale. Les images ne sont pas destinées à être déployées.
+
+Apple Clang 21, Rust et Cargo 1.89.0, outils LLVM Rust 20.1.7 et rust-lld en mode GNU. Dépendances locales avec Cargo --frozen, gitlink rust-fatfs 4eccb50d et trois crates avec empreintes. Le Makefile active les fonctions Rust instables, ici limitées à la crate rust. Un lien éphémère sous /tmp évite le séparateur de chemins dans VM:IA. Tous les objets restent sur le volume externe. Les avertissements de compilation incluent les durées de vie de fatfs, des comparaisons signées et des extensions GNU. Pas d’équivalence démontrée avec la chaîne amont Clang 22.1.8.

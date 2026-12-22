@@ -12,6 +12,31 @@ git -C upstream/windows-on-m1 archive "$super" drivers/apple-agx/shared > "$out/
 tar xf "$out/headers.tar" -C "$out"
 git -C upstream/paulsmir/m1n1_windows archive "$pin" > "$out/source.tar"
 tar xf "$out/source.tar" -C "$out/m1n1_windows"
+fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
+git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
+tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"
+tools="$PWD/cache/toolchain"
+llvm="$tools/lib/rustlib/aarch64-apple-darwin/bin"
+dist="$PWD/cache/dist"
 cd "$out/m1n1_windows"
 export CARGO_NET_OFFLINE=true M1N1_VERSION_TAG="$pin"
-make -j4 TOOLCHAIN=/usr/bin/ LLDDIR=/usr/bin/ ARCH=aarch64-linux-gnu "$@"
+mkdir -p crates .cargo
+while read -r hash file; do
+    echo "$hash  $dist/$file" | shasum -a 256 -c -
+    tar xf "$dist/$file" -C crates
+    printf '{"files":{},"package":"%s"}\n' "$hash" > "crates/${file%.crate}/.cargo-checksum.json"
+done < "$dist/crates.sha256"
+cat > .cargo/config.toml <<'CONFIG'
+[source.crates-io]
+replace-with = "local"
+[source.local]
+directory = "crates"
+CONFIG
+export PATH="../../../cache/toolchain/bin:$PATH" RUSTC="$tools/bin/rustc"
+aliasdir=$(mktemp -d /tmp/openboot.XXXXXX)
+trap 'unlink "$aliasdir/work"; rmdir "$aliasdir"' EXIT
+ln -s "$PWD" "$aliasdir/work"
+export RUSTC="$aliasdir/work/../../../cache/toolchain/bin/rustc"
+RUSTC_BOOTSTRAP=rust cargo build --frozen --target aarch64-unknown-none-softfloat --lib --release --manifest-path rust/Cargo.toml --target-dir "$aliasdir/work/build"
+cp build/aarch64-unknown-none-softfloat/release/librust.a build/librust.a
+make -j4 TOOLCHAIN=/usr/bin/ LLDDIR=/usr/bin/ ARCH=aarch64-linux-gnu LD="$llvm/rust-lld -flavor gnu" OBJCOPY="$llvm/llvm-objcopy" CARGO_FLAGS=--frozen "$@"

@@ -21,7 +21,7 @@ for pkg in rustc-1.89.0-aarch64-apple-darwin cargo-1.89.0-aarch64-apple-darwin r
     download "$base/$file.sha256" "$file.sha256"
     hash=$(awk 'NR==1 {print $1}' "$file.sha256")
     echo "$hash" | grep -Eq '^[0-9a-f]{64}$'
-    if ! echo "$hash  $file" | shasum -a 256 -c - 2>/dev/null; then
+    if [ ! -f "$file" ] || ! echo "$hash  $file" | shasum -a 256 -c - 2>/dev/null; then
         download "$base/$file" "$file"
         echo "$hash  $file" | shasum -a 256 -c -
     fi
