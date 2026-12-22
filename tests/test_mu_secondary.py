@@ -1,4 +1,4 @@
-"""Exécuter le rappel hv_init_secondary entre les deux publications SMP."""
+"""Exécuter les deux publications SMP, hv_init_secondary et l’entrée EL1h."""
 from pathlib import Path
 import struct
 import subprocess
@@ -17,6 +17,11 @@ from mu_stop import TEXT_SIZE
 from mu_sync import IN_GUEST, READ_BIT, u64
 
 LR, SP = arm.UC_ARM64_REG_LR, arm.UC_ARM64_REG_SP
+# Positions dans le binaire épinglé par load_host. Les sauts omettent seulement
+# la signalisation matérielle. Les deux côtés utilisent la même spin_table.
+SEND, POLL = 0x5a3ec, 0x5a434
+RECEIVE, ACK, ACCEPT, INVOKE, CLEAR, DONE = 0x597b0, 0x597cc, 0x59800, 0x59820, 0x5982c, 0x59834
+WAIT_LOOP = p.WAIT+0x28
 VBAR = (3, 0, 12, 0, 0)
 # L'opérande Rt peut différer des lectures de hv_start.
 APPLE = [(READS[site] ^ READ_BIT) & ~31 for site in
@@ -31,7 +36,7 @@ def gxf_entry(ref, image):
     # La table de symboles appartient à l'ELF brut, sans le biais de 0x4000.
     elf = ref/'m1n1_windows/build/m1n1-raw.elf'
     lines = subprocess.check_output([LLVM/'llvm-nm', '--defined-only', elf], text=True)
-    symbols = {parts[2]: int(parts[0], 16) for parts in map(str.split, lines.split())
+    symbols = {parts[2]: int(parts[0], 16) for parts in map(str.split, lines.splitlines())
                if len(parts) == 3 and parts[1] in ('t', 'T')}
     require(symbols['hv_init_secondary'] == p.INIT_SECONDARY and
             symbols['hv_enter_secondary'] == p.ENTER_SECONDARY, 'image secondaire incompatible')
@@ -70,7 +75,7 @@ class Secondary(p.Machine):
         vm.mem_write(BASE, struct.pack('<II', 0x91000405, 0xd503201f))
         self.messages = []
         self.entries = []
-        for off in (p.FLUSH, p.MMU, p.CALL4, p.WAIT, p.ENTER_SECONDARY, ENTER, ERET):
+        for off in (p.FLUSH, p.MMU, SEND, ACK, p.ENTER_SECONDARY, ENTER, ERET):
             vm.hook_add(uni.UC_HOOK_CODE, self.transport, begin=HOST+off, end=HOST+off)
         vm.ctl_flush_tb()
 
@@ -88,18 +93,29 @@ class Secondary(p.Machine):
         if off in (p.ENTER_SECONDARY, ENTER, ERET):
             self.entries.append(off)
             return
-        if off == p.WAIT:
-            # Sortir de l'émulation avant de basculer le contexte Unicorn.
-            vm.emu_stop()
+        if off == SEND:
+            self.assertEqual(vm.reg_read(X0), self.slot)
+            packet = struct.unpack('<5Q', vm.mem_read(self.mailbox+16, 40))
+            self.messages.append((self.slot, *packet))
+            vm.reg_write(PC, HOST+POLL)
             return
-        if off == p.CALL4:
-            self.messages.append(tuple(vm.reg_read(X0+i) for i in range(6)))
-        elif off == p.MMU:
+        if off == ACK:
+            self.assertEqual(vm.reg_read(X0+19), self.mailbox)
+            vm.reg_write(PC, HOST+ACCEPT)
+            return
+        if off == p.MMU:
             self.assertEqual(vm.reg_read(X0), self.slot)
         vm.reg_write(X0, 0)
         vm.reg_write(PC, vm.reg_read(LR))
 
-    def pause_request(self, cpu):
+    def blocked(self, loop, length, budget=120):
+        # Un budget d'instructions borne le test, sans ajouter de timeout à m1n1.
+        vm = self.vm
+        vm.emu_start(vm.reg_read(PC), STOP, count=budget)
+        self.assertIn(vm.reg_read(PC), range(HOST+loop, HOST+loop+length, 4))
+        self.check_waiting()
+
+    def pause_request(self, cpu, delay=False):
         vm = self.vm
         self.cpu, self.slot = cpu, p.SLOTS[cpu]
         self.context = (1 << 40) | self.slot
@@ -107,14 +123,32 @@ class Secondary(p.Machine):
         self.messages.clear()
         self.entries.clear()
         self.mask = u64(vm, IN_GUEST)
-        vm.mem_write(MPIDR+64*self.slot+8, struct.pack('<Q', 1))
+        self.mailbox = MPIDR+64*self.slot
+        vm.mem_write(self.mailbox+8, struct.pack('<Q', 1))
         vm.mem_write(RESULT, struct.pack('<4Q', p.ON64, self.stage.affinities[cpu], BASE, self.context))
         vm.reg_write(X0, RESULT)
         vm.reg_write(LR, STOP)
-        vm.emu_start(HOST+p.SMC, STOP, count=100000)
-        self.assertEqual(vm.reg_read(PC), HOST+p.WAIT)
-        self.assertEqual(vm.reg_read(X0), self.slot)
+        self.until(HOST+p.SMC, HOST+POLL)
+        self.assertEqual(u64(vm, self.mailbox+8), 1)
         self.check_waiting()
+        if delay:
+            self.blocked(POLL-4, 16, 12000)
+        primary = vm.context_save()
+        try:
+            # Reprendre la boucle SMP du secondaire après le réveil initial.
+            vm.cpr_write(*p.TPIDR, self.slot)
+            vm.reg_write(SP, self.stack)
+            vm.reg_write(X0+19, self.mailbox)
+            self.until(HOST+RECEIVE, HOST+p.INIT_SECONDARY)
+            self.assertEqual(vm.reg_read(X0), SECONDARY)
+            self.assertEqual(u64(vm, self.mailbox+8), 2)
+            self.pending = vm.context_save()
+        finally:
+            vm.context_restore(primary)
+            vm.ctl_flush_tb()
+        self.until(vm.reg_read(PC), HOST+p.WAIT)
+        self.assertEqual(vm.reg_read(X0), self.slot)
+        self.blocked(WAIT_LOOP, 12, 12000 if delay else 120)
 
     def check_waiting(self):
         self.assertEqual(self.messages, [(self.slot, HOST+p.INIT_SECONDARY, SECONDARY, 0, 0, 0)])
@@ -152,19 +186,17 @@ class Secondary(p.Machine):
 
     def initialize_secondary(self):
         vm = self.vm
-        _, target, *args = self.messages[0]
         self.gxf_calls, self.trace, self.apple = 0, [], []
         primary = vm.context_save()
         hook = vm.hook_add(uni.UC_HOOK_CODE, self.system, begin=HOST, end=HOST+TEXT_SIZE-1)
         try:
-            vm.cpr_write(*p.TPIDR, self.slot)
-            vm.reg_write(SP, self.stack)
+            vm.context_restore(self.pending)
             # Une omission dans hv_init_secondary ne doit pas hériter du CPU 0.
             vm.cpr_write(*HCR, 1 << 31)
             for reg in (VTCR, VTTBR, VBAR, CNTHCTL):
                 vm.cpr_write(*reg, 0)
             vm.ctl_flush_tb()
-            call(vm, target-HOST, *args)
+            self.until(vm.reg_read(PC), HOST+CLEAR)
             self.assertEqual(vm.reg_read(SP), self.stack)
             self.stage.check_registers(True)
             self.assertEqual(vm.cpr_read(*VBAR), VECTOR)
@@ -177,6 +209,9 @@ class Secondary(p.Machine):
                         (VTR, 7), *((op, 0) for op in GIC[3:]), (TVAL, interval), (CTL, 1)]
             require(self.trace == expected, 'routage ou cadence secondaire')
             self.check_waiting()
+            self.assertEqual(u64(vm, self.mailbox+16), HOST+p.INIT_SECONDARY)
+            self.until(HOST+CLEAR, HOST+DONE)
+            self.assertEqual(u64(vm, self.mailbox+16), 0)
             return vm.context_save()
         finally:
             vm.hook_del(hook)
@@ -187,17 +222,13 @@ class Secondary(p.Machine):
         vm = self.vm
         self.check_waiting()
         self.assertEqual(vm.cpr_read(*p.TPIDR), 0)
-        self.assertEqual(vm.reg_read(PC), HOST+p.WAIT)
-        vm.reg_write(X0, 0)
-        vm.emu_start(vm.reg_read(LR), STOP, count=100000)
-        self.assertEqual(vm.reg_read(PC), STOP)
-        self.assertEqual(vm.reg_read(X0), 1)
-        self.assertEqual(u64(vm, RESULT), 0)
+        self.until(vm.reg_read(PC), HOST+POLL)
         self.assertEqual(len(self.messages), 2)
         slot, entry, launch, *rest = self.messages[1]
         self.assertEqual((slot, entry, launch, rest),
                          (self.slot, HOST+p.ENTER_SECONDARY, HOST+0x109548+40*self.slot, [0, 0, 0]))
         self.assertEqual(u64(vm, IN_GUEST), self.mask | 1 << slot)
+        self.assertEqual(vm.mem_read(STARTED+slot, 1), b'\x01')
         self.assertEqual(vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))
         primary = vm.context_save()
         try:
@@ -205,8 +236,24 @@ class Secondary(p.Machine):
             vm.ctl_flush_tb()
             self.assertEqual(vm.cpr_read(*p.TPIDR), slot)
             self.stage.check_registers(True)
-            vm.reg_write(X0, launch)
-            self.until(entry, BASE+4)
+            self.until(vm.reg_read(PC), HOST+INVOKE)
+            self.assertEqual(vm.reg_read(X0+23), entry)
+            self.assertEqual(vm.reg_read(X0), launch)
+            self.assertEqual(u64(vm, self.mailbox+8), 3)
+            # La valeur attendue de X5 doit provenir de l'addition en EL1.
+            vm.reg_write(X0+5, 0)
+            accepted = vm.context_save()
+            vm.context_restore(primary)
+            vm.ctl_flush_tb()
+            vm.emu_start(vm.reg_read(PC), STOP, count=100000)
+            self.assertEqual(vm.reg_read(PC), STOP)
+            self.assertEqual(vm.reg_read(X0), 1)
+            self.assertEqual(u64(vm, RESULT), 0)
+            self.assertEqual(vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))
+            primary = vm.context_save()
+            vm.context_restore(accepted)
+            vm.ctl_flush_tb()
+            self.until(HOST+INVOKE, BASE+4)
             self.assertEqual(self.entries, [p.ENTER_SECONDARY, ENTER, ERET])
             self.assertEqual(vm.reg_read(PS) & 31, 5)
             self.assertEqual(vm.reg_read(X0), self.context)
@@ -227,6 +274,19 @@ class Secondary(p.Machine):
                 self.finish_request(self.initialize_secondary())
         expected = bytes(8 if i in p.SLOTS else 0 for i in range(24))
         self.assertEqual(self.vm.mem_read(LR_COUNT, 24), expected)
+
+    def test_delayed_ack_and_completion(self):
+        self.pause_request(8, delay=True)
+        self.finish_request(self.initialize_secondary())
+
+    def test_missing_completion(self):
+        # Une fin de commande sur un autre emplacement ne libère pas le primaire.
+        other = MPIDR+64*p.SLOTS[10]
+        self.vm.mem_write(other+8, struct.pack('<2Q', 2, HOST+p.INIT_SECONDARY))
+        self.pause_request(11)
+        self.vm.mem_write(other+16, bytes(8))
+        self.blocked(WAIT_LOOP, 12, 12000)
+        self.assertEqual(u64(self.vm, self.mailbox+16), HOST+p.INIT_SECONDARY)
 
     def test_wfi_restored(self):
         self.vm.mem_write(SECONDARY, struct.pack('<Q', self.stage.guest_hcr & ~(1 << 13)))

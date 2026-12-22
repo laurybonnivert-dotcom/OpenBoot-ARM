@@ -1,24 +1,34 @@
 # Initialisation secondaire du profil J614s
 
-## État au 22 décembre 2026
+## Résultats du 22 décembre 2026
 
-Le [test proposé](../tests/test_mu_secondary.py) reste à exécuter sur le banc ARM64. Les [onze passages PSCI précédents](mu-psci.md) observaient la demande de hv_init_secondary sans exécuter son corps. Ils restent le point de comparaison. Le nouveau parcours utilise la même [image épinglée](t6040-stop.sha256) et laisse les sources de m1n1 inchangées.
+Les [six essais](../tests/test_mu_secondary.py) passent sur le profil t6040-stop. Les [premiers passages PSCI](mu-psci.md) remplaçaient les appels SMP par des simulations. Le nouveau banc exécute les deux commandes dans la même mémoire partagée, en alternant les contextes sur une seule instance Unicorn. Les onze secondaires atteignent chacun EL1h et effectuent une addition de contrôle sur un argument de 64 bits. Ce parcours est distinct du démarrage du shell de Mu sur le CPU 0.
 
-## Déroulement prévu
+## De CPU_ON à la première instruction
 
-1. Charger le FD de laboratoire et exécuter hv_init puis hv_start jusqu’au premier appel de hv_enter_guest. Ce point fournit la structure hv_secondary_info préparée par le CPU 0. Le banc remplace ensuite la première instruction invitée par une addition de contrôle.
-2. Appeler le gestionnaire compilé de CPU_ON et enregistrer les arguments du premier smp_call4. Suspendre l’émulation à smp_wait. Le domaine PSCI doit rester en attente, sans ajout du secondaire au masque invité.
-3. Sauvegarder le contexte du primaire, sélectionner la pile et l’emplacement SMP du secondaire et remettre à zéro les paramètres de traduction et de vecteur contrôlés. Exécuter le rappel demandé, puis vérifier HCR_EL2, VTCR_EL2, VTTBR_EL2, VBAR_EL1, CNTHCTL_EL2, les deux routes de minuteur, les huit registres de liste et la période secondaire à 100 Hz du profil sans ECV.
-4. Si les contrôles réussissent, restaurer le primaire et simuler le retour de smp_wait. Vérifier la seconde commande SMP, reprendre le contexte secondaire initialisé et contrôler le passage par hv_enter_secondary, hv_enter_guest et ERET. L’addition en EL1h doit restituer l’argument incrémenté. Le gestionnaire AFFINITY_INFO doit alors indiquer ON.
+1. Le banc charge le FD de laboratoire et exécute `hv_init` puis `hv_start` jusqu’à l’appel de `hv_enter_guest` du primaire. Il conserve en mémoire les paramètres de `hv_secondary_info` et place une addition suivie d’un NOP à l’entrée invitée.
+2. Le gestionnaire de `CPU_ON` appelle `smp_call4`. Le primaire écrit la fonction et ses quatre arguments dans la case du secondaire. Le banc vérifie leur contenu après la barrière de publication. La boucle de `smp_secondary_entry` lit la demande, incrémente le compteur de réception et appelle `hv_init_secondary`. Le primaire quitte sa première attente et entre dans `smp_wait`.
+3. Le banc réinitialise les registres de traduction et de vecteur contrôlés avant l’exécution du rappel. Il vérifie ensuite HCR_EL2, VTCR_EL2, VTTBR_EL2, VBAR_EL1, CNTHCTL_EL2, les deux routes de minuteur, les huit registres de liste et la période de 100 Hz du profil sans ECV. La boucle secondaire efface alors la cible. Le primaire relit cette case, quitte `smp_wait`, met à jour son masque invité et publie la seconde commande.
+4. Le secondaire accepte cette commande. Le gestionnaire renvoie le succès de `CPU_ON` alors que le domaine est encore en attente. L’exécution traverse ensuite `hv_enter_secondary`, `hv_enter_guest` et ERET. Le banc vérifie l’argument, le résultat de l’addition et l’état ON renvoyé par `AFFINITY_INFO`.
 
-## Ce que les essais peuvent établir
+## Retards et pannes
 
-Un essai retire le bit WFI de la copie de HCR pour tester sa remise en place par m1n1. Deux autres injectent une racine de traduction nulle ou la période de démarrage du primaire. Dans ces deux cas, **le banc** interrompt le scénario avant de simuler la fin de l’attente. Cette vérification ne démontre aucun mécanisme de récupération de m1n1 en cas de panne ou de perte de réponse.
+| Essai | Résultat observé |
+|---|---|
+| Réception et fin de commande retardées sur le CPU logique 8 | Le primaire exécute 12 000 instructions dans chaque phase d’attente avant la reprise. La seconde commande est publiée une seule fois. |
+| Aucune fin de commande sur le CPU logique 11 | Effacer la cible du CPU 10 ne libère pas le primaire. Après 12 000 instructions supplémentaires, le domaine reste en attente, le masque invité est inchangé et aucune seconde commande n’a été publiée. |
+| Bit WFI absent de la copie de HCR | Le code de m1n1 rétablit le bit avant l’entrée en EL1h. |
+| VTTBR_EL2 nul ou cadence du primaire | Le banc arrête chacun des deux essais avant l’effacement de la cible. La détection repose sur les assertions du test. |
 
-Les changements de contexte sont séquentiels sur une seule instance Unicorn. La communication SMP, la MMU hôte du secondaire, gxf_init et certains accès aux registres Apple, au vGIC et au minuteur restent simulés. Le test appelle directement le gestionnaire PSCI. Le chemin complet d’un SMC émis par Mu, la concurrence des cœurs et les interruptions matérielles restent à établir.
+La limite en instructions est imposée par Unicorn. Les boucles observées ne fixent aucun délai maximal. Avant toute récupération, il reste à établir comment isoler un secondaire tardif qui pourrait encore utiliser la pile ou le contexte publié. Il faut aussi tester une panne après acceptation de la seconde commande.
+
+## Limites du modèle
+
+Le banc appelle directement le gestionnaire PSCI et reprend la boucle secondaire après son réveil initial. Il simule l’envoi et l’acquittement des interruptions interprocesseurs, la MMU hôte du secondaire, la console, `gxf_init` et certains accès aux registres Apple, au vGIC et au minuteur. Les changements de contexte séquentiels ne vérifient ni la cohérence des caches entre cœurs physiques ni le comportement concurrent de Mu. Le passage par le vecteur d’un SMC émis depuis Mu reste à établir.
 
 ## Sources et limites de vérification
 
 - La [fonction hv_init_secondary](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/hv.c#L548-L648) de la révision de fabrication 57541fa9 est identique à celle de la [branche de développement 9cd80ac6](https://github.com/paulsmir/m1n1_windows/blob/9cd80ac652ac404e92ae279deeaec8c629d7d184/src/hv.c). Le fichier hv.c est sous licence MIT. Les gitlinks artwork 80d14f8b et rust-fatfs 4eccb50d sont inchangés.
 - Le [test amont du lancement SMP](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/tests/python/test_proxyclient/test_m1n1/test_smp_secondary_launch.py) vérifie les barrières et l’ordre des opérations dans les sources. Les [tests du minuteur](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/tests/hv_tick_policy_test.c) et de la [politique WFI](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/tests/hv_wfx_policy_test.c) fournissent les valeurs de comparaison.
-- La session du Mac était indisponible. Les [douze références de veille](upstream-refs.txt) ont été comparées via GitHub. Les [commandes de validation locale](../TESTS.md#secondary-el2), y compris upstream-status.py, restent à relancer. Aucune nouvelle compilation, exécution du banc ou validation physique n’est revendiquée.
+- Les [boucles SMP de la révision de fabrication](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/smp.c) servent de référence pour distinguer réception et fin de commande. Les positions des instructions sont propres à [l’image de laboratoire](t6040-stop.sha256). Les empreintes des deux constructions locales concordent.
+- Les [douze références de veille](upstream-refs.txt) sont stables lors de la vérification avec `scripts/upstream-status.py`. Les [commandes de validation](../TESTS.md#secondary-el2) réutilisent les images existantes. Aucune modification du firmware ou validation physique.
