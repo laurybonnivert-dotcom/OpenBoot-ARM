@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec reprise et arrêt compilés](#stop-el2) compte 188 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec entrée dans hv_start](#start-el2) compte 200 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -219,3 +219,19 @@ Les onze premiers tests couvrent un témoin désactivé, la lecture rejouée, le
 Neuf tests supplémentaires vérifient la restauration et ses limites. Ils couvrent deux échecs pendant la restauration, neuf combinaisons de pannes persistantes regroupées dans un test, la reprise après un échec transitoire, un défaut de permission en mode 2, une entrée invalide non nulle, la préservation d’une traduction inconnue, un contrôle final négatif et le rejet tardif de hv_handle_dabort. Le [onzième démarrage](scripts/mu_recover.py) provoque un échec transitoire de publication ADT et vérifie la reprise jusqu’à la seconde invite. Le binaire de la première version du profil ne correspond plus aux empreintes actuelles.
 
 La suite complète a réussi avec **188 contrôles** répartis entre 170 tests unitaires ou d’intégration, sept scénarios QEMU et onze démarrages Mu. Les exécutions isolées des mêmes tests et les deux compilations comparées sont exclues de ce décompte.
+
+<a name="start-el2"></a>
+
+## Transfert depuis la première instruction de hv_start · 22 décembre 2026
+
+La commande complète de la [procédure du profil compilé](#stop-el2) inclut désormais les [essais de démarrage](audit/mu-start.md). Les images et leurs empreintes sont inchangées. Pour isoler le nouveau scénario depuis la racine du dépôt, adapter les chemins au répertoire de compilation.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=1 python3 -B tests/test_mu_start.py build/ref.uaCTHY build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_start.py build/ref.uaCTHY build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+```
+
+Trois essais positifs contrôlent le passage en EL1h malgré des valeurs sentinelles dans X21 et X22, le journal des quatorze opérations de traduction et la lecture des deux pages hôtes par un microprogramme ARM64. Huit essais négatifs couvrent un CPU de démarrage absent, le bit WFI manquant, une mauvaise sélection de puce, une taille tronquée, un échec de hv_map_hw, une affinité dupliquée, un masque invité déjà renseigné et des arguments incorrects. Les deux premiers suivent le refus de m1n1. Le banc détecte les six autres anomalies.
+
+Le douzième démarrage de Mu vérifie le transfert après initialisation du vGIC, la reprise après une erreur de publication ADT injectée dans PrePi, le retour au shell après la sonde et l’intégrité de l’ADT hôte. La suite complète compte **200 contrôles**, soit 181 tests unitaires ou d’intégration, sept scénarios QEMU et douze démarrages de Mu. Les relances ciblées sont exclues du total.

@@ -37,11 +37,11 @@ def load_host(ref, profile=LAB):
     return image
 
 
-def call(vm, offset, *args):
+def call(vm, offset, *args, limit=100000):
     for i, value in enumerate(args):
         vm.reg_write(arm.UC_ARM64_REG_X0+i, value)
     vm.reg_write(arm.UC_ARM64_REG_LR, STOP)
-    vm.emu_start(HOST+offset, STOP, count=100000)
+    vm.emu_start(HOST+offset, STOP, count=limit)
     require(vm.reg_read(arm.UC_ARM64_REG_PC) == STOP, 'retour m1n1 absent')
     return vm.reg_read(arm.UC_ARM64_REG_X0)
 
@@ -65,7 +65,7 @@ def layout(vm, sizes):
     return actual
 
 
-def prepare(vm, fd):
+def prepare(vm, fd, *, full_start=False):
     require(hashlib.sha256(fd).hexdigest() == FD_UART, 'FD UART inconnu')
     # Propriété synthétique pour reproduire exactement la taille ADT du cas amont.
     pad = SIZES[0] - len(adt(True, chosen=[('lab-padding', b'')]))
@@ -78,22 +78,23 @@ def prepare(vm, fd):
     vm.mem_write(tree_pa, tree)
     vm.mem_write(entry, fd)
     vm.mem_write(args, bytes(boot))
-    # Dernières instructions de hv_start, juste après hv_map_hw.
+    # Arguments en mémoire du client assisté.
     vm.mem_write(REGS, struct.pack('<4Q', args, 0, 0, 0))
-    vm.reg_write(arm.UC_ARM64_REG_X21, entry)
-    vm.reg_write(arm.UC_ARM64_REG_X22, REGS)
+    if not full_start:
+        vm.reg_write(arm.UC_ARM64_REG_X21, entry)
+        vm.reg_write(arm.UC_ARM64_REG_X22, REGS)
     for i in range(5):
         vm.reg_write(arm.UC_ARM64_REG_X0+i, 0xdead0000+i)
     vm.ctl_flush_tb()
 
 
-def check_entry(vm):
+def check_entry(vm, frame=0):
     regs = tuple(vm.reg_read(arm.UC_ARM64_REG_X0+i) for i in range(5))
     require(regs == (ARGS, 0, 0, 0, BASE), 'arguments X0-X4')
     require(vm.reg_read(PS) & 0x3df == 0x3c5, 'EL1h ou DAIF')
     require(vm.reg_read(arm.UC_ARM64_REG_SP) == 0, 'pile invitée')
     saved = struct.unpack('<Q', vm.mem_read(HOST+SAVED_SP, 8))[0]
-    require(saved == HOST+STACK-0x70, 'pile EL2 non sauvegardée')
+    require(saved == HOST+STACK-frame-0x70, 'pile EL2 non sauvegardée')
     virt, phys, size, top = struct.unpack('<4Q', vm.mem_read(ARGS+8, 32))
     ptr, length = struct.unpack('<QI', vm.mem_read(ARGS+96, 12))
     require((virt, phys, size, top) == (VIRT, RAM, END-RAM, ARGS+0x4000), 'mémoire invitée')
@@ -101,13 +102,13 @@ def check_entry(vm):
     require(vm.cpr_read(3, 0, 1, 0, 0) & 1 == 0, 'MMU déjà active')
 
 
-def launch(vm, console):
+def launch(vm, console, *, start=CALL, frame=0):
     # Observer les trois points sans réécrire PC ni les arguments après le BL.
     seen = []
 
     def observe(cpu, address, size, user):
         if address == BASE:
-            check_entry(cpu)
+            check_entry(cpu, frame)
         else:
             require(cpu.reg_read(PS) & 15 == 9, 'départ hors EL2h')
         if address == HOST+ERET:
@@ -118,7 +119,7 @@ def launch(vm, console):
     route = [HOST+ENTER, HOST+ERET, BASE]
     hooks = [vm.hook_add(uni.UC_HOOK_CODE, observe, begin=a, end=a) for a in route]
     try:
-        console.run(entry=HOST+CALL)
+        console.run(entry=HOST+start)
         require(seen == route, 'chemin hv_enter_guest → ERET → Mu')
     finally:
         for hook in hooks:
@@ -139,14 +140,15 @@ def main(*, stage2=None):
     if stage2:
         translation = stage2(vm)
         translation.build()
-    prepare(vm, args.fd.read_bytes())
+    start = getattr(stage2, 'start', CALL)
+    prepare(vm, args.fd.read_bytes(), full_start=start != CALL)
     if stage2:
         translation.activate_guest()
     console = Console(vm)
     prefix = getattr(stage2, 'trace_prefix', 'stage2.') if stage2 else 'handoff.'
     log = Path(tempfile.mkdtemp(dir='build', prefix=prefix))/'serial.log'
     try:
-        launch(vm, console)
+        launch(vm, console, start=start, frame=getattr(stage2, 'frame', 0))
     finally:
         log.write_bytes(console.tx)
         print(log, 'RX', len(console.consumed), 'IRQ', console.sent, flush=True)

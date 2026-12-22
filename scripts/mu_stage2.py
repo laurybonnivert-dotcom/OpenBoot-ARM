@@ -19,6 +19,8 @@ VTTBR = (3, 4, 2, 1, 0)
 
 
 class Stage2:
+    guest_hcr = (1 << 31) | 1
+
     def __init__(self, vm):
         self.vm = vm
         self.cursor = POOL
@@ -43,7 +45,7 @@ class Stage2:
         # Cortex-A57 du banc, 44 bits, niveau initial L1 et granule de 16 Kio.
         require(self.vm.cpr_read(*VTCR) == 0x4b594, 'VTCR_EL2')
         require(self.vm.cpr_read(*VTTBR) == POOL, 'VTTBR_EL2')
-        require(self.vm.cpr_read(*HCR) == (1 << 31) | int(enabled), 'HCR_EL2')
+        require(self.vm.cpr_read(*HCR) == (self.guest_hcr if enabled else 1 << 31), 'HCR_EL2')
 
     def map(self, ipa, pa, length):
         require(self.hooks and length > 0 and min(ipa, pa) >= 0 and
@@ -93,7 +95,7 @@ class Stage2:
         for hook in self.hooks:
             self.vm.hook_del(hook)
         self.hooks.clear()
-        self.vm.cpr_write(*HCR, (1 << 31) | 1)
+        self.vm.cpr_write(*HCR, self.guest_hcr)
         self.vm.ctl_flush_tb()
         self.check_registers(True)
 
