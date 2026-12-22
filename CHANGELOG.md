@@ -143,3 +143,7 @@ Ajout du profil t6040-smp et de cinq attentes bornées dans le chemin PSCI. Le s
 ## 22 décembre · expiration de ON_PENDING et entrées simultanées sous Mu
 
 Le profil t6040-pending vérifie le délai lors du tick, des SMC et de l’arrivée du secondaire. Ajout de six contrôles d’échéance et de deux démarrages Mu avec cinq moteurs secondaires. Correction d’une perte de mise à jour du masque en émulant l’indivisibilité de LDSETAL entre moteurs. La [suite complète](TESTS.md#pending-mu) passe à 257 contrôles.
+
+## 22 décembre · onze entrées avec le primaire actif et contrôle après admission
+
+Ajout du profil t6040-active, d’une seconde échéance et du contrôle final dans hv_enter_guest. Le CPU 0 poursuit la sonde Mu pendant le démarrage des onze secondaires. La sonde distingue une cible isolée, une publication PSCI retardée et une écriture EL1h manquante. Elle relit l’état si la confirmation arrive entre deux lectures. Huit tests directs et cinq démarrages portent le [total à 270 contrôles](TESTS.md#active-mu).

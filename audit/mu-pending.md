@@ -2,6 +2,8 @@
 
 Le profil `t6040-pending` reprend [t6040-smp](mu-smp-recovery.md). Les cinq attentes avant le retour de CPU_ON conservent leur limite de 8 192 tours par phase. Le [correctif](../port/smp_pending.patch) ajoute un délai entre la réception de la dernière commande et l’admission du secondaire. Deux constructions propres donnent les mêmes [empreintes](t6040-pending.sha256).
 
+Le [profil suivant](mu-active.md) conserve ces essais comme témoins et étend la surveillance après admission. Il lance les onze secondaires avec le primaire actif.
+
 ## Délai d’admission
 
 Après réception, [m1n1](../port/smp_pending.h) mémorise CNTPCT_EL0, puis tente de passer de l’offre à l’attente d’entrée. Un secondaire déjà admis garde son état. Le profil de laboratoire accorde une seconde, calculée avec CNTFRQ_EL0. Le contrôle a lieu dans hv_tick, avant le traitement des SMC par PSCI et à l’arrivée du secondaire. Sans aucun de ces événements, le contrôle est différé.

@@ -13,8 +13,9 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
-    --psci|--recovery|--parallel)
+    --psci|--recovery|--parallel|--active)
         option=-DOB_MU_PSCI
+        if [ "$2" = --active ]; then option=-DOB_ACTIVE; fi
         if [ "$2" = --parallel ]; then option=-DOB_PARALLEL; fi
         if [ "$2" = --recovery ]; then option=-DOB_RECOVERY; fi
         asm="$1/MU_BASECORE/MdePkg/Library/ArmSmcLib/AArch64/ArmSmc.S"

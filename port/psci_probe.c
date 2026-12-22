@@ -57,7 +57,66 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     if (psci(INFO64, 0x10204, 0, 0) != -2)
         return EFI_DEVICE_ERROR;
 
-#ifdef OB_PARALLEL
+#ifdef OB_ACTIVE
+    // CPU 0 reste dans Mu pendant que les onze autres gagnent leur entrée EL1.
+    const UINTN ids[] = {1, 2, 3, 0x10100, 0x10101, 0x10102, 0x10103,
+                         0x10200, 0x10201, 0x10202, 0x10203};
+    EFI_PHYSICAL_ADDRESS pages[11];
+    for (UINTN i = 0; i < 11; ++i) {
+        EFI_STATUS rc = reserve_entry(system, &pages[i]);
+        if (EFI_ERROR(rc)) return rc;
+        if (psci(ON64, ids[i], pages[i], pages[i])) return EFI_DEVICE_ERROR;
+    }
+    for (UINTN i = 0; i < 11; ++i) {
+        INTN state = psci(INFO64, ids[i], 0, 0);
+        if (state < 0 || state > 2) return EFI_DEVICE_ERROR;
+    }
+
+    volatile UINT64 *progress = (volatile UINT64 *)(UINTN)(pages[0] + 24);
+    for (UINTN round = 1; round <= 8192; ++round) {
+        *progress = round;
+        __asm__ volatile ("dmb ish" ::: "memory");
+        UINTN count = 0;
+        for (UINTN i = 0; i < 11; ++i)
+            count += *(volatile UINT64 *)(UINTN)(pages[i] + 16) == pages[i];
+        if (count == 11) break;
+    }
+
+    UINTN offline = 0, silent = 0, waiting = 0;
+    for (UINTN i = 0; i < 11; ++i) {
+        INTN state = psci(INFO64, ids[i], 0, 0);
+        __asm__ volatile ("dmb ishld" ::: "memory");
+        UINT64 ack = *(volatile UINT64 *)(UINTN)(pages[i] + 16);
+        // ON peut être publié entre la consultation et la lecture de la page.
+        if (state == 2 && ack == pages[i]) state = psci(INFO64, ids[i], 0, 0);
+        if (ack && (ack != pages[i] || state != 0)) return EFI_DEVICE_ERROR;
+        if (state == 1) offline |= 1U << i;
+        else if (state == 2) waiting |= 1U << i;
+        else if (state != 0) return EFI_DEVICE_ERROR;
+        else if (!ack) silent |= 1U << i;
+    }
+    // Après ON, la cible peut encore écrire. Ne jamais libérer ni réaffecter la page.
+    CHAR8 ready[] = "OB_MU_ELEVEN_OK\r\n";
+    CHAR8 isolated[] = "OB_MU_TEN_ONE_OFF\r\n";
+    CHAR8 missing[] = "OB_MU_TEN_ONE_SILENT\r\n";
+    CHAR8 pending[] = "OB_MU_TEN_ONE_PENDING\r\n";
+    UINTN failed = offline | silent | waiting;
+    if (failed && (failed & (failed-1))) return EFI_TIMEOUT;
+    CHAR8 *message = ready;
+    UINTN size = sizeof(ready)-1;
+    if (offline) {
+        message = isolated;
+        size = sizeof(isolated)-1;
+    } else if (silent) {
+        message = missing;
+        size = sizeof(missing)-1;
+    } else if (waiting) {
+        message = pending;
+        size = sizeof(pending)-1;
+    }
+    EFI_STATUS rc = serial->Write(serial, &size, message);
+    return EFI_ERROR(rc) || !failed ? rc : EFI_TIMEOUT;
+#elif defined(OB_PARALLEL)
     // Publier les cinq entrées avant d’attendre la première confirmation.
     const UINTN ids[] = {0x10103, 0x10200, 0x10201, 0x10202, 0x10203};
     EFI_PHYSICAL_ADDRESS pages[5];

@@ -2,7 +2,7 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 257 contrôles réussis en laboratoire**
+**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 270 contrôles réussis en laboratoire**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -10,21 +10,21 @@ Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Un
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
-**Cinq cœurs démarrent en parallèle depuis Mu.** Le [profil t6040-pending](audit/mu-pending.md) exécute les images complètes de Mu et de m1n1 en laboratoire. La sonde envoie cinq appels CPU_ON successifs. Les cinq secondaires entrent ensuite en parallèle en EL1h et écrivent chacun sur leur page. Lorsqu’on retarde le CPU 11, m1n1 le déclare hors ligne à l’échéance. Les quatre autres démarrent et Mu retrouve le shell.
+**Les onze secondaires démarrent en parallèle pendant que le CPU 0 reste actif dans Mu.** Le [profil t6040-active](audit/mu-active.md) vérifie que chaque secondaire voit avancer le compteur du primaire. Les onze entrent en EL1h et écrivent chacun sur leur page. En cas de blocage après admission, m1n1 peut encore isoler la cible avant l’autorisation finale. Au-delà, Mu signale la confirmation manquante et garde la page pour une éventuelle reprise.
 
 ## État actuel
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
-| [PSCI du T6040](audit/mu-psci.md) | Les [onze secondaires](audit/mu-secondary.md) passent en EL1h à tour de rôle. Les CPU 7 à 11 y entrent ensemble. m1n1 gère [cinq blocages avant réception](audit/mu-smp-recovery.md) et l’attente après réception. | Le banc simule les signaux interprocesseurs et le compteur. Il rend indivisible l’instruction LDSETAL qui met à jour le masque partagé. |
+| [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le banc simule l’horloge et les signaux interprocesseurs. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
 | [Mémoire et exceptions EL2](audit/mu-sync.md) | Avec les [tables de second niveau](audit/mu-stage2.md) actives, `hv_exc_sync` et `hv_handle_dabort` exécutent la [reprise de la lecture ADT](audit/mu-retry.md). Le verrou est libéré avant ERET. | La réparation est limitée à une lecture. Le banc simule des registres EL2 et présente à Mu un identifiant Cortex-A57. |
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
 | [Restauration et reprise](audit/mu-stop.md#restauration-sous-verrou) | Après une erreur de pagination, m1n1 rétablit les entrées ADT et `boot_args` sous verrou. Le mode 2 autorise une seule nouvelle tentative. | Le défaut est injecté. Le test suppose des tables préparées et un seul CPU. |
 | [Changement de page à chaud](audit/mu-remap.md) | Après invalidation du cache de traduction (TLB), Mu relit ses paramètres sur la nouvelle page. Sans invalidation, le témoin lit l’ancienne adresse vidéo. | La cohérence entre cœurs reste à vérifier. |
 | [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Les interruptions du minuteur sont injectées par le banc. Le firmware propre au T6040 reste à construire. |
-| [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze cœurs ne sont pas encore lancés ensemble sous Mu. Le contrôleur Apple AICv3 reste à intégrer. |
+| [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et les IRQ concurrentes restent à valider. |
 
 ## Plan d’avancement
 
@@ -48,7 +48,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et suivre une IRQ du contrôleur à Mu. |
-| [Blocage après admission](audit/mu-pending.md) | La surveillance de ON_PENDING s’arrête quand le secondaire gagne l’admission. Un arrêt entre cette décision et la première écriture reste possible. | Injecter un blocage à chaque étape jusqu’en EL1h. Calibrer le délai d’une seconde et vérifier le comportement du minuteur sans appel PSCI. |
+| [Blocage après autorisation finale](audit/mu-active.md) | La cible peut rester dans le masque avec ON_PENDING ou être ON sans écrire. La sonde retrouve le shell dans les deux cas. | Confirmer l’arrêt avant de retirer la cible ou de réutiliser sa page. Vérifier les rendez-vous de m1n1 si le cœur ne reprend jamais. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
@@ -57,7 +57,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Étendre le démarrage parallèle aux onze secondaires.** Vérifier les droits des pages d’entrée, le comportement du primaire en concurrence et les arrivées simultanées à l’échéance.
+1. **Vérifier la progression après l’entrée.** Exécuter une charge durable sur les douze cœurs, tester les appels PSCI concurrents et mesurer les délais avec un minuteur indépendant.
 2. **Étendre le test mémoire.** Vérifier sur plusieurs cœurs les invalidations du TLB, la libération du verrou et la quarantaine en cas d’échec.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
@@ -70,7 +70,7 @@ Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hô
 sh scripts/test.sh
 ```
 
-La [dernière suite complète](TESTS.md#pending-mu) compte **229 tests unitaires ou d’intégration, 9 scénarios QEMU et 19 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#pending-mu) avec `OB_MU_RETRY=1`, `OB_MU_STOP`, `OB_MU_SMP`, `OB_MU_PENDING` et `OB_QEMU=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
+La [dernière suite complète](TESTS.md#active-mu) compte **237 tests unitaires ou d’intégration, 9 scénarios QEMU et 24 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#active-mu) avec `OB_MU_RETRY=1`, `OB_MU_STOP`, `OB_MU_SMP`, `OB_MU_PENDING`, `OB_MU_ACTIVE` et `OB_QEMU=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
 
 ## Références et suivi
 

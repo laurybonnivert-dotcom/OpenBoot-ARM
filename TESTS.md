@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec les entrées parallèles sous Mu](#pending-mu) compte 257 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite avec les onze entrées et le primaire actif](#active-mu) compte 270 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -354,3 +354,29 @@ Pour la suite complète, reprendre la [commande du témoin](#smp-recovery) aprè
 - Les deux scénarios ont réussi trois fois de suite sur la seconde construction après correction du [modèle de LDSETAL](audit/mu-pending.md). Le primaire est suspendu pendant la phase parallèle. L’horloge est pilotée par le banc.
 
 La suite complète compte **257 contrôles** dont 229 tests unitaires ou d’intégration, neuf scénarios QEMU et dix-neuf démarrages de Mu. Les répétitions restent hors total.
+
+<a name="active-mu"></a>
+
+## Onze secondaires et primaire actif sous Mu · 22 décembre 2026
+
+Pour la suite complète, reprendre la [commande du témoin SMP](#smp-recovery) en exportant au préalable `OB_MU_PENDING=build/ref.Ea4AUS` et `OB_MU_ACTIVE=build/ref.OKRFJU`. Conserver les autres profils et adapter chaque chemin aux [constructions locales](BUILD.md). Les essais ciblés se rejouent dans un sous-shell.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    ref=build/ref.OKRFJU
+    (cd "$ref/m1n1_windows/build" && shasum -a 256 -c ../../../../audit/t6040-active.sha256)
+    python3 -B tests/test_mu_admission.py "$ref" -v
+    for mode in normal admitted publishing silent race; do
+        python3 -B tests/test_mu_active.py "$mode" "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+    done
+)
+```
+
+- Les [huit contrôles directs](tests/test_mu_admission.py) vérifient l’expiration au retour du secondaire, deux échéances indépendantes dans hv_tick, un doublon, l’absence de retrait juste avant ERET et une admission avant l’armement du primaire. Trois essais font expirer onze cœurs, six cœurs alternés ou les quatre cœurs du deuxième groupe en un seul passage du minuteur. Chaque essai reprend ensuite les cœurs concernés dans l’ordre inverse.
+- Les [cinq démarrages](tests/test_mu_active.py) exigent onze fils secondaires distincts et une progression du compteur du CPU 0 observée par chacun. Le cas normal renvoie OB_MU_ELEVEN_OK. Les trois blocages donnent OB_MU_TEN_ONE_OFF, OB_MU_TEN_ONE_PENDING et OB_MU_TEN_ONE_SILENT avec EFI_TIMEOUT. Le test reprend le CPU 11 après le retour au shell et vérifie le masque et sa page.
+- Le scénario race vérifie la confirmation entre le résultat de la consultation et la lecture de la page. La sonde effectue 51 appels SMC, contre 50 pour chacun des quatre autres scénarios. Le [rapport](audit/mu-active.md) précise les états observés, le rôle de l’horloge simulée et les limites.
+
+Le total de **270 contrôles** comprend 237 tests unitaires ou d’intégration, neuf scénarios QEMU et vingt-quatre démarrages de Mu. Les répétitions ne sont pas cumulées.
