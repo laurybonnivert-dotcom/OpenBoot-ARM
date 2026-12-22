@@ -19,3 +19,7 @@ Trois variantes release J313 compilées. Correctif T6040 isolé dans une copie d
 ## 22 décembre · Mu et ACPI
 
 Récupération des dépendances de deuxième niveau, extraction isolée, compilation native BaseTools, compilation croisée de trois tables, assemblage et validation d’un volume non amorçable. Préparation de Lima et des scripts Linux sur le SSD. Le démarrage VZ est bloqué dans la session de l’agent.
+
+## 22 décembre · validation de la compilation J313
+
+Compilation réussie du firmware de repli dans Ubuntu ARM64 depuis Terminal. Contrôle du fichier FD, de l’en-tête du volume et des tables MADT, PPTT et GTDT après décompression. Les 19 tests hôte passent. Aucun essai de démarrage du firmware.

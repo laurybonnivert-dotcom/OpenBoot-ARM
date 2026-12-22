@@ -21,3 +21,7 @@ Neuf tests précédents et quatre tests supplémentaires dans tests/test_contrac
 ## Tables compilées · 22 décembre
 
 19 tests réussis au total, dont 6 dans tests/test_acpi.py avec les trois tables compilées. Essais de troncature GICR, UID incohérent, temporisateur erroné, taille nulle et table écourtée. Comparaison exacte des deux volumes madt.kfPDGn et madt.g3qBwk. Empreintes dans audit/acpi.sha256. Scripts Linux vérifiés syntaxiquement. Échec avant le démarrage de la VM, aucun résultat Stuart.
+
+## Validation de la compilation UEFI J313 · 22 décembre 2026
+
+Les 9 tests de scripts/test.sh et les 4 tests de tests/test_contract.py passent. Les 6 tests de tests/test_acpi.py ont été relancés sur les tables brutes extraites du firmware Linux, soit 19 tests réussis au total. Les contrôles du journal Stuart, du SHA-256 et des trois références brutes sont décrits dans [le rapport](audit/acpi.md). Le démarrage UEFI et le matériel T6040 restent hors de ce périmètre.
