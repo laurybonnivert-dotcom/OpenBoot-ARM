@@ -23,3 +23,7 @@ Récupération des dépendances de deuxième niveau, extraction isolée, compila
 ## 22 décembre · validation de la compilation J313
 
 Compilation réussie du firmware de repli dans Ubuntu ARM64 depuis Terminal. Contrôle du fichier FD, de l’en-tête du volume et des tables MADT, PPTT et GTDT après décompression. Les 19 tests hôte passent. Aucun essai de démarrage du firmware.
+
+## 22 décembre · topologie J614sAP
+
+Ajout du relevé CPU filtré, d’une conversion bidirectionnelle en C, de tables expérimentales à 12 vCPU et des tests croisés avec le décodeur vGIC. Aucune modification du firmware de référence.

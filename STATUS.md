@@ -11,3 +11,7 @@ La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une r
 La compilation Linux ARM64 lancée depuis le Terminal a abouti sur Mu 4ce521db. Stuart a vérifié 97 images. La copie locale de J313_EFI.fd correspond au SHA-256 du journal de compilation. Les trois tables brutes MADT, PPTT et GTDT du firmware concordent octet par octet avec les références isolées. Voir [le rapport](audit/acpi.md).
 
 Ce résultat valide la fabrication du firmware M1 de repli et ses données ACPI. Le démarrage de cet UEFI reste à démontrer. L’adaptation du firmware au M4 Pro reste à réaliser.
+
+## Topologie T6040 en laboratoire
+
+Le relevé J614sAP confirme les CPU matériels 0 à 7 et 10 à 13. Le modèle d’essai les associe à 12 vCPU contigus. La MADT et la PPTT générées pour trois clusters et le décodeur de redistribueurs ont été testés hors ligne. Cette variante n’est pas liée au démarrage m1n1. Les MPIDR matériels restent inconnus. Voir [le contrat de laboratoire](audit/topology.md).
