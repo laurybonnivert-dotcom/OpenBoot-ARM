@@ -12,13 +12,21 @@ extern bool hv_stage2_get_leaf(uint64_t ipa, uint64_t *desc, uint8_t *shift);
 extern bool hv_window_map_page(uint64_t ipa, uint64_t pa);
 extern void hv_window_sync(bool invalidated);
 extern volatile uint64_t retry_status;
+#ifdef CHAIN_DABORT
+extern bool hv_handle_dabort(uint64_t *ctx);
+#endif
 
 enum { BUSY = 1, DONE, REPEATED, BAD_ACCESS, BAD_ADDRESS, BAD_PC, PRESENT, MAP_FAILED, BAD_SOURCE };
 
-static __attribute__((noreturn)) void refuse(uint64_t reason)
+static bool refuse(uint64_t reason)
 {
     retry_status = reason;
+#ifdef CHAIN_DABORT
+    /* hv_exc_sync relaie l’échec au proxy. Le banc s’arrête à son entrée. */
+    return false;
+#else
     __builtin_trap();
+#endif
 }
 
 #ifdef REMAP_BOOT_ARGS
@@ -26,7 +34,7 @@ static __attribute__((noreturn)) void refuse(uint64_t reason)
 #define NEW_ARGS  0x840004000ull
 
 /* Un seul vCPU, deux tables L3 déjà préparées, aucune allocation en exception. */
-static inline void replace_args(void)
+static inline bool replace_args(void)
 {
     uint64_t desc;
     uint8_t shift;
@@ -34,30 +42,31 @@ static inline void replace_args(void)
     if (!hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
         shift != 14 || desc != (BOOT_ARGS | 0x7ff) ||
         hv_stage2_get_leaf(NEW_ARGS, &desc, &shift))
-        refuse(BAD_SOURCE);
+        return refuse(BAD_SOURCE);
 
     /* Break-before-make. Vider la traduction avant de publier la nouvelle. */
     if (!hv_window_map_page(BOOT_ARGS, 0))
-        refuse(MAP_FAILED);
+        return refuse(MAP_FAILED);
     hv_window_sync(true);
     if (hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
         !hv_window_map_page(BOOT_ARGS, NEW_ARGS))
-        refuse(MAP_FAILED);
+        return refuse(MAP_FAILED);
     hv_window_sync(false);
     if (!hv_stage2_get_leaf(BOOT_ARGS, &desc, &shift) ||
         shift != 14 || desc != (NEW_ARGS | 0x7ff))
-        refuse(MAP_FAILED);
+        return refuse(MAP_FAILED);
+    return true;
 }
 #endif
 
 __attribute__((section(".text.entry")))
-void retry_adt(const uint64_t *regs)
+bool retry_adt(uint64_t *regs)
 {
     uint64_t esr, far, hpfar, pc, ps, desc;
     uint8_t shift;
 
     if (retry_status != 0)
-        refuse(REPEATED);
+        return refuse(REPEATED);
     retry_status = BUSY;
     READ_SYS(esr_el2, esr);
     READ_SYS(far_el2, far);
@@ -65,21 +74,27 @@ void retry_adt(const uint64_t *regs)
     READ_SYS(elr_el2, pc);
     READ_SYS(spsr_el2, ps);
 
+#ifdef CHAIN_DABORT
+    /* Préfixe de struct exc_info, après les 32 emplacements de registres. */
+    if (regs[32] != ps || regs[33] != pc || regs[34] != esr || regs[35] != far)
+        return refuse(BAD_ACCESS);
+#endif
     /* Data Abort depuis EL1h, lecture 32 bits vers W9, traduction L3 absente.
      * Le profil est volontairement strict, y compris WnR, FnV et S1PTW à zéro. */
     if (esr != 0x93890007 || (ps & 0x1f) != 5)
-        refuse(BAD_ACCESS);
+        return refuse(BAD_ACCESS);
     if (far != ADT || hpfar != (ADT >> 8) || regs[0] != ADT)
-        refuse(BAD_ADDRESS);
+        return refuse(BAD_ADDRESS);
     if (pc != PREPI_LDR || *(const volatile uint32_t *)pc != 0xb9400009)
-        refuse(BAD_PC);
+        return refuse(BAD_PC);
     if (hv_stage2_get_leaf(ADT, &desc, &shift))
-        refuse(PRESENT);
+        return refuse(PRESENT);
 #ifdef REMAP_BOOT_ARGS
-    replace_args();
+    if (!replace_args())
+        return false;
 #endif
     if (!hv_window_map_page(ADT, BACKING))
-        refuse(MAP_FAILED);
+        return refuse(MAP_FAILED);
     /* L'ADT est absent depuis l'entrée. En mode remap le TLBI a déjà eu lieu. */
 #ifdef REMAP_BOOT_ARGS
     hv_window_sync(false);
@@ -87,8 +102,14 @@ void retry_adt(const uint64_t *regs)
     hv_window_sync(true);
 #endif
     if (!hv_stage2_get_leaf(ADT, &desc, &shift) || shift != 14 || desc != (BACKING | 0x7ff))
-        refuse(MAP_FAILED);
+        return refuse(MAP_FAILED);
 
-    /* _hv_return restaure les registres et ERET reprend le LDR à ELR_EL2 inchangé. */
     retry_status = DONE;
+#ifdef CHAIN_DABORT
+    /* Le gestionnaire m1n1 retrouve la traduction et compense lui-même
+     * l’avancement d’ELR effectué dans hv_exc_sync. */
+    return hv_handle_dabort(regs);
+#else
+    return true;  /* Retour direct à _hv_return sur le banc Cortex-A57. */
+#endif
 }

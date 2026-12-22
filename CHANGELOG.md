@@ -103,3 +103,7 @@ Le [README](README.md) regroupe l’état du banc, les critères par version, le
 ## 22 décembre · redirection de la page des paramètres de Mu en cours d’exécution
 
 Ajout du retrait de la traduction, de l’invalidation du TLB et de la publication de la nouvelle page dans le gestionnaire de laboratoire. Sept essais ARM64, deux lectures comparées dans PrePi et un huitième démarrage Mu portent la suite à 156 contrôles réussis. Le README distingue le résultat sur un seul cœur du travail restant sur hv_exc_sync.
+
+## 22 décembre · reprise par le gestionnaire synchrone de m1n1
+
+Intégration de hv_exc_sync et hv_handle_dabort au banc EL2 sur le modèle ARM64 MAX. La réparation de laboratoire intervient sous le verrou de m1n1. Les témoins reproduisent la page absente et la répétition du défaut de permission. Neuf tests et un démarrage Mu supplémentaires portent la suite à 166 contrôles réussis. Le README indique les limites du proxy et des registres simulés.

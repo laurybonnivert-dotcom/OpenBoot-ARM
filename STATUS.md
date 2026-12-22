@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 156 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 166 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -82,4 +82,8 @@ En émulation, Mu [reprend une lecture interrompue](audit/mu-retry.md) après re
 
 ## Changement de traduction pendant PrePi
 
-Le [huitième démarrage Mu](audit/mu-remap.md) redirige une page de paramètres déjà utilisée. Après invalidation du TLB, Mu lit la nouvelle base vidéo et revient au shell après la sonde ACPI. En retirant le TLBI dans une copie RAM de test, le même code lit l’ancienne valeur. Ce témoin s’arrête immédiatement après la lecture. Le gestionnaire complet de m1n1 et le fonctionnement multicœur restent à vérifier.
+Le [huitième démarrage Mu](audit/mu-remap.md) redirige une page de paramètres déjà utilisée. Après invalidation du TLB, Mu lit la nouvelle base vidéo et revient au shell après la sonde ACPI. En retirant le TLBI dans une copie RAM de test, le même code lit l’ancienne valeur. Ce témoin s’arrête immédiatement après la lecture. Le scénario suivant reprend le traitement synchrone de m1n1. Le fonctionnement multicœur reste à vérifier.
+
+## Traitement synchrone de m1n1
+
+Le [neuvième démarrage de Mu](audit/mu-sync.md) passe par hv_exc_sync, le verrou global et hv_handle_dabort. La correction est insérée dans la copie RAM au niveau de l’appel au gestionnaire de faute. Le retour à la même instruction, le déverrouillage, la sonde ACPI et la seconde invite sont vérifiés en émulation. Sans correction, le refus de permission se répète. Avec la correction, il atteint le proxy de débogage dès le premier passage. La suite s’arrête à son entrée pour les refus. Le traitement autonome de ces erreurs reste ouvert.
