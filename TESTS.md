@@ -71,3 +71,9 @@ Sept nouveaux tests de tests/test_affinity.py utilisent la MADT expérimentale c
 82 tests réussis, dont 59 locaux et 23 en émulation. Les six ajouts sont les deux tests C amont, trois simulations de réponses Git et le rapprochement du Device Tree Asahi avec les valeurs de la MADT. La suite sans second paramètre en exécute 58.
 
 Avec OB_QEMU=1, six scénarios QEMU portent le total à 88 contrôles. Les trois essais PSCI ont également réussi trois fois de suite séparément. Le [protocole SGI](audit/qemu.md) précise les cinq tours du scénario nominal et le diagnostic exigé pour la faute volontaire. La vérification en ligne des onze références a réussi séparément. Elle ne participe pas au décompte.
+
+## Vecteur IRQ, ordre et réactivation · 22 décembre 2026
+
+93 contrôles réussis avec OB_QEMU=1, soit 62 locaux, 24 en émulation Unicorn et 7 scénarios QEMU. La suite à un argument en exécute 61. Les cinq ajouts au total précédent sont les tests C hv_sgi_target et hv_vgic_diag sur deux révisions pour ce dernier, un contrôle ARM64 des listes vides et plages sans destination, et le témoin QEMU d’inversion des priorités.
+
+Les quatre scénarios multicœurs ont réussi dix fois de suite avant la suite complète. Les répétitions ne sont pas ajoutées au total. L’essai nominal exige les cinq tours par interrogation puis les trois tours [par vecteur IRQ](audit/qemu.md). Le nouveau témoin doit observer 3, 4, 4 au lieu de 4, 4, 3. Les douze références Git ont été vérifiées en ligne séparément.

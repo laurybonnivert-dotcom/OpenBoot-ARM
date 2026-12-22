@@ -9,6 +9,9 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, 'scripts')
+from irq_sources import extract
+
 uc = Path('cache/uc-lab').resolve()
 if not (uc/'out/libunicorn.2.dylib').is_file():
     sys.exit('Run sh scripts/build-emulator.sh first')
@@ -49,11 +52,13 @@ class Arm64(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         root=Path(temp.name)
         objects=[]
-        for unit in ('topology','pcie_layout','sgi','irouter','irq_fixture'):
-            source = Path('tests' if unit == 'irq_fixture' else 'port') / (unit + '.c')
-            obj=root/(unit+'.o')
+        helper = extract(root)/'src'
+        for source in (Path('port/topology.c'), Path('port/pcie_layout.c'), Path('port/sgi.c'),
+                       Path('port/irouter.c'), Path('tests/irq_fixture.c'), helper/'hv_sgi_target.c'):
+            obj=root/(source.stem+'.o')
             sp.run(['clang','--target=aarch64-none-elf','-O2','-Wall','-Werror','-mgeneral-regs-only',
-                    '-ffreestanding','-Iport','-c',source,'-o',obj],check=True)
+                    '-ffreestanding','-Iport','-I',helper,'-DHV_SGI_TARGET_HOST_TEST',
+                    '-c',source,'-o',obj],check=True)
             objects.append(obj)
         elf=root/'lab.elf'
         sp.run([LLVM/'rust-lld','-flavor','gnu',f'-Ttext={LAB:#x}','-e','ob_host_cpu',
@@ -216,13 +221,19 @@ class Arm64(unittest.TestCase):
                          (online, (1 << 10) | (1 << 13), 0))
         self.assertEqual(self.sgi(1 << 40, 0, 1), (0, 0, 0))
 
+    def test_sgi_empty_or_unpopulated_range(self):
+        for rs in range(16):
+            for mask in ((0, 0xffff) if rs else (0,)):
+                request = (rs << 44) | (9 << 24) | mask
+                self.assertEqual(self.sgi(request, sender=10), (0, 0, 9))
+                self.assertEqual(self.call('ob_queue_sgi', INPUT, request, 10, 0xfff), 0)
+                self.assertEqual(bytes(self.vm.mem_read(INPUT, 16*4)), bytes(16*4))
+
     def test_sgi_invalid(self):
         for sender in (8, 9, 14, 32):
             self.sgi(1 << 40, sender, invalid=True)
         for online in (0, 0xffe, 0x1fff):
             self.sgi(1, online=online, invalid=True)
-        for request in (0, (1 << 44) | 1):
-            self.sgi(request, invalid=True)
         for request in (1 << 15, (1 << 48) | 1, (4 << 16) | 1, (2 << 32) | 1):
             self.assertEqual(self.sgi(request), (0, 0, 0))
 

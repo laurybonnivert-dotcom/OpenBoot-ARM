@@ -34,7 +34,7 @@ Dans hv_exc.c de 57541fa9, le traitement de ICC_SGI1R_EL1 compare smp_id() à l�
 
 Le modèle isolé port/sgi.c convertit le cpu-id émetteur en UID invité, applique le masque des vCPU en ligne et produit deux masques distincts. Par exemple, avec seulement les vCPU 8 et 11 en ligne, une diffusion depuis le cpu-id 10 doit atteindre le vCPU 11, donc le cpu-id 13. Une liste ciblant les quatre cœurs du dernier cluster avec les mêmes CPU actifs doit sélectionner les deux.
 
-Les champs testés sont ceux de hv_vgic.h, lignes 200 à 211. Le laboratoire refuse les listes vides et les sélections de plage RS autres que zéro en mode liste. Une affinité sans correspondance produit des masques vides. Les tests émulent le nouveau calcul C uniquement. L’injection, les priorités, les files d’attente, la concurrence et les registres AIC ne sont pas couverts.
+Les champs testés sont ceux de hv_vgic.h, lignes 200 à 211. Depuis la reprise du décodeur 896c1cba, une liste vide, un sélecteur RS non représenté ou une affinité sans correspondance produit deux masques nuls dans ce profil. Les identifiants invalides de l’émetteur restent rejetés. Voir les [essais IRQ en VM](qemu.md) pour la livraison sur le GIC générique.
 
 ## Comparaison indépendante avec Asahi Linux · 22 décembre 2026
 

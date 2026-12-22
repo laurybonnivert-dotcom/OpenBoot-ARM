@@ -62,7 +62,7 @@ Les réponses des douze vCPU confirment l’exécution dans cette VM. Les MPIDR 
 
 ## Livraison SGI dans QEMU virt · 22 décembre 2026
 
-Après CPU_ON, chaque vCPU initialise son redistribueur de la VM et l’interface système GICv3. Le vCPU 0 traduit les requêtes synthétiques avec port/sgi.c, puis écrit ICC_SGI1R_EL1 avec le masque des UID QEMU ou le bit de diffusion. Les douze vCPU interrogent ICC_IAR1_EL1 au même tour. Les destinataires vérifient l’INTID 3, son état actif, sa désactivation après ICC_EOIR1_EL1 et l’absence de second envoi. Les autres doivent lire 1023. Le tour suivant attend les douze résultats. Les exceptions IRQ restent masquées, la réception est vérifiée par interrogation.
+Après CPU_ON, chaque vCPU initialise son redistribueur de la VM et l’interface système GICv3. Le vCPU 0 traduit les requêtes synthétiques avec port/sgi.c, puis écrit ICC_SGI1R_EL1 avec le masque des UID QEMU ou le bit de diffusion. Les douze vCPU interrogent ICC_IAR1_EL1 au même tour. Les destinataires vérifient l’INTID 3, son état actif, sa désactivation après ICC_EOIR1_EL1 et l’absence de second envoi. Les autres doivent lire 1023. Le tour suivant attend les douze résultats. Durant ces cinq tours, les exceptions IRQ restent masquées et la réception est vérifiée par interrogation.
 
 | Tour | UID attendus | Masque invité | Masque cpu-id théorique | Masque reçu |
 |---|---|---|---|---|
@@ -73,4 +73,20 @@ Après CPU_ON, chaque vCPU initialise son redistribueur de la VM et l’interfac
 
 Le lanceur Python calcule les masques de référence avec les UID attendus et les cpu-id relevés. Un second ELF injecte volontairement 2400 au tour 3. Seul l’UID 10 reçoit le signal, le bit 13 correspond à un vCPU absent. Le lanceur exige le diagnostic exact `SMP SGI_MISMATCH 0900 0400` après les deux tours réussis. Une expiration ou un arrêt prématuré échoue.
 
-Les adresses viennent de hw/arm/virt.c de QEMU 11.2.0. Les contrôleurs et les affinités plates de virt sont simulés. Le banc ne mesure ni latence, ni entrée dans un vecteur IRQ, ni réveil physique, ni chemin EL2 de m1n1.
+Les adresses viennent de hw/arm/virt.c de QEMU 11.2.0. Les contrôleurs et les affinités plates de virt sont simulés. Ces cinq tours ne mesurent ni latence, ni réveil physique, ni chemin EL2 de m1n1.
+
+## Exceptions IRQ sur le GICv3 de virt · 22 décembre 2026
+
+Trois tours suivent les cinq tours par interrogation. Chaque processeur dispose de sa pile. VBAR_EL1 désigne une table alignée sur 2 Kio. Le vecteur IRQ à SPx se trouve à +0x280, conformément au [modèle d’exceptions Arm](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Exception%20model.pdf). Le désassemblage de l’ELF nominal montre la branche depuis 0x40200a80 vers irq_entry à 0x40201000. Le gestionnaire sauvegarde les registres volatils et revient par ERET. Les autres vecteurs arrêtent le cœur et entraînent un échec au délai maximal.
+
+| Émetteur QEMU | cpu-id du modèle | Requête | Résultat requis |
+|---|---|---|---|
+| 8 | 10 | Liste vide | Aucun appel du gestionnaire |
+| 8 | 10 | SGI 3 en diffusion | Les 11 autres vCPU entrent chacun une fois, masque invité 0x0eff et masque hôte théorique 0x38ff |
+| 11 | 13 | SGI 3 puis 4 vers les UID 0 et 2 | Les deux destinataires observent 4, 4, 3. Tous les autres restent silencieux |
+
+L’émetteur secondaire publie la fin des envois avant le démasquage des IRQ. Les deux SGI sont donc disponibles pour arbitrage. L’INTID 4 a la priorité 0x20, l’INTID 3 la priorité 0x80. Le gestionnaire compare ICC_RPR_EL1 à la valeur programmée et vérifie l’état actif. Au premier traitement de 4, le destinataire se renvoie 4 avant la fin de l’interruption. L’état actif et en attente doit être visible. Une seconde lecture IAR pendant le traitement doit retourner 1023, puis la fin d’interruption doit libérer l’état actif. La seconde livraison de 4 précède 3.
+
+Le troisième ELF compile OB_IRQ_REVERSE_PRIORITY pour donner à 4 la priorité 0xc0. Le lanceur exige le diagnostic exact `SMP IRQ_ORDER 0443 0344` après la séquence 3, 4, 4. Une simple absence de réponse ne valide aucun témoin. Les IRQ imbriquées restent masquées pendant le gestionnaire. L’essai couvre l’arbitrage de requêtes déjà en attente et la réactivation après EOI. La préemption par un événement plus prioritaire en cours de traitement reste à mesurer.
+
+Les groupes de quatre cœurs sont ceux du modèle J614sAP. Le GIC émulé utilise les UID plats de QEMU. Les chargements d’ELF et les écritures de registres concernent uniquement la RAM et les contrôleurs de la VM.

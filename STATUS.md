@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 59 contrôles locaux et 23 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 62 contrôles locaux et 24 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -54,4 +54,4 @@ Le banc PSCI indépendant d’UEFI a reçu douze réponses individuelles et dét
 
 ## Réutilisation des tests et interruptions SGI
 
-Les deux tests C du fork Windows passent sur l’hôte. Les douze affinités de la MADT concordent avec les nœuds CPU Asahi sélectionnés à partir du relevé macOS. Les six scénarios QEMU passent, dont la livraison SGI par interrogation et le témoin de mauvais routage. Total de 88 contrôles. La livraison par vecteur IRQ et le chemin m1n1 vers l’AICv3 restent à étudier. Voir [les choix de réutilisation](audit/interrupts.md).
+Les cinq exécutions des tests C des deux révisions m1n1 passent sur l’hôte. Les douze affinités de la MADT concordent avec les nœuds CPU Asahi sélectionnés à partir du relevé macOS. Les sept scénarios QEMU passent, soit 93 contrôles en tout. Le banc EL1 utilise le décodeur SGI de la branche hv/vgic-psci-robust. Il vérifie la livraison par vecteur IRQ, les priorités et la répétition d’une interruption active. Le chemin EL2 de m1n1 et le contrôleur AICv3 du Mac restent à valider. Voir [les choix de réutilisation](audit/interrupts.md).

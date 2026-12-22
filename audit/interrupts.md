@@ -18,7 +18,7 @@ Le banc applique le masque de cibles de port/sgi.c à un tableau synthétique de
 
 ## Vérification des projets existants · 22 décembre 2026
 
-Le fichier [upstream-refs.txt](upstream-refs.txt) enregistre les 11 références consultées sur GitHub. Il sert à détecter les évolutions. Les [révisions de fabrication](revisions.txt) restent inchangées. Parmi les huit dépôts déjà relevés, seul WatariBoot a changé de tête. Les branches NT aic_hal_ext et ans_driver concordent avec les références locales.
+Le fichier [upstream-refs.txt](upstream-refs.txt) enregistre les références consultées sur GitHub, désormais douze avec la branche vGIC. Il sert à détecter les évolutions. Les [révisions de fabrication](revisions.txt) restent inchangées. Parmi les huit dépôts déjà relevés, seul WatariBoot a changé de tête. Les branches NT aic_hal_ext et ans_driver concordent avec les références locales.
 
 | Source examinée | Résultat et décision |
 |---|---|
@@ -33,4 +33,12 @@ Pour reproduire la comparaison des historiques, lancer `git -C upstream/paulsmir
 
 ## Livraison en VM
 
-Le [banc QEMU](qemu.md) ajoute la lecture du GICv3 par les douze vCPU et la détection d’une destination erronée. L’intégration du vGIC de m1n1 à EL2 et la vérification des priorités restent ouvertes.
+Le [banc QEMU](qemu.md) ajoute la lecture du GICv3 par les douze vCPU et la détection d’une destination erronée. Les essais par vecteur vérifient ensuite les priorités à EL1. L’intégration du vGIC de m1n1 à EL2 reste ouverte.
+
+## Décodeur de la branche vGIC et comparaison de priorités · 22 décembre 2026
+
+Le [README de Windows-on-M1](https://github.com/paulsmir/windows-on-m1/tree/c507c8d00f6617a47814d6ce76a798342e3279f7) signale la branche hv/vgic-psci-robust. Sa tête 896c1cba descend du gitlink 57541fa9 avec treize commits supplémentaires. La licence, .gitmodules et les deux gitlinks artwork et rust-fatfs sont identiques. Les changements de GPU, d’horloge et de gestion d’énergie restent hors du banc.
+
+- Le [correctif 4644811d](https://github.com/paulsmir/m1n1_windows/commit/4644811d11e474bb04d39b8a9f995669b226c0b0) isole le décodage de ICC_SGI1R_EL1. Le code de référence signalait un accès non traité pour une liste vide. Le modèle OpenBoot commettait une erreur similaire. Le [décodeur à la révision retenue](https://github.com/paulsmir/m1n1_windows/blob/896c1cba5723694f5f20952a03e8a2bed79a55ca/src/hv_sgi_target.c) remplace le décodage local dans le laboratoire. L’adaptateur conserve les conversions cpu-id et UID, la validation de l’émetteur, le filtrage des cœurs en ligne et le masque hôte. Aucun changement dans le firmware m1n1.
+- Les tests hv_vgic_diag des deux révisions couvrent la priorité courante, le masque PMR et le maintien de la demande après EOI. La révision 896c1cba vérifie aussi la sélection d’un registre de liste libre dans les limites implémentées. Le [rapport EXP1890](https://github.com/paulsmir/windows-on-m1/blob/c507c8d00f6617a47814d6ce76a798342e3279f7/investigation/VGIC_RUNNING_PRIORITY_EXP1890.md) explique le risque d’une livraison trop précoce. Notre paire de SGI ne reproduit pas le scénario NVMe de Windows.
+- [WatariBoot](https://github.com/ZonatedCord/WatariBoot/blob/f5f7853258b27d6ec7afbba29e655ac00e84d023/el2/tests/test_vgic_delivery.c) teste notamment la sélection par priorité, l’exclusion des interruptions actives et les lignes maintenues après EOI. L’objet Git bc20d1f9 correspond au clone déjà disponible. [kvm-unit-tests](https://kernel.googlesource.com/pub/scm/virt/kvm/kvm-unit-tests/+/ae58bf18d7bea9fdfb0c08badb5c09ee5b78358d/arm/gic.c) utilise un gestionnaire EL1h. Le [test OpenBoot](qemu.md) ajoute l’envoi depuis les UID 8 et 11 du modèle à trois clusters, l’état actif et en attente et l’inversion volontaire des priorités.

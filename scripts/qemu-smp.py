@@ -8,15 +8,21 @@ import sys
 import tempfile
 import time
 
+from irq_sources import extract
+
 QEMU = Path('cache/qemu-lab/current/out/qemu-system-aarch64')
 LLVM = Path('cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin')
 
 
-def build(out, wrong_target=False):
+def build(out, wrong_target=False, reverse_priority=False):
     flags = ['-DOB_SGI_WRONG_TARGET'] if wrong_target else []
+    if reverse_priority:
+        flags.append('-DOB_IRQ_REVERSE_PRIORITY')
+    helper = extract(out)/'src'
+    flags.extend(['-I', helper, '-DHV_SGI_TARGET_HOST_TEST'])
     objects = []
-    for path in ('tests/qemu_smp.S', 'tests/qemu_smp.c', 'tests/qemu_sgi.c',
-                 'port/sgi.c', 'port/topology.c'):
+    for path in ('tests/qemu_smp.S', 'tests/qemu_smp.c', 'tests/qemu_sgi.c', 'tests/qemu_irq.c',
+                 'port/sgi.c', 'port/topology.c', helper/'hv_sgi_target.c'):
         obj = out / (Path(path).name + '.o')
         sp.run(['clang', '--target=aarch64-none-elf', '-O2', '-mgeneral-regs-only',
                 '-mstrict-align', '-ffreestanding', '-fno-stack-protector', '-Iport',
@@ -43,6 +49,10 @@ def expected(folder):
         guest = sum(1 << uid for uid in pair)
         host = sum(1 << rows[uid]['cpu_id'] for uid in pair)
         lines.append(f'SGI {guest:04x} {host:04x} {guest:04x}')
+    for sender, uids, trace in ((8, (), 0), (8, set(range(12)) - {8}, 3), (11, (0, 2), 0x443)):
+        guest = sum(1 << uid for uid in uids)
+        host = sum(1 << rows[uid]['cpu_id'] for uid in uids)
+        lines.append(f'IRQ {sender:04x} {guest:04x} {host:04x} {trace:04x}')
     return lines + ['SMP COMPLETE']
 
 
@@ -93,6 +103,10 @@ def main(folder):
     # A host mask of 0x2400 reaches UID 10 only. UID 13 is absent in virt.
     first_sparse = lines.index('SGI 0900 2400 0900')
     run(fault, True, lines[:first_sparse] + ['SMP SGI_MISMATCH 0900 0400'])
+    priority = out/'reverse-priority'
+    priority.mkdir()
+    build(priority, reverse_priority=True)
+    run(priority, True, lines[:-2] + ['IRQ 000b 0005 0005 0344', 'SMP IRQ_ORDER 0443 0344'])
 
 
 if __name__ == '__main__':

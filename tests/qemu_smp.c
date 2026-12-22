@@ -1,5 +1,6 @@
 /* Standalone QEMU virt test at EL1. All addresses belong to the emulator. */
 #include "topology.h"
+#include "qemu_irq.h"
 
 #define CPU_ON64 0xc4000003U
 #define AFFINITY_INFO64 0xc4000004U
@@ -84,9 +85,10 @@ void run_cpu(unsigned uid, uint64_t mpidr)
         (UINT64_C(1) << 32) | (2u << 16) | 9u,
         UINT64_C(1) << 40
     };
+    unsigned round = 0;
     for (unsigned i = 0; i < sizeof(targets)/sizeof(targets[0]); ++i) {
         unsigned guests, hosts, received;
-        if (sgi_round(i+1, targets[i] | (3u << 24), &guests, &hosts, &received)) {
+        if (sgi_round(++round, targets[i] | (3u << 24), &guests, &hosts, &received)) {
             serial("SMP SGI_ERROR "); hex(i+1); serial("\n");
             return;
         }
@@ -96,6 +98,30 @@ void run_cpu(unsigned uid, uint64_t mpidr)
         }
         serial("SGI "); hex(guests); serial(" "); hex(hosts);
         serial(" "); hex(received); serial("\n");
+    }
+    const struct {
+        unsigned sender;
+        uint64_t targets;
+        int pair;
+        unsigned trace;
+    } vectors[] = {
+        {8, 0, 0, 0},                    /* Empty list, no IRQ. */
+        {8, UINT64_C(1) << 40, 0, 3},    /* All but UID 8. */
+        {11, 5, 1, 0x443},               /* UID 0 and 2, higher priority delivered twice. */
+    };
+    for (unsigned i = 0; i < sizeof(vectors)/sizeof(vectors[0]); ++i) {
+        unsigned guests, hosts, trace;
+        if (irq_round(++round, vectors[i].sender, vectors[i].targets, vectors[i].pair,
+                      &guests, &hosts, &trace)) {
+            serial("SMP IRQ_ERROR "); hex(round); serial("\n");
+            return;
+        }
+        serial("IRQ "); hex(vectors[i].sender); serial(" "); hex(guests);
+        serial(" "); hex(hosts); serial(" "); hex(trace); serial("\n");
+        if (trace != vectors[i].trace) {
+            serial("SMP IRQ_ORDER "); hex(vectors[i].trace); serial(" "); hex(trace); serial("\n");
+            return;
+        }
     }
     serial("SMP COMPLETE\n");
 }
