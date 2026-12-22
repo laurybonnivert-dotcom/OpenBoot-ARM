@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec les appels SMC de Mu](#smc-el2) compte 240 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite complète avec la récupération SMP](#smp-recovery) compte 249 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -310,3 +310,21 @@ OB_UC_EL2=1 python3 -B tests/test_mu_smc.py build/ref.SdBKqs build/mu.anrejl4x b
 - Les [deux démarrages Mu](audit/mu-smc.md) exigent les marqueurs série `OB_PSCI_READY` puis `OB_PSCI_PENDING`, une seule demande CPU_ON par démarrage et le retour au shell. Seul le second doit signaler `Time out`. Le test reprend alors le secondaire pour contrôler son écriture tardive.
 
 La [suite complète](#stop-el2) a réussi avec **240 contrôles** dont 218 tests unitaires ou d’intégration, sept scénarios QEMU et quinze démarrages de Mu. Les 43 appels SMC et les répétitions sur la seconde construction ne sont pas ajoutés au total.
+
+<a name="smp-recovery"></a>
+
+## Récupération SMP et démarrages parallèles · 22 décembre 2026
+
+Préparer les [images du témoin](#stop-el2), la [variante EL2 avec SMC](#smc-el2) et le [profil t6040-smp](BUILD.md). Les répertoires ci-dessous sont propres à cette exécution. Adapter chaque chemin à la construction locale.
+
+```sh
+. scripts/env.sh
+(cd build/ref.EaYGwh/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-smp.sha256)
+OB_MU_SMP=build/ref.EaYGwh OB_MU_STOP=build/ref.SdBKqs OB_MU_RETRY=1 OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+La [suite](scripts/test-lab.sh) réussit **249 contrôles** dont 223 tests unitaires ou d’intégration, neuf scénarios QEMU et dix-sept démarrages de Mu. Les répétitions ne sont pas cumulées.
+
+- Les [cinq tests du profil](tests/test_mu_fence.py) couvrent les cinq points de panne, une boîte occupée, une entrée hors plage, le stationnement d’un secondaire tardif et cinq appels avec des piles EL2 distinctes. Unicorn alterne les contextes avant toute réponse.
+- Les deux démarrages Mu avec `--recovery` donnent 36 appels SMC et `OB_PSCI_READY`, puis 37 appels et `OB_PSCI_PENDING` avec `--stalled`. Les deux retrouvent le shell. Le second contrôle ensuite l’écriture tardive. Les tests du profil et les deux démarrages réussissent aussi sur la seconde construction.
+- Pour rejouer uniquement les deux scénarios multithreads, lancer `python3 -B scripts/qemu-parallel.py`. Dix répétitions ont donné `SMP FIVE_OK` puis `SMP FOUR_OK ONE_ISOLATED`. Le [détail du banc](audit/mu-smp-recovery.md) précise les opérations simulées et les validations restantes.

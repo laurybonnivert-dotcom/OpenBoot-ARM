@@ -23,6 +23,6 @@ Le 22 décembre, le [transfert assisté depuis la fin de hv_start](audit/mu-hand
 
 La [prise en charge de PSCI pour J614s](audit/mu-psci.md) fait progresser les jalons 0.3 et 0.5. Le passage de chacun des onze secondaires en EL1h est vérifié séquentiellement. Pour valider le multicœur sous Mu, il faut encore contrôler la cohérence mémoire et les IRQ en concurrence.
 
-Le [parcours de hv_init_secondary](audit/mu-secondary.md) vérifie désormais le retour de l’initialisation avant la seconde commande SMP, y compris après un retard. Les jalons 0.3 et 0.5 restent partiels. Il faut encore tester les démarrages concurrents, le routage des interruptions et la récupération en l’absence de réponse.
+Le [parcours de hv_init_secondary](audit/mu-secondary.md) vérifie désormais le retour de l’initialisation avant la seconde commande SMP, y compris après un retard. Les jalons 0.3 et 0.5 restent partiels. Le routage des interruptions reste à valider.
 
-Le [trajet de la sonde UEFI à m1n1](audit/mu-smc.md) couvre le lancement du CPU 11 depuis le shell et une confirmation tardive. Pour poursuivre les jalons 0.3 et 0.5, il faut traiter une attente SMP bloquée dans l’hyperviseur, étendre les essais aux lancements concurrents et intégrer le client au firmware cible.
+Le [trajet de la sonde UEFI à m1n1](audit/mu-smc.md) couvre le lancement du CPU 11 depuis le shell et une confirmation tardive. La [reprise dans m1n1](audit/mu-smp-recovery.md) couvre cinq attentes avant le retour de CPU_ON. QEMU vérifie séparément les fonctions de lancement en parallèle. Pour poursuivre les jalons 0.3 et 0.5, borner ON_PENDING après réception, exécuter les lancements simultanés sous Mu et intégrer le client au firmware cible.

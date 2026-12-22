@@ -25,6 +25,24 @@ static INTN psci(UINTN id, UINTN arg1, UINTN arg2, UINTN arg3)
     return (INTN)args.Arg0;
 }
 
+static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *entry)
+{
+    // Conserver chaque page, même après un refus. Un réveil peut être tardif.
+    EFI_PHYSICAL_ADDRESS page = 0;
+    EFI_STATUS status = system->BootServices->AllocatePages(
+        AllocateAnyPages, EfiReservedMemoryType, 1, &page);
+    if (EFI_ERROR(status)) return status;
+    volatile UINT32 *code = (volatile UINT32 *)(UINTN)page;
+    code[0] = 0xf9000800; // STR X0, [X0, #16]
+    code[1] = 0xd503205f; // WFE
+    code[2] = 0x17ffffff; // B .-4
+    *(volatile UINT64 *)(UINTN)(page + 16) = 0;
+    // Unicorn ne modélise pas les caches I/D physiques.
+    __asm__ volatile ("dsb ishst" ::: "memory");
+    *entry = page;
+    return EFI_SUCCESS;
+}
+
 EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 {
     if (psci(VERSION, 0, 0, 0) != 0x10001 ||
@@ -39,20 +57,22 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     if (psci(INFO64, 0x10204, 0, 0) != -2)
         return EFI_DEVICE_ERROR;
 
-    // La page reste réservée au-delà de la sortie de l’application, y compris
-    // en cas de réponse tardive. Aucun pointeur vers sa pile ou son image EFI.
-    EFI_PHYSICAL_ADDRESS page = 0;
-    EFI_STATUS status = system->BootServices->AllocatePages(
-        AllocateAnyPages, EfiReservedMemoryType, 1, &page);
+    EFI_PHYSICAL_ADDRESS page;
+#ifdef OB_RECOVERY
+    // Le banc retient cinq réponses différentes, une seule panne par CPU.
+    const UINTN faults[] = {1, 2, 3, 0x10100, 0x10101};
+    for (UINTN i = 0; i < sizeof(faults)/sizeof(faults[0]); ++i) {
+        EFI_STATUS rc = reserve_entry(system, &page);
+        if (EFI_ERROR(rc)) return rc;
+        if (psci(ON64, faults[i], page, page) != -6 ||
+            psci(INFO64, faults[i], 0, 0) != 1 ||
+            psci(ON64, faults[i], page, page + 16) != -3)
+            return EFI_DEVICE_ERROR;
+    }
+#endif
+    EFI_STATUS status = reserve_entry(system, &page);
     if (EFI_ERROR(status)) return status;
-    volatile UINT32 *code = (volatile UINT32 *)(UINTN)page;
     volatile UINT64 *ack = (volatile UINT64 *)(UINTN)(page + 16);
-    code[0] = 0xf9000800; // STR X0, [X0, #16]
-    code[1] = 0xd503205f; // WFE
-    code[2] = 0x17ffffff; // B .-4
-    *ack = 0;
-    // Le modèle Unicorn a une mémoire cohérente, sans cache I/D physique.
-    __asm__ volatile ("dsb ishst" ::: "memory");
     if (psci(ON64, TARGET, page, page) != 0)
         return EFI_DEVICE_ERROR;
     for (UINTN i = 0; i < POLLS; ++i) {

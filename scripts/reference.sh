@@ -14,17 +14,21 @@ git -C upstream/paulsmir/m1n1_windows archive "$pin" > "$out/source.tar"
 tar xf "$out/source.tar" -C "$out/m1n1_windows"
 tag=$pin
 profile=${1:-}
-if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ]; then
+if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ] || [ "$profile" = t6040-smp ]; then
     shift
     git apply --directory="$out/m1n1_windows" port/t6040.patch
     set -- RELEASE=1 EXTRA_CFLAGS=-DTARGET=T6040 "$@"
     tag="$pin-openboot-$profile"
-    if [ "$profile" = t6040-stop ]; then
+    if [ "$profile" = t6040-stop ] || [ "$profile" = t6040-smp ]; then
         git apply --directory="$out/m1n1_windows" port/el2_stop.patch
         git apply --directory="$out/m1n1_windows" port/start.patch
         git apply --directory="$out/m1n1_windows" port/psci.patch
         cp port/psci_t6040.h port/start_adt.h port/topology.h port/topology.c "$out/m1n1_windows/src/"
         cp port/el2_stop.h port/el2_restore.h port/el2_slot.h port/el2_retry.c "$out/m1n1_windows/src/"
+        if [ "$profile" = t6040-smp ]; then
+            git apply --directory="$out/m1n1_windows" port/smp_recovery.patch
+            cp port/smp_gate.h port/smp_start.h port/smp_send.h "$out/m1n1_windows/src/"
+        fi
     fi
 fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")

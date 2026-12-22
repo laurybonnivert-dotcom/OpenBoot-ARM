@@ -2,22 +2,22 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 240 contrôles réussis en laboratoire**
+**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 249 contrôles réussis en laboratoire**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur **un seul cœur émulé**. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur une instance Unicorn qui alterne les contextes CPU. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
-**Du shell Mu au CPU 11.** La [sonde UEFI](audit/mu-smc.md) passe par le vecteur SMC de m1n1 pour interroger les douze cœurs et démarrer le dernier. Elle vérifie sa première écriture en EL1h. Si le cœur tarde, elle rend la main au shell après quatre consultations. Le banc a aussi vérifié une arrivée après la sortie de la sonde.
+**Cinq lancements en parallèle.** Le [profil t6040-smp](audit/mu-smp-recovery.md) rend la main à Mu après cinq blocages injectés dans m1n1. La sonde UEFI démarre ensuite le CPU 11 et retrouve le shell. Sur un banc QEMU distinct, cinq demandes simultanées aboutissent. Avec une cible bloquée, les quatre autres réussissent et la cible tardive reste isolée. Le lancement simultané sous Mu reste à vérifier.
 
 ## État actuel
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
-| [PSCI du T6040](audit/mu-psci.md) | Les [onze secondaires](audit/mu-secondary.md) passent en EL1h à tour de rôle. Depuis Mu, le CPU 11 répond après deux états ON_PENDING. | Une seule instance Unicorn alterne les contextes. Les signaux interprocesseurs sont simulés. |
+| [PSCI du T6040](audit/mu-psci.md) | Les [onze secondaires](audit/mu-secondary.md) passent en EL1h à tour de rôle. Cinq appels CPU_ON se chevauchent dans le gestionnaire compilé. | Unicorn simule les signaux interprocesseurs. QEMU teste les fonctions de lancement avec la MMU et les opérations EL2 simulées. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
 | [Mémoire et exceptions EL2](audit/mu-sync.md) | Avec les [tables de second niveau](audit/mu-stage2.md) actives, `hv_exc_sync` et `hv_handle_dabort` exécutent la [reprise de la lecture ADT](audit/mu-retry.md). Le verrou est libéré avant ERET. | La réparation est limitée à une lecture. Le banc simule des registres EL2 et présente à Mu un identifiant Cortex-A57. |
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
@@ -48,7 +48,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et suivre une IRQ du contrôleur à Mu. |
-| [Blocage avant le retour de CPU_ON](audit/mu-smc.md) | La publication de la seconde commande ajoute le cœur au masque invité avant sa confirmation. Un blocage à ce stade empêche Mu de reprendre. | Le banc distingue trois points de blocage. Ajouter une récupération dans m1n1 qui préserve les ressources du cœur tardif. |
+| [Blocage après réception de CPU_ON](audit/mu-smp-recovery.md) | Après la dernière confirmation de réception, un cœur peut rester ON_PENDING. La sonde rend la main au shell après quatre consultations. | Borner cette attente dans m1n1 et vérifier une arrivée tardive sans réutiliser les ressources. Les cœurs annulés avant confirmation restent indisponibles pour la session. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
@@ -57,7 +57,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Gérer les blocages dans m1n1.** Borner les attentes SMP avant le retour de `CPU_ON`, vérifier les droits de la page d’entrée et tester une réponse tardive pendant une autre demande.
+1. **Poursuivre les essais multicœurs.** Tester les entrées simultanées sous Mu avec m1n1 complet, vérifier les droits des pages d’entrée et mesurer les délais sur une horloge.
 2. **Étendre le test mémoire.** Vérifier sur plusieurs cœurs les invalidations du TLB, la libération du verrou et la quarantaine en cas d’échec.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
@@ -70,7 +70,7 @@ Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hô
 sh scripts/test.sh
 ```
 
-La [dernière suite complète](TESTS.md#smc-el2) compte **218 tests unitaires ou d’intégration, 7 scénarios QEMU et 15 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#stop-el2) avec `OB_MU_RETRY=1` et `OB_MU_STOP`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
+La [dernière suite complète](TESTS.md#smp-recovery) compte **223 tests unitaires ou d’intégration, 9 scénarios QEMU et 17 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#smp-recovery) avec `OB_MU_RETRY=1`, `OB_MU_STOP`, `OB_MU_SMP` et `OB_QEMU=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
 
 ## Références et suivi
 

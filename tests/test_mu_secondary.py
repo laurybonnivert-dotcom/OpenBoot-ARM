@@ -75,6 +75,9 @@ class SmpWatch:
 
 
 class Secondary(p.Machine):
+    # Le profil de récupération publie aussi la commande MMU.
+    bounded = False
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -182,7 +185,7 @@ class Secondary(p.Machine):
             vm.reg_write(X0+19, self.mailbox)
             self.until(HOST+RECEIVE, HOST+p.INIT_SECONDARY)
             self.assertEqual(vm.reg_read(X0), SECONDARY)
-            self.assertEqual(u64(vm, self.mailbox+8), 2)
+            self.assertEqual(u64(vm, self.mailbox+8), 2 + self.bounded)
             self.pending = vm.context_save()
         finally:
             vm.context_restore(primary)
@@ -262,8 +265,8 @@ class Secondary(p.Machine):
         slot, entry, launch, *rest = self.messages[1]
         self.assertEqual((slot, entry, launch, rest),
                          (self.slot, HOST+p.ENTER_SECONDARY, HOST+0x109548+40*self.slot, [0, 0, 0]))
-        self.assertEqual(u64(vm, IN_GUEST), self.mask | 1 << slot)
-        self.assertEqual(vm.mem_read(STARTED+slot, 1), b'\x01')
+        self.assertEqual(u64(vm, IN_GUEST), self.mask if self.bounded else self.mask | 1 << slot)
+        self.assertEqual(vm.mem_read(STARTED+slot, 1), bytes([not self.bounded]))
         self.assertEqual(vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))
         primary = vm.context_save()
         try:
@@ -274,7 +277,7 @@ class Secondary(p.Machine):
             self.until(vm.reg_read(PC), HOST+INVOKE)
             self.assertEqual(vm.reg_read(X0+23), entry)
             self.assertEqual(vm.reg_read(X0), launch)
-            self.assertEqual(u64(vm, self.mailbox+8), 3)
+            self.assertEqual(u64(vm, self.mailbox+8), 3 + self.bounded)
             # La valeur attendue de X5 doit provenir de l'addition en EL1.
             vm.reg_write(X0+5, 0)
             return vm.context_save()

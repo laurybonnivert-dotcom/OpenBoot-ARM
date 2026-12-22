@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 240 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 249 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -114,4 +114,8 @@ Les [six essais de démarrage secondaire](audit/mu-secondary.md) exécutent le c
 
 ## Du shell Mu au vecteur SMC de m1n1
 
-Les [deux démarrages avec la sonde PSCI](audit/mu-smc.md) vérifient 21 puis 22 appels SMC. La sonde émet une seule demande de lancement du CPU 11. Elle observe soit une écriture en EL1h, soit quatre réponses ON_PENDING avant de rendre la main au shell avec EFI_TIMEOUT. Dans le second essai, le cœur tardif retrouve la page réservée après la sortie de la sonde. Trois blocages plus précoces interrompent le banc avant le retour de CPU_ON. La récupération autonome de m1n1 et l’exécution concurrente restent ouvertes.
+Les [deux démarrages avec la sonde PSCI](audit/mu-smc.md) vérifient 21 puis 22 appels SMC. La sonde émet une seule demande de lancement du CPU 11. Elle observe soit une écriture en EL1h, soit quatre réponses ON_PENDING avant de rendre la main au shell avec EFI_TIMEOUT. Dans le second essai, le cœur tardif retrouve la page réservée après la sortie de la sonde. Trois blocages plus précoces interrompent le banc avant le retour de CPU_ON. Ces trois blocages restent reproductibles sur le profil témoin t6040-stop.
+
+## Reprise dans m1n1 et lancements simultanés
+
+Le [profil t6040-smp](audit/mu-smp-recovery.md) rend la main à Mu après cinq pannes, y compris pendant la préparation de la MMU. Toute cible annulée reste réservée et hors ligne. Le CPU 11 peut ensuite entrer en EL1h. Le gestionnaire compilé accepte cinq appels qui se chevauchent sur Unicorn. Le banc QEMU à douze vCPU vérifie cinq admissions concurrentes puis quatre avec une arrivée rejetée. Les [249 contrôles](TESTS.md#smp-recovery) laissent ouverts le cas ON_PENDING après réception, la cohérence mémoire, les interruptions et le démarrage simultané sous Mu.

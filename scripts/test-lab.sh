@@ -11,6 +11,10 @@ if [ -n "${OB_MU_UART:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
     echo "OB_MU_UART exige le FD témoin OB_MU_FD" >&2
     exit 2
 fi
+if [ -n "${OB_MU_SMP:-}" ] && [ -z "${OB_MU_STOP:-}" ]; then
+    echo "OB_MU_SMP exige le profil témoin OB_MU_STOP" >&2
+    exit 2
+fi
 if [ -n "${OB_MU_STOP:-}" ] && [ "${OB_MU_RETRY:-0}" != 1 ]; then
     echo "OB_MU_STOP exige OB_MU_RETRY=1" >&2
     exit 2
@@ -75,6 +79,11 @@ for profile in j313 t6040-lab; do
                             OB_UC_EL2=1 python3 -B scripts/mu_init.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
                             OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out"
                             OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_STOP" "$tree" "$OB_MU_UART" "$out" --stalled
+                            if [ -n "${OB_MU_SMP:-}" ]; then
+                                OB_UC_EL2=1 python3 -B tests/test_mu_fence.py "$OB_MU_SMP" -v
+                                OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_SMP" "$tree" "$OB_MU_UART" "$out" --recovery
+                                OB_UC_EL2=1 python3 -B tests/test_mu_smc.py "$OB_MU_SMP" "$tree" "$OB_MU_UART" "$out" --recovery --stalled
+                            fi
                         fi
                     fi
                 fi
@@ -82,6 +91,7 @@ for profile in j313 t6040-lab; do
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"
                 python3 -B scripts/qemu-smp.py "$out"
+                python3 -B scripts/qemu-parallel.py
             fi ;;
     esac
 done

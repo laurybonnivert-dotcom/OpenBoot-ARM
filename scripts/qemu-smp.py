@@ -56,10 +56,10 @@ def expected(folder):
     return lines + ['SMP COMPLETE']
 
 
-def run(out, complete, expected_lines):
+def run(out, complete, expected_lines, *, multi=False):
     cpus = '12,sockets=1,clusters=3,cores=4,threads=1' if complete else '11'
     cmd = [QEMU, '-machine', 'virt,gic-version=3,virtualization=off,secure=off',
-           '-cpu', 'max', '-accel', 'tcg', '-m', '128M', '-smp', cpus, '-nodefaults',
+           '-cpu', 'max', '-accel', 'tcg,thread=multi' if multi else 'tcg', '-m', '128M', '-smp', cpus, '-nodefaults',
            '-no-user-config', '-nic', 'none', '-display', 'none', '-monitor', 'none',
            '-serial', 'stdio', '-kernel', out/'probe.elf']
     log = out / ('twelve.log' if complete else 'eleven.log')
