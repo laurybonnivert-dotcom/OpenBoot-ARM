@@ -1,7 +1,7 @@
 """Traduction de second niveau par m1n1 sur le banc Mu, en RAM émulée."""
 import struct
 
-from mu_boot import ADT, END, GIC36, PCI, RAM, UART, arm, require, uni
+from mu_boot import ADT, END, GIC36, PCI, RAM, UART, arm, map_ram, require, uni
 from mu_handoff import HOST, LAB, RESULT, call, main
 
 # Offsets de la même image de laboratoire contrôlée par mu_handoff.load_host.
@@ -26,7 +26,7 @@ class Stage2:
         self.vm = vm
         self.cursor = POOL
         self.maps = []
-        vm.mem_map(POOL, LIMIT-POOL)
+        map_ram(vm, POOL, LIMIT-POOL)
         # L’allocateur et la console de l’hôte m1n1 ne sont pas initialisés.
         self.hooks = [vm.hook_add(uni.UC_HOOK_CODE, self.service, begin=HOST+f, end=HOST+f)
                       for f in (self.profile.alloc, self.profile.debug)]

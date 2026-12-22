@@ -2,6 +2,8 @@
 
 Le profil de laboratoire `t6040-smp` applique le [correctif](../port/smp_recovery.patch) après les adaptations de `t6040-stop`. Le [témoin](mu-smc.md) garde ses attentes initiales. Le changement concerne le lancement PSCI du J614s. Les deux constructions propres donnent les mêmes [empreintes](t6040-smp.sha256).
 
+Le [profil suivant](mu-pending.md) ajoute la surveillance de ON_PENDING et teste les entrées en parallèle avec les deux images complètes.
+
 ## Où le primaire reprend la main
 
 Le [nouvel envoi](../port/smp_send.h) utilise la boîte SMP de m1n1. Il refuse de remplacer une commande occupée, publie ses arguments avant la cible et distingue l’accusé de réception de la fin de la commande. Chaque attente a un budget de 8 192 tours. Cette valeur sert au banc et reste à calibrer sur une horloge. Les deux premières attentes étaient cachées dans la préparation de la MMU.

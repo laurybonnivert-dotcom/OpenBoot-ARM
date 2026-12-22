@@ -57,6 +57,36 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     if (psci(INFO64, 0x10204, 0, 0) != -2)
         return EFI_DEVICE_ERROR;
 
+#ifdef OB_PARALLEL
+    // Publier les cinq entrées avant d’attendre la première confirmation.
+    const UINTN ids[] = {0x10103, 0x10200, 0x10201, 0x10202, 0x10203};
+    EFI_PHYSICAL_ADDRESS pages[5];
+    for (UINTN i = 0; i < 5; ++i) {
+        EFI_STATUS rc = reserve_entry(system, &pages[i]);
+        if (EFI_ERROR(rc)) return rc;
+        if (psci(ON64, ids[i], pages[i], pages[i])) return EFI_DEVICE_ERROR;
+    }
+    UINTN done = 0, lost = 0;
+    for (UINTN round = 0; round < POLLS && (done | lost) != 31; ++round) {
+        for (UINTN i = 0; i < 5; ++i) {
+            UINTN bit = 1U << i;
+            if ((done | lost) & bit) continue;
+            INTN state = psci(INFO64, ids[i], 0, 0);
+            __asm__ volatile ("dmb ishld" ::: "memory");
+            UINT64 ack = *(volatile UINT64 *)(UINTN)(pages[i] + 16);
+            if (!state && ack == pages[i]) done |= bit;
+            else if (state == 1 && !ack) lost |= bit;
+            else if (state != 0 && state != 2) return EFI_DEVICE_ERROR;
+        }
+    }
+    if ((done | lost) != 31) return EFI_TIMEOUT;
+    CHAR8 all[] = "OB_MU_FIVE_OK\r\n";
+    CHAR8 four[] = "OB_MU_FOUR_OK_ONE_OFF\r\n";
+    if (lost && lost != 16) return EFI_DEVICE_ERROR;
+    UINTN size = lost ? sizeof(four)-1 : sizeof(all)-1;
+    EFI_STATUS rc = serial->Write(serial, &size, lost ? four : all);
+    return EFI_ERROR(rc) || !lost ? rc : EFI_TIMEOUT;
+#else
     EFI_PHYSICAL_ADDRESS page;
 #ifdef OB_RECOVERY
     // Le banc retient cinq réponses différentes, une seule panne par CPU.
@@ -89,4 +119,5 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     UINTN size = sizeof(timeout)-1;
     status = serial->Write(serial, &size, timeout);
     return EFI_ERROR(status) ? status : EFI_TIMEOUT;
+#endif
 }

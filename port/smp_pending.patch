@@ -1,0 +1,41 @@
+--- a/src/smp_start.h
++++ b/src/smp_start.h
+@@ -7,4 +7,5 @@
+ unsigned ob_prepare_mmu(int cpu);
+ void ob_psci_offline(int cpu);
++#include "smp_pending.h"
+
+ OB_CODE bool ob_available(int cpu)
+@@ -38,4 +39,6 @@
+         failure = ob_send(cpu, hv_enter_secondary, (u64)launch, OB_ENTER_ACK);
+     }
++    if (!failure)
++        ob_arm_entry(cpu);
+     if (!failure || !ob_cancel(gate, failure))
+         return PSCI_STATUS_SUCCESS;
+@@ -48,5 +51,5 @@
+ {
+     int cpu = smp_id();
+-    if (cpu < 0 || cpu >= MAX_CPUS || !ob_admit(&ob_gates[cpu]))
++    if (cpu < 0 || cpu >= MAX_CPUS || !ob_claim(cpu))
+         return false;
+     __atomic_store_n(&hv_started_cpus[cpu], true, __ATOMIC_RELEASE);
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -1468,5 +1468,5 @@
+ void hv_tick(struct exc_info *ctx)
+ {
+-    HV_LEVER_TICK(); hv_wdt_pet();
++    HV_LEVER_TICK(); ob_pending_tick();
+     struct hv_diag_sample_v1 diag_sample;
+     if (hv_diag_tick(ctx, &diag_sample) && hv_runtime_diag_enabled())
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -1835,5 +1835,6 @@
+         iodev_console_flush_deadline(IODEV_RESET_FLUSH_USEC);
+     }
+-    bool handled_smc = hv_handle_psci_smc(ctx);
++    extern bool ob_pending_smc(struct exc_info *ctx);
++    bool handled_smc = ob_pending_smc(ctx);
+     return handled_smc;
+ }

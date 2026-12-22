@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec la récupération SMP](#smp-recovery) compte 249 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite complète avec les entrées parallèles sous Mu](#pending-mu) compte 257 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -328,3 +328,29 @@ La [suite](scripts/test-lab.sh) réussit **249 contrôles** dont 223 tests unita
 - Les [cinq tests du profil](tests/test_mu_fence.py) couvrent les cinq points de panne, une boîte occupée, une entrée hors plage, le stationnement d’un secondaire tardif et cinq appels avec des piles EL2 distinctes. Unicorn alterne les contextes avant toute réponse.
 - Les deux démarrages Mu avec `--recovery` donnent 36 appels SMC et `OB_PSCI_READY`, puis 37 appels et `OB_PSCI_PENDING` avec `--stalled`. Les deux retrouvent le shell. Le second contrôle ensuite l’écriture tardive. Les tests du profil et les deux démarrages réussissent aussi sur la seconde construction.
 - Pour rejouer uniquement les deux scénarios multithreads, lancer `python3 -B scripts/qemu-parallel.py`. Dix répétitions ont donné `SMP FIVE_OK` puis `SMP FOUR_OK ONE_ISOLATED`. Le [détail du banc](audit/mu-smp-recovery.md) précise les opérations simulées et les validations restantes.
+
+<a name="pending-mu"></a>
+
+## Surveillance de ON_PENDING et entrées parallèles sous Mu · 22 décembre 2026
+
+Pour la suite complète, reprendre la [commande du témoin](#smp-recovery) après avoir exporté `OB_MU_PENDING=build/ref.Ea4AUS`. Conserver OB_MU_SMP, OB_MU_STOP et toutes les autres variables. Adapter les répertoires aux [constructions locales](BUILD.md). Les contrôles ciblés se rejouent ainsi dans un sous-shell.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    ref=build/ref.Ea4AUS
+    (cd "$ref/m1n1_windows/build" && shasum -a 256 -c ../../../../audit/t6040-pending.sha256)
+    python3 -B tests/test_mu_pending.py "$ref" -v
+    set -- "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+    python3 -B tests/test_mu_parallel.py "$@"
+    python3 -B tests/test_mu_parallel.py "$@" --late
+)
+```
+
+- Les [six tests de délai](tests/test_mu_pending.py) vérifient le doublon et l’échéance exacte, le tick sans consultation, l’arrivée tardive sans tick, l’admission juste avant expiration, l’admission avant armement et le bouclage du compteur.
+- Les [deux démarrages](tests/test_mu_parallel.py) vérifient 32 SMC chacun, les cinq états ON_PENDING, les entrées en parallèle sur des fils distincts et le retour au shell. Les marqueurs attendus sont `OB_MU_FIVE_OK` et `OB_MU_FOUR_OK_ONE_OFF`. Seul le second rend EFI_TIMEOUT et vérifie l’arrêt tardif du CPU 11 en EL2.
+- Les deux scénarios ont réussi trois fois de suite sur la seconde construction après correction du [modèle de LDSETAL](audit/mu-pending.md). Le primaire est suspendu pendant la phase parallèle. L’horloge est pilotée par le banc.
+
+La suite complète compte **257 contrôles** dont 229 tests unitaires ou d’intégration, neuf scénarios QEMU et dix-neuf démarrages de Mu. Les répétitions restent hors total.

@@ -139,3 +139,7 @@ La [sonde du shell Mu](audit/mu-smc.md) appelle ArmCallSmc et vérifie le démar
 ## 22 décembre · reprise des blocages SMP et essais multicœurs
 
 Ajout du profil t6040-smp et de cinq attentes bornées dans le chemin PSCI. Le secondaire admis publie lui-même sa présence. La sonde EFI vérifie les refus, puis lance le CPU 11. Cinq nouveaux tests, deux démarrages Mu et deux scénarios QEMU portent la [suite à 249 contrôles](TESTS.md#smp-recovery). Le profil t6040-stop reste le témoin.
+
+## 22 décembre · expiration de ON_PENDING et entrées simultanées sous Mu
+
+Le profil t6040-pending vérifie le délai lors du tick, des SMC et de l’arrivée du secondaire. Ajout de six contrôles d’échéance et de deux démarrages Mu avec cinq moteurs secondaires. Correction d’une perte de mise à jour du masque en émulant l’indivisibilité de LDSETAL entre moteurs. La [suite complète](TESTS.md#pending-mu) passe à 257 contrôles.

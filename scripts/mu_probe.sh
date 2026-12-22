@@ -13,8 +13,9 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
-    --psci|--recovery)
+    --psci|--recovery|--parallel)
         option=-DOB_MU_PSCI
+        if [ "$2" = --parallel ]; then option=-DOB_PARALLEL; fi
         if [ "$2" = --recovery ]; then option=-DOB_RECOVERY; fi
         asm="$1/MU_BASECORE/MdePkg/Library/ArmSmcLib/AArch64/ArmSmc.S"
         test "$(shasum -a 256 "$asm" | cut -d' ' -f1)" = 41421ccf4cbc1bfcf228f4f2f39015fe38161e8f6d879a5765c95ec3010c8d5c

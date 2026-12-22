@@ -14,11 +14,13 @@ git -C upstream/paulsmir/m1n1_windows archive "$pin" > "$out/source.tar"
 tar xf "$out/source.tar" -C "$out/m1n1_windows"
 tag=$pin
 profile=${1:-}
+variant=$profile
+if [ "$variant" = t6040-pending ]; then profile=t6040-smp; fi
 if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ] || [ "$profile" = t6040-smp ]; then
     shift
     git apply --directory="$out/m1n1_windows" port/t6040.patch
     set -- RELEASE=1 EXTRA_CFLAGS=-DTARGET=T6040 "$@"
-    tag="$pin-openboot-$profile"
+    tag="$pin-openboot-$variant"
     if [ "$profile" = t6040-stop ] || [ "$profile" = t6040-smp ]; then
         git apply --directory="$out/m1n1_windows" port/el2_stop.patch
         git apply --directory="$out/m1n1_windows" port/start.patch
@@ -28,6 +30,10 @@ if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ] || [ "$profile" = t
         if [ "$profile" = t6040-smp ]; then
             git apply --directory="$out/m1n1_windows" port/smp_recovery.patch
             cp port/smp_gate.h port/smp_start.h port/smp_send.h "$out/m1n1_windows/src/"
+            if [ "$variant" = t6040-pending ]; then
+                git apply --directory="$out/m1n1_windows" port/smp_pending.patch
+                cp port/smp_pending.h "$out/m1n1_windows/src/"
+            fi
         fi
     fi
 fi

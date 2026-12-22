@@ -153,3 +153,7 @@ Reconstruire la variante locale avec `sh scripts/build-emulator.sh --el2` même 
 ## Profil de récupération SMP
 
 Depuis la racine après chargement de `scripts/env.sh`, lancer `sh scripts/reference.sh t6040-smp` dans les mêmes conditions que pour le témoin `t6040-stop`. Conserver les deux répertoires distincts. Comparer les images avec [les empreintes SMP](audit/t6040-smp.sha256) avant les [essais](TESTS.md#smp-recovery). La variante `sh scripts/mu_probe.sh build/mu.anrejl4x --recovery` ajoute cinq demandes en échec avant le lancement du CPU 11. Adapter le chemin local. La suite compile cette variante automatiquement.
+
+## Profil de surveillance ON_PENDING
+
+Après chargement de `scripts/env.sh`, lancer `sh scripts/reference.sh t6040-pending` depuis la racine. Le script reprend les modifications du profil t6040-smp dans un nouveau répertoire. Comparer les images avec [les empreintes de référence](audit/t6040-pending.sha256). La [suite](TESTS.md#pending-mu) construit automatiquement la sonde `--parallel` avec le même ArmCallSmc que le témoin. Les moteurs Unicorn utilisent des pages anonymes partagées entre fils du même processus.
