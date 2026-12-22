@@ -22,3 +22,11 @@ int ob_guest_affinity(unsigned vcpu, uint64_t *mpidr)
     *mpidr = ((uint64_t)(cluster != 0) << 16) | (cluster << 8) | (vcpu % 4);
     return 0;
 }
+
+/* Match the four affinity fields used by smp_get_id. Its miss value is CPU 0. */
+int ob_checked_vcpu(unsigned host_cpu, uint64_t observed, uint64_t requested)
+{
+    const uint64_t affinity = UINT64_C(0xff00ffffff);
+    if ((observed ^ requested) & affinity) return -1;
+    return ob_vcpu(host_cpu);
+}

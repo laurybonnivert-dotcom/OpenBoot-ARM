@@ -33,3 +33,7 @@ Les 9 tests de scripts/test.sh et les 4 tests de tests/test_contract.py passent.
 ## PCIe J614sAP · 22 décembre 2026
 
 Six contrôles supplémentaires portent sur les indices des ponts observés, les ponts absents, le filtrage des variantes, les tailles et nombres incohérents, le décodage du relevé et la comparaison avec NT et Asahi épinglés. Tous sont inclus dans scripts/test-lab.sh. Les tests utilisent des données enregistrées. Les deux sondes macOS ont également reproduit les fichiers de référence.
+
+## Émulation ARM64 · 22 décembre 2026
+
+Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilations du prototype. Le banc reproduit les quatre erreurs d’indexation attendues, vérifie les douze conversions, le retour ambigu de smp_get_id, le rejet des affinités inconnues, le rôle initial, les redistribueurs et le sélecteur PCIe. Voir [la procédure](BUILD.md) et [les hypothèses](audit/topology.md). Les tests n’exécutent aucun firmware complet.

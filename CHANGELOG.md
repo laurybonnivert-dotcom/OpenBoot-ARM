@@ -31,3 +31,7 @@ Ajout du relevé CPU filtré, d’une conversion bidirectionnelle en C, de table
 ## 22 décembre · disposition PCIe
 
 Sonde filtrée du contrôleur apcie0, modèle des descripteurs en C, tests de cohérence avec les deux versions amont et compilation croisée. Aucun accès aux registres PCIe.
+
+## 22 décembre · émulation de fonctions ARM64
+
+Compilation locale d’Unicorn, ajout du contrôle des affinités inverses et de sept tests en mémoire. Les deux compilations m1n1 du laboratoire reproduisent les mêmes résultats. Aucun changement dans les clones, le firmware ou la configuration du Mac.

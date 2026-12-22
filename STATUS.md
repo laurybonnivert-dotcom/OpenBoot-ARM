@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 19 tests hôte réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 32 contrôles locaux et 7 tests en émulation ARM64 réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -19,3 +19,7 @@ Le relevé J614sAP confirme les CPU matériels 0 à 7 et 10 à 13. Le modèle d�
 ## PCIe en laboratoire
 
 Le sélecteur de descripteurs J614sAP compile en ELF AArch64 et sur l’hôte. Les 32 tests passent. Les relevés CPU et PCIe ont été relus et comparés aux fichiers de test. L’API du fork ne trouve toujours pas MU_BASECORE 636ae5d4. Aucune activation PCIe sur le Mac.
+
+## Émulation ARM64
+
+Quatre fonctions du binaire m1n1 et les routines du modèle de laboratoire ont été exécutées dans Unicorn. Le test met en évidence quatre mauvaises correspondances en indexation directe et confirme les douze correspondances avec conversion sur la table synthétique. Le contrôle des affinités inconnues reste isolé dans port. Aucune intégration dans le routage de l’hyperviseur.
