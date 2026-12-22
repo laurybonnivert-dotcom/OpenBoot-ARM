@@ -107,3 +107,7 @@ Ajout du retrait de la traduction, de l’invalidation du TLB et de la publicati
 ## 22 décembre · reprise par le gestionnaire synchrone de m1n1
 
 Intégration de hv_exc_sync et hv_handle_dabort au banc EL2 sur le modèle ARM64 MAX. La réparation de laboratoire intervient sous le verrou de m1n1. Les témoins reproduisent la page absente et la répétition du défaut de permission. Neuf tests et un démarrage Mu supplémentaires portent la suite à 166 contrôles réussis. Le README indique les limites du proxy et des registres simulés.
+
+## 22 décembre · arrêt de l’invité sur refus de mémoire en EL2
+
+Le [profil t6040-stop](audit/mu-stop.md) intègre la reprise dans m1n1 et réutilise la quarantaine amont. Deux compilations concordent. Onze tests supplémentaires et un dixième démarrage Mu portent la suite à 178 contrôles réussis. Les pannes provoquées pendant le changement de page confirment l’arrêt sans reprise automatique ni restauration des traductions.

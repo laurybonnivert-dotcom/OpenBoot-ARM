@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec traitement synchrone de m1n1](#sync-el2) compte 166 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+La [suite complète avec reprise et arrêt compilés](#stop-el2) compte 178 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -193,3 +193,26 @@ Deux témoins vérifient le transfert de la faute de traduction au proxy et la r
 Le démarrage observe le contexte, le verrou, le masque CPU, les compteurs simulés, le changement de traduction et les deux ajustements de l’adresse de reprise. Après la reprise, la sonde ACPI répond une seule fois et le shell réaffiche son invite. Les essais négatifs s’arrêtent avant tout échange avec un débogueur externe.
 
 La suite complète a réussi avec **166 contrôles**, soit 150 tests unitaires ou d’intégration, sept scénarios QEMU et neuf démarrages Mu. Après ajustement de la lecture du verrou aux tailles de ses champs (64 et 32 bits), les 28 tests du gestionnaire et le neuvième démarrage ont été relancés avec succès.
+
+<a name="stop-el2"></a>
+
+## Arrêt autonome du profil compilé · 22 décembre 2026
+
+Préparer les images et le moteur de la [procédure EL2](#reprise-el2), puis construire le [profil séparé](audit/mu-stop.md). Remplacer `build/ref.xicAIN` par le répertoire imprimé au début de la compilation. Conserver la référence ordinaire `build/ref.Kk25Pv` pour les témoins.
+
+```sh
+. scripts/env.sh
+sh scripts/reference.sh t6040-stop
+(cd build/ref.xicAIN/m1n1_windows/build && shasum -a 256 -c ../../../../audit/t6040-stop.sha256)
+OB_UC_EL2=1 python3 -B tests/test_mu_stop.py build/ref.xicAIN build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B scripts/mu_stop.py build/ref.xicAIN build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_MU_STOP=build/ref.xicAIN OB_MU_RETRY=1 OB_QEMU=1 \
+  OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
+  OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
+  OB_MU_UART=build/mu-profile.x7xmff6l/J614s-lab.fd \
+  sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Les onze tests couvrent un témoin désactivé, la lecture rejouée, le refus de permission pendant PrePi, une écriture, un autre PC, une autre page, une source incorrecte, une seconde faute et trois échecs de pagination. Les neuf arrêts contrôlent le verrou, les masques CPU, le chien de garde, la quarantaine et les deux voies de réentrée. Le dixième démarrage Mu vérifie le retour au shell après la sonde ACPI avec le code de m1n1 inchangé après relocalisation.
+
+La suite complète a réussi avec **178 contrôles** répartis entre 161 tests unitaires ou d’intégration, sept scénarios QEMU et dix démarrages Mu. Les exécutions isolées des mêmes tests et les deux compilations comparées sont exclues de ce décompte.

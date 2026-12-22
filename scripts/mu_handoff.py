@@ -26,9 +26,12 @@ SIZES = (0x5c000, 0x58000, 0x1d88000, 0x56c000, 0x40000)
 EXPECTED = (ADT, 0x85105c000, BASE, 0x852e3c000, 0x8533a8000, ARGS, ARGS+0x4000)
 
 
-def load_host(ref):
+LAB = ('audit/t6040-lab.sha256', RELA_START, RELA_END)
+
+
+def load_host(ref, profile=LAB):
     image = (ref/'m1n1_windows/build/m1n1.bin').read_bytes()
-    rows = Path('audit/t6040-lab.sha256').read_text().splitlines()
+    rows = Path(profile[0]).read_text().splitlines()
     pins = {name: digest for digest, name in (line.split() for line in rows)}
     require(hashlib.sha256(image).hexdigest() == pins['m1n1.bin'], 'm1n1 inconnu')
     return image
@@ -43,7 +46,7 @@ def call(vm, offset, *args):
     return vm.reg_read(arm.UC_ARM64_REG_X0)
 
 
-def relocate(vm, image):
+def relocate(vm, image, profile=LAB):
     vm.mem_map(HOST, 0x1000000)
     vm.mem_write(HOST, image)
     vm.reg_write(PS, 0x3c9)  # EL2h, DAIF masqué
@@ -51,7 +54,7 @@ def relocate(vm, image):
     vm.cpr_write(3, 4, 1, 1, 0, 1 << 31)  # HCR_EL2.RW, VM=0
     vm.cpr_write(3, 4, 13, 0, 2, 0)  # TPIDR_EL2, processeur de démarrage
     vm.reg_write(arm.UC_ARM64_REG_SP, HOST+STACK)
-    call(vm, RELA, HOST, HOST+RELA_START, HOST+RELA_END)
+    call(vm, RELA, HOST, HOST+profile[1], HOST+profile[2])
     require(vm.mem_read(HOST+0x7998, 8) == struct.pack('<Q', HOST+SAVED_SP), 'relocation hv_saved_sp')
 
 
@@ -127,11 +130,12 @@ def main(*, stage2=None):
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    image = load_host(args.ref)
+    profile = getattr(stage2, 'profile', LAB)
+    image = load_host(args.ref, profile)
     app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu], text=True).strip())
     disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
     vm = platform_vm(disk, True, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
-    relocate(vm, image)
+    relocate(vm, image, profile)
     if stage2:
         translation = stage2(vm)
         translation.build()
