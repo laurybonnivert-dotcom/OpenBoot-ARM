@@ -55,3 +55,7 @@ Construction d’une application EFI et d’un volume non amorçable avec les ta
 ## 22 décembre · premier démarrage EDK2 générique
 
 Compilation de QEMU TCG sur le SSD externe et reconstruction hors ligne. Ajout du programme UEFI de publication, d’un disque FAT virtuel en lecture seule et de tests de retrait après interruption. Comparaison des affinités avec la MADT de la VM à 12 vCPU. Aucune modification du Mac ou des clones amont.
+
+## 22 décembre · affinités des CPU invités
+
+Ajout du convertisseur bidirectionnel par UID ACPI, liaison avec le calcul des cibles SPI dans l’application EFI et sept contrôles locaux. Lecture de la copie publiée dans la XSDT pendant le test à douze vCPU.

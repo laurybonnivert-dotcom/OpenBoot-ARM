@@ -18,6 +18,7 @@ for profile in j313 t6040-lab; do
         t6040-lab)
             (cd "$out" && shasum -a 256 -c ../../audit/t6040-acpi.sha256)
             python3 -B tests/test_topology.py "$out"
+            python3 -B tests/test_affinity.py "$out"
             if [ -n "${2:-}" ]; then
                 python3 -B tests/test_arm64.py "$2" "$out" -v
                 app=$(sh scripts/efi-probe.sh "$tree" "$out")
