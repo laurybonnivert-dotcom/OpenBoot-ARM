@@ -18,3 +18,5 @@ Aucune garantie de faisabilité. Toute expérimentation de démarrage physique r
 Le 22 décembre, le [banc QEMU](audit/qemu.md) a exécuté une application de test sous EDK2 générique. Le jalon 0.5 du portage reste ouvert jusqu’au démarrage du firmware cible.
 
 Le 22 décembre, le shell Mu est atteint sur un CPU émulé avec le FD J313 puis avec sa variante ACPI à douze entrées. Le jalon 0.5 reste partiel tant que le paquet cible T6040 et son passage depuis m1n1 ne sont pas validés.
+
+Le 22 décembre, le [transfert assisté depuis la fin de hv_start](audit/mu-handoff.md) atteint Mu puis le shell. Le jalon 0.5 reste partiel. Il manque le paquet natif T6040 ainsi que les étapes antérieures de l’hyperviseur, dont la traduction mémoire de second niveau.

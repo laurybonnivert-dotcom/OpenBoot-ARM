@@ -37,7 +37,7 @@ def stack_base(cpu):
     return 0x855000000 + cpu * 0x10000
 
 
-def adt(lab):
+def adt(lab, *, chosen=()):
     def node(name, props=(), children=()):
         items = [('name', name.encode()+b'\0'), *props]
         data = bytearray(struct.pack('<II', len(items), len(children)))
@@ -56,10 +56,10 @@ def adt(lab):
         if lab:
             props.append(('cpm-impl-reg', struct.pack('<QQ', stack_base(cpu), STACK_SIZE)))
         cpus.append(node('cpu%d' % cpu, props))
-    return node('device-tree', children=[node('cpus', children=cpus), node('chosen')])
+    return node('device-tree', children=[node('cpus', children=cpus), node('chosen', chosen)])
 
 
-def machine(fd, disk, lab):
+def platform_vm(disk, lab):
     vm = uni.Uc(uni.UC_ARCH_ARM64, uni.UC_MODE_ARM)
     vm.ctl_set_cpu_model(arm.UC_CPU_ARM64_A57)
     # EL1 AArch64 non sécurisé. Traduction par les tables construites par Mu.
@@ -78,6 +78,11 @@ def machine(fd, disk, lab):
     vm.mem_write(UART+16, b'\x06')
     vm.mem_write(DISK, struct.pack('<8sQ', b'ASIRAMDK', len(disk)))
     vm.mem_write(DISK+4096, bytes(disk))
+    return vm
+
+
+def machine(fd, disk, lab):
+    vm = platform_vm(disk, lab)
     vm.mem_write(BASE, fd)
     tree = adt(lab)
     vm.mem_write(ADT, tree)

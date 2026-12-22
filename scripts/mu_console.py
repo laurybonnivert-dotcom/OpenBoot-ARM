@@ -88,10 +88,10 @@ class Console:
             self.advance()
         raise ValueError(message)
 
-    def run(self):
+    def run(self, entry=BASE):
         # Le shell gère son propre compte à rebours. Ne livrer les IRQ
         # simulées que pour la saisie après apparition de l’invite.
-        self.vm.emu_start(BASE, 0, timeout=30000000)
+        self.vm.emu_start(entry, 0, timeout=30000000)
         require(self.tx.endswith(PROMPT), 'invite série absente')
         # Recompiler les blocs avec le compteur d’instructions actif à la reprise.
         # Les délais courts en temps réel peuvent bloquer Unicorn pendant une IRQ.
