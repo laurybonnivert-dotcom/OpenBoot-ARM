@@ -57,3 +57,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## Démarrage générique en VM · 22 décembre 2026
 
 67 tests automatisés réussis, dont cinq nouveaux contrôles du volume FAT, des tailles et des séquences de résultats. L’option OB_QEMU=1 ajoute trois démarrages indépendants. Les scénarios complet, interrompu et témoin ont réussi, soit 70 contrôles au total. Les conditions de réussite et les limites sont décrites dans [le rapport QEMU](audit/qemu.md).
+
+## Affinités invitées · 22 décembre 2026
+
+Sept nouveaux tests de tests/test_affinity.py utilisent la MADT expérimentale compilée. Ils vérifient les conversions, les entrées réordonnées, Aff3, les doublons, les cœurs hors ligne, les tables invalides et le rejet après une réinitialisation échouée. La suite comprend 74 tests et trois démarrages QEMU. Le scénario à 12 vCPU exige désormais le marqueur TRANSLATED.

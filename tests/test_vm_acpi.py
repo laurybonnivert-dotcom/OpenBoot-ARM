@@ -44,7 +44,7 @@ class VmHarness(unittest.TestCase):
             verify(seq, 'marked')
 
     def test_complete(self):
-        seq = [b'START', b'TOPOLOGY'] + [b'VERIFIED'] * 3 + [b'RESTORED']
+        seq = [b'START', b'TRANSLATED'] + [b'VERIFIED'] * 3 + [b'RESTORED']
         verify(seq, 'marked')
         for bad in (seq[:-1], seq + seq, seq[1:], seq + [b'FAIL']):
             with self.assertRaises(ValueError):

@@ -29,3 +29,11 @@ La comparaison exécutée dans la VM confirme les huit écarts. La fonction virt
 Le journal EDK2 signale des échecs de démarrage de certaines images, une initialisation ArmTrngLib incomplète et un TPM absent. La sonde démarre malgré ces messages. Leurs conséquences pour Windows restent à étudier. Aucun TPM ni démarrage sécurisé n’a été validé.
 
 QEMU utilise TCG, 512 Mio de mémoire, aucun réseau et aucun partage de dossier. Le code EDK2 et le disque FAT sont en lecture seule. Chaque scénario repart d’une copie temporaire des variables UEFI sur le SSD externe. Le programme hôte arrête sa propre VM après le marqueur final ou après 90 secondes. Aucune opération ne cible le firmware, les partitions ou les paramètres de démarrage du Mac. L’instance Lima existante est restée intacte.
+
+## Conversion des affinités par UID
+
+Le module port/affinity.c indexe les deux MADT par UID ACPI, indépendamment de la position de leurs entrées GICC. Les deux domaines restent explicites. Le profil de laboratoire impose les affinités J614sAP synthétiques. Le domaine VM accepte des affinités uniques sur les quatre champs, puis le scénario QEMU vérifie le profil attendu propre à virt.
+
+Dans la VM à douze cœurs, le programme traduit chaque affinité de QEMU vers le modèle puis en sens inverse. Il calcule ensuite la cible de l’INTID 32 et contrôle la conversion du cpu-id obtenu en UID invité. Après installation, il utilise la copie OEM0 relue dans la XSDT. Le contrôle est répété après chaque modification de la liste de tables. Le marqueur TRANSLATED est émis après les douze allers-retours initiaux. Aucune interruption physique ou virtuelle n’est envoyée par ce test.
+
+Une initialisation échouée invalide la correspondance précédente. Les entrées absentes, désactivées, dupliquées, mal dimensionnées ou incompatibles sont refusées. La valeur de sortie en cas d’échec est UINT64_MAX afin de distinguer l’erreur du cœur zéro.

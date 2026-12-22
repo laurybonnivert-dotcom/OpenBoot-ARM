@@ -69,13 +69,17 @@ def media(app):
 def build(tree, folder, out):
     inc = tree/'MU_BASECORE/MdePkg/Include'
     (out/'samples.h').write_text(samples(folder))
-    sp.run(['clang', '--target=aarch64-pc-windows-msvc', '-ffreestanding', '-fshort-wchar',
-            '-O2', '-Wall', '-Werror', '-mgeneral-regs-only', '-fno-stack-protector',
-            '-I', inc, '-I', inc/'AArch64', '-I', out, '-c', 'port/vm_acpi.c',
-            '-o', out/'guest.obj'], check=True)
+    objects = []
+    for unit in ('vm_acpi', 'topology', 'affinity', 'irouter'):
+        obj = out / (unit + '.obj')
+        sp.run(['clang', '--target=aarch64-pc-windows-msvc', '-ffreestanding', '-fshort-wchar',
+                '-O2', '-Wall', '-Werror', '-mgeneral-regs-only', '-fno-stack-protector',
+                '-I', inc, '-I', inc/'AArch64', '-I', out, '-c', f'port/{unit}.c',
+                '-o', obj], check=True)
+        objects.append(obj)
     sp.run([LLVM/'rust-lld', '-flavor', 'link', '/machine:arm64', '/subsystem:efi_application',
             '/entry:EfiMain', '/base:0x48000000', '/nodefaultlib', '/timestamp:0', '/out:'+str(out/'guest.efi'),
-            out/'guest.obj'], check=True)
+            *objects], check=True)
     (out/'fat.img').write_bytes(media((out/'guest.efi').read_bytes()))
 
 
@@ -86,7 +90,7 @@ def verify_events(events, scenario):
         require(events and len(events) % 2 == 0 and
                 events == [b'START', b'REFUSED'] * (len(events)//2), 'unexpected control trace')
     else:
-        sequence = ([b'TOPOLOGY'] if scenario == 'marked' else []) + [b'VERIFIED'] * 2
+        sequence = ([b'TRANSLATED'] if scenario == 'marked' else []) + [b'VERIFIED'] * 2
         sequence.append(b'INTERRUPTED' if scenario == 'partial' else b'VERIFIED')
         require(events == [b'START', *sequence, b'RESTORED'], 'unexpected publication trace')
 

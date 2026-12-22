@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 44 contrôles locaux et 23 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 51 contrôles locaux et 23 tests en émulation ARM64 réussis. Démarrage UEFI générique sous QEMU. Aucun démarrage du firmware Mu sur T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -43,3 +43,7 @@ Le diagnostic PE32+ AArch64 lit le profil ACPI J614sAP depuis une table système
 ## Démarrage en VM ARM64
 
 Trois essais QEMU supplémentaires passent sur le firmware générique EDK2. Le scénario à douze vCPU détecte huit écarts d’affinité avec le modèle J614sAP. Le firmware publie puis retire les copies OEM sans modifier les tables actives d’origine. La simulation ne couvre pas le démarrage de Mu pour le Mac. Les messages relatifs à des images UEFI, à ArmTrngLib et au TPM sont consignés dans [le rapport](audit/qemu.md).
+
+## Conversion des affinités en VM
+
+Les douze conversions aller-retour passent entre la MADT de QEMU et la table de laboratoire, y compris après sa publication comme OEM0. Le calcul du destinataire SPI retrouve les douze UID initiaux. Les tables actives du firmware et le pilote physique restent inchangés.

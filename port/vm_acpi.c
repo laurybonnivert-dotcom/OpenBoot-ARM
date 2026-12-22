@@ -4,6 +4,8 @@
 #include <IndustryStandard/Acpi63.h>
 #include <Protocol/AcpiTable.h>
 #include "samples.h"
+#include "affinity.h"
+#include "irouter.h"
 
 typedef EFI_ACPI_DESCRIPTION_HEADER SDT;
 typedef EFI_ACPI_6_3_ROOT_SYSTEM_DESCRIPTION_POINTER RSDP;
@@ -54,33 +56,27 @@ static const SDT *find_xsdt(VOID)
     return NULL;
 }
 
-/* QEMU virt has contiguous Aff0 values even with three SMP clusters.
- * Compare its live GICCs to the lab fixture without changing either MADT. */
-static BOOLEAN compare_cpus(const SDT *madt)
+/* Resolve every VM target by ACPI UID, including the non-contiguous CPU slots
+ * in the J614sAP fixture. No interrupt is dispatched. */
+static BOOLEAN compare_cpus(const SDT *madt, const UINT8 *lab, UINTN size)
 {
-    const UINT8 *bytes = (const UINT8 *)madt;
-    UINT32 seen = 0, differences = 0;
-    for (UINTN off = 44; off < madt->Length; ) {
-        const UINT8 *entry = bytes + off;
-        UINTN left = madt->Length - off;
-        if (left < 2 || entry[1] < 2 || entry[1] > left) return FALSE;
-        if (entry[0] == 11) {
-            const EFI_ACPI_6_3_GIC_STRUCTURE *live = (const VOID *)entry;
-            if (entry[1] != sizeof(*live)) return FALSE;
-            UINT32 uid = live->AcpiProcessorUid;
-            if (uid >= 12 || !(live->Flags & 1) || (seen & (1U << uid)) || live->MPIDR != uid)
-                return FALSE;
-            UINTN pos = 44 + uid * sizeof(*live);
-            if (pos + sizeof(*live) > samples[0].length) return FALSE;
-            const EFI_ACPI_6_3_GIC_STRUCTURE *lab = (const VOID *)(samples[0].payload + pos);
-            if (lab->Type != 11 || lab->Length != sizeof(*live) || lab->AcpiProcessorUid != uid)
-                return FALSE;
-            if (lab->MPIDR != live->MPIDR) differences |= 1U << uid;
-            seen |= 1U << uid;
-        }
-        off += entry[1];
+    struct ob_affinity_map map;
+    if (ob_affinity_init(&map, (const UINT8 *)madt, madt->Length, lab, size))
+        return FALSE;
+    UINT32 differences = 0;
+    for (int uid = 0; uid < OB_VCPUS; ++uid) {
+        uint64_t model, back;
+        struct ob_spi_target target;
+        if (map.vm[uid] != (uint64_t)uid ||
+            ob_translate(&map, OB_VM, map.vm[uid], 0xfff, &model) != uid ||
+            ob_translate(&map, OB_LAB, model, 0xfff, &back) != uid ||
+            back != map.vm[uid]) return FALSE;
+        if (model != back) differences |= 1U << uid;
+        if (ob_irouter_plan(0x6100, 8, model, 0xfff, &target) != OB_ROUTE_OK ||
+            target.guest_uid != (unsigned)uid || ob_vcpu(target.host_cpu) != uid)
+            return FALSE;
     }
-    return seen == 0xfff && differences == 0xff0;
+    return differences == 0xff0;
 }
 
 static BOOLEAN verify(BOOLEAN snapshot, UINTN added)
@@ -95,6 +91,7 @@ static BOOLEAN verify(BOOLEAN snapshot, UINTN added)
     if (count != initial_count + added) return FALSE;
     BOOLEAN lab = FALSE;
     const SDT *madt = NULL;
+    const UINT8 *model = samples[0].payload;
     const UINT8 *entries = (const UINT8 *)(xsdt + 1);
     for (UINTN i = 0; i < count; ++i) {
         UINT64 addr = 0;
@@ -121,11 +118,12 @@ static BOOLEAN verify(BOOLEAN snapshot, UINTN added)
             } else if (original[i] != addr || crc[i] != actual) return FALSE;
         } else {
             UINTN n = i - initial_count;
+            if (n == 0) model = (const UINT8 *)table;
             if (addr == (UINTN)samples[n].payload || table->Length != samples[n].length ||
                 !equal(table, samples[n].payload, table->Length)) return FALSE;
         }
     }
-    return lab && madt && (partial_test || compare_cpus(madt));
+    return lab && madt && (partial_test || compare_cpus(madt, model, samples[0].length));
 }
 
 static VOID log_line(CHAR16 *line)
@@ -143,7 +141,7 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
         log_line(L"OBVM REFUSED\r\n");
         return EFI_UNSUPPORTED;
     }
-    if (!partial_test) log_line(L"OBVM TOPOLOGY\r\n");
+    if (!partial_test) log_line(L"OBVM TRANSLATED\r\n");
     EFI_ACPI_TABLE_PROTOCOL *protocol = NULL;
     EFI_STATUS status = st->BootServices->LocateProtocol(&protocol_guid, NULL, (VOID **)&protocol);
     if (EFI_ERROR(status) || !protocol) {
