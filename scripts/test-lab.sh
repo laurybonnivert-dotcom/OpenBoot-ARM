@@ -28,6 +28,7 @@ for profile in j313 t6040-lab; do
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
                 python3 -B scripts/qemu-acpi.py "$tree" "$out"
+                python3 -B scripts/qemu-smp.py "$out"
             fi ;;
     esac
 done

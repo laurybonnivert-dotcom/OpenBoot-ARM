@@ -75,7 +75,7 @@ Une fois les dépendances disponibles, la suite fonctionne hors ligne. Remplacer
 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
-Sans second paramètre, la suite conserve les 50 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
+Sans second paramètre, la suite conserve les 52 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
 
 Pour comparer le profil PCIe et stockage sur le Mac de référence uniquement, lancer `python3 -B scripts/iommu_probe.py | diff -u tests/j614s-iommu.json -`. Le test reproductible `python3 -B tests/test_iommu.py` utilise le relevé versionné et le clone local, sans interroger le Mac.
 
@@ -103,3 +103,7 @@ OB_QEMU=1 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
 Adapter les deux dossiers aux compilations disponibles. Pour les trois scénarios seuls, exécuter `python3 -B scripts/qemu-acpi.py build/mu.anrejl4x build/t6040-acpi.DP66fR`. Les journaux, l’application et le disque virtuel restent dans le nouveau dossier build/qemu.*. Les copies du firmware et des variables de test sont temporaires. Le banc n’exige ni Lima ni accès aux disques bruts. Voir [le protocole](audit/qemu.md).
+
+## Démarrage multicœur PSCI dans QEMU
+
+La suite avec OB_QEMU=1 lance également les deux VM sans disque de scripts/qemu-smp.py. Pour les exécuter seules après la compilation des tables, lancer `python3 -B scripts/qemu-smp.py build/t6040-acpi.DP66fR` depuis la racine avec scripts/env.sh chargé. Chaque essai dispose de 15 secondes. Le programme ELF, les objets et les deux journaux restent dans build/smp.*. Cet ELF utilise exclusivement le plan mémoire de la machine QEMU virt.
