@@ -1,10 +1,10 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 146 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 146 contrôles réussis avec la variante EL2 optionnelle. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
-La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
+Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
 ## Firmware UEFI J313 compilé
 

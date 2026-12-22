@@ -95,3 +95,7 @@ Exécution de hv_pt_init et hv_map_hw dans le binaire de laboratoire, redirectio
 ## 22 décembre · reprise après une faute de traduction EL2
 
 Ajout d’une variante locale d’Unicorn, d’un gestionnaire AArch64 de laboratoire et de douze tests. Le septième démarrage Mu vérifie le retour à l’instruction de lecture, la conservation du contexte et le shell après la sonde ACPI. Les 146 contrôles réussissent en configuration complète. Les images du firmware restent inchangées.
+
+## 22 décembre · suivi du portage dans le README
+
+Le [README](README.md) regroupe l’état du banc, les critères par version, les défauts observés et les prochaines vérifications. Il distingue les neuf tests locaux des 146 contrôles de la configuration complète avec reprise EL2. Aucun changement de code ni de firmware.
