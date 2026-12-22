@@ -13,3 +13,7 @@ Après récupération, neuf tests relancés avec succès. Contrôle réel des de
 ## 22 décembre 2026
 
 Huit contrôles SHA-256 réussis et neuf tests hôte réussis. Deux répertoires neufs ont produit deux ELF AArch64 chacun et les mêmes m1n1.bin et m1n1.macho, comparés par cmp. Les empreintes de audit/reference.sha256 sont locales. Aucun test de démarrage.
+
+## Première adaptation T6040
+
+Neuf tests précédents et quatre tests supplémentaires dans tests/test_contract.py réussis. Les derniers lisent les sources épinglées, rejettent notamment 12 CPU dans le profil J313, les collisions mémoire, les MPIDR dupliqués et une base GICR incohérente. Contrôles statiques supplémentaires sur les trois rôles et les deux profils CPU. Deux constructions T6040 dans ref.Kk25Pv et ref.i1gRlX comparées avec cmp sur les formats BIN et Mach-O. Empreintes dans audit/t6040-lab.sha256 et audit/j313-release.sha256. Aucun test de démarrage.

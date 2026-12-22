@@ -12,6 +12,13 @@ git -C upstream/windows-on-m1 archive "$super" drivers/apple-agx/shared > "$out/
 tar xf "$out/headers.tar" -C "$out"
 git -C upstream/paulsmir/m1n1_windows archive "$pin" > "$out/source.tar"
 tar xf "$out/source.tar" -C "$out/m1n1_windows"
+tag=$pin
+if [ "${1:-}" = t6040-lab ]; then
+    shift
+    git apply --directory="$out/m1n1_windows" port/t6040.patch
+    set -- RELEASE=1 EXTRA_CFLAGS=-DTARGET=T6040 "$@"
+    tag="$pin-openboot-t6040-lab"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"
@@ -19,7 +26,7 @@ tools="$PWD/cache/toolchain"
 llvm="$tools/lib/rustlib/aarch64-apple-darwin/bin"
 dist="$PWD/cache/dist"
 cd "$out/m1n1_windows"
-export CARGO_NET_OFFLINE=true M1N1_VERSION_TAG="$pin"
+export CARGO_NET_OFFLINE=true M1N1_VERSION_TAG="$tag"
 mkdir -p crates .cargo
 while read -r hash file; do
     echo "$hash  $dist/$file" | shasum -a 256 -c -

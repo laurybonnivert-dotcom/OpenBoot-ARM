@@ -1,5 +1,7 @@
-# État au 22 décembre 2026
+# OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours. Huit dépôts et rust-fatfs récupérés. Double compilation hors ligne de m1n1 Windows 57541fa9 avec les options par défaut, images BIN et Mach-O identiques. Neuf tests hôte réussis. Voir BUILD.md et audit/local.md.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. Treize tests hôte réussis et contrôles statiques des images. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
 
-Référence locale avec Apple Clang 21. Le profil de diffusion J313 complet reste à reproduire avec la chaîne amont. Aucun portage T6040 intégré à cette image. Mu non compilé, aucune simulation du démarrage, aucun déploiement. L’archive v0.1 reste séparée.
+Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
+
+La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).

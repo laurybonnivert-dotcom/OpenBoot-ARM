@@ -15,3 +15,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 | Windows | Autonome partiel rapporté | Aucun démarrage démontré ici | UEFI simulé puis WinPE |
 
 Sources : [audit J313](audit/windows.md), [Asahi M4](https://asahilinux.org/docs/platform/feature-support/m4/) et [noyau Asahi, branche asahi](https://github.com/AsahiLinux/linux/tree/asahi). Les indications linux-asahi signalent des travaux Linux, sans garantie de disponibilité dans une distribution ni de pilote NT. L’installateur Asahi est indiqué indisponible pour ce modèle. Examiner les DTS Apple, les pilotes irqchip, PCIe et NVMe à révision fixe avant de retenir des paramètres. Aucun arbre Linux local audité.
+
+## Actualisation du 22 décembre
+
+Identification des cœurs T6040, sélection SMP et constante UART compilées dans le prototype isolé. PCIe et ACPI spécifiques au M4 Pro non intégrés. Les contrôles J313 portent sur un invité à huit vCPU. Voir [audit/port.md](audit/port.md).

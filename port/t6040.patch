@@ -1,0 +1,41 @@
+--- a/src/chickens.c
++++ b/src/chickens.c
+@@ -135,4 +135,6 @@
+     {MIDR_PART_T8132_DONAN_ECORE, "M4 Donan (E core)", NULL, &features_m4},
+     {MIDR_PART_T8132_DONAN_PCORE, "M4 Donan (P core)", NULL, &features_m4},
++    {MIDR_PART_T6040_BRAVA_CHOP_ECORE, "M4 Pro Brava Chop (E core)", NULL, &features_m4},
++    {MIDR_PART_T6040_BRAVA_CHOP_PCORE, "M4 Pro Brava Chop (P core)", NULL, &features_m4},
+ };
+
+--- a/src/midr.h
++++ b/src/midr.h
+@@ -44,4 +44,6 @@
+ #define MIDR_PART_T8132_DONAN_ECORE 0x52
+ #define MIDR_PART_T8132_DONAN_PCORE 0x53
++#define MIDR_PART_T6040_BRAVA_CHOP_ECORE 0x54
++#define MIDR_PART_T6040_BRAVA_CHOP_PCORE 0x55
+
+ #define MIDR_REV_LOW  GENMASK(3, 0)
+--- a/src/smp.c
++++ b/src/smp.c
+@@ -288,4 +288,5 @@
+         case T6031:
+         case T6034:
++        case T6040:
+             cpu_start_off = CPU_START_OFF_T6031;
+             break;
+--- a/src/soc.h
++++ b/src/soc.h
+@@ -29,4 +29,5 @@
+ #define T6031 0x6031
+ #define T6034 0x6034
++#define T6040 0x6040
+
+ #ifdef TARGET
+@@ -45,4 +46,6 @@
+ #elif TARGET == T6030
+ #define EARLY_UART_BASE 0x289200000
++#elif TARGET == T6040
++#define EARLY_UART_BASE 0x429200000
+ #elif TARGET == T7000 || TARGET == T7001 || TARGET == S8000 || TARGET == S8001 ||                  \
+     TARGET == S8003 || TARGET == T8010 || TARGET == T8011

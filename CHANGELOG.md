@@ -11,3 +11,7 @@ Huit clones reçus. Contrôle des SHA, comparaison des graphes Git isolés, insp
 ## 22 décembre 2026
 
 Correction du message de cache absent dans deps.sh, extraction locale Rust et LLVM, compilation Cargo hors ligne sous un alias temporaire du volume, liaison et contrôle de deux constructions du m1n1 par défaut. Ajout du contrôle des empreintes. Aucun déploiement.
+
+## 22 décembre · premiers essais v0.3
+
+Trois variantes release J313 compilées. Correctif T6040 isolé dans une copie de construction. Deux compilations identiques et contrôle des rôles. Tests de cohérence mémoire, ACPI et GICR. Récupération des dépendances Mu disponibles et inventaire séparé de la révision antérieure. Voir audit/port.md.

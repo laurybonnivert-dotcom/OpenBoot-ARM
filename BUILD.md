@@ -31,3 +31,18 @@ Après téléchargement par scripts/deps.sh, exécuter une seule fois sh scripts
 Lancer sh scripts/reference.sh all puis sh scripts/verify-reference.sh build/ref.XXXXXX en reprenant le répertoire indiqué sur la première ligne. Les empreintes de contrôle concernent uniquement cette chaîne locale. Les images ne sont pas destinées à être déployées.
 
 Apple Clang 21, Rust et Cargo 1.89.0, outils LLVM Rust 20.1.7 et rust-lld en mode GNU. Dépendances locales avec Cargo --frozen, gitlink rust-fatfs 4eccb50d et trois crates avec empreintes. Le Makefile active les fonctions Rust instables, ici limitées à la crate rust. Un lien éphémère sous /tmp évite le séparateur de chemins dans VM:IA. Tous les objets restent sur le volume externe. Les avertissements de compilation incluent les durées de vie de fatfs, des comparaisons signées et des extensions GNU. Pas d’équivalence démontrée avec la chaîne amont Clang 22.1.8.
+
+## Essais v0.3 du 22 décembre
+
+Depuis la racine, avec les clones et outils décrits ci-dessus, exécuter les commandes suivantes. Chaque construction utilise un répertoire neuf et affiche son chemin en première ligne.
+
+```sh
+sh scripts/j313.sh
+sh scripts/reference.sh t6040-lab
+python3 -B scripts/contract.py
+python3 -B tests/test_contract.py
+```
+
+Pour vérifier les images, adapter les chemins dans `python3 -B scripts/check-images.py build/j313.ml1Lef build/ref.Kk25Pv`. Le script de vérification cible les instructions émises par le compilateur local. Les logs J313 et les dossiers de compilation doivent rester ensemble.
+
+La commande sh scripts/mu-sources.sh tente la récupération des dépendances directes épinglées et signale tout manque par un code non nul. Avec l’argument pre-ans elle examine séparément 4ce521db. Aucune compilation UEFI ni installation effectuée.

@@ -6,3 +6,5 @@ Aucun code tiers intégré, aucune licence de publication choisie pour les compo
 - [m1n1](audit/m1n1.md) Asahi jusqu’à 1.9.9 sous MIT puis GPL-2.0-or-later. Ne pas présumer que des changements récents sont redistribuables sous MIT dans les forks.
 - [Mu et NT](audit/nt.md) licences multiples selon composant. Linux sous GPL-2.0-only avec exceptions et licences propres aux fichiers. Étudier les interfaces séparément.
 - [Autres projets](audit/others.md) inventaire préliminaire. Aucun droit de redistribution de Windows ou de firmware Apple présumé.
+
+Le correctif port/t6040.patch adapte le commit e7061018d0b65523f45d36e0f0a7e47efd9279da de NT-for-ASi/m1n1_windows, Florian Klink, à la révision 57541fa9. Licence MIT conservée dans port/ASAHI-MIT.txt. Les sources et objets tiers restent locaux et exclus du dépôt de travail.
