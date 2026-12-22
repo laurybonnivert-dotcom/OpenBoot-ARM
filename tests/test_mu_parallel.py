@@ -36,6 +36,8 @@ class Pending(Firmware):
 
 class Clock:
     """Laisser m1n1 calculer le délai. Seule la lecture du compteur est pilotée."""
+    counter_pc = NOW
+
     def __init__(self, vm):
         self.hz = vm.cpr_read(*FREQ)
         self.now = 17
@@ -43,9 +45,9 @@ class Clock:
         self.attach(vm)
 
     def attach(self, vm):
-        require(vm.cpr_read(*FREQ) == self.hz and u64(vm, NOW) == 0xd65f03c0d53be020,
+        require(vm.cpr_read(*FREQ) == self.hz and u64(vm, self.counter_pc) == 0xd65f03c0d53be020,
                 'compteur physique inattendu')
-        vm.hook_add(uni.UC_HOOK_CODE, self.read, begin=NOW, end=NOW)
+        vm.hook_add(uni.UC_HOOK_CODE, self.read, begin=self.counter_pc, end=self.counter_pc)
 
     def read(self, vm, pc, size, data):
         vm.reg_write(X0, self.now)
@@ -144,18 +146,22 @@ class Core(smp.Secondary):
 
 
 class Batch(Console):
+    cpus = CPUS
+    core_type = Core
+    clock_type = Clock
+
     def __init__(self, stage, ref, image, late):
         vm = stage.vm
         super().__init__(vm)
         self.stage, self.late = stage, late
-        self.clock = Clock(vm)
+        self.clock = self.clock_type(vm)
         self.gxf = smp.gxf_entry(ref, image)
         self.cores = {}
         self.path, self.calls = [], []
         self.pending_seen = set()
         self.mask = 1
-        self.targets = {stage.affinities[i]: i for i in CPUS}
-        for cpu in CPUS:
+        self.targets = {stage.affinities[i]: i for i in self.cpus}
+        for cpu in self.cpus:
             vm.mem_write(MPIDR+64*p.SLOTS[cpu]+8, struct.pack('<Q', 1))
         hook(vm, self.observe, *ROUTE, HOST+r.SIGNAL)
         vm.ctl_flush_tb()
@@ -205,7 +211,7 @@ class Batch(Console):
                 require(cpu not in self.cores and page == arg and page > 0xffffffff and
                         not page % 4096 and all(c.page != page for c in self.cores.values()),
                         'cible répétée ou mauvaise page')
-                self.cores[cpu] = Core()
+                self.cores[cpu] = self.core_type()
                 self.cores[cpu].setup_cpu(cpu, self, page)
         elif pc == RETURN:
             require(vm.cpr_read(3, 4, 4, 0, 1) == self.site+4, 'reprise SMC')

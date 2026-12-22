@@ -18,22 +18,26 @@ SMC_ENTRY, TICK, PET = 0x9c0, 0x194a0, 0x3cefc
 AFTER_TICK = HOST+0x194bc
 
 
-class Deadline(unittest.TestCase):
+class DeadlineFixture(unittest.TestCase):
+    firmware = Pending
+    clock_type = Clock
+    stops = (AFTER_TICK, PARK, HOST+ENTER)
+
     @classmethod
     def setUpClass(cls):
-        cls.image = load_host(cls.ref, Pending.profile)
+        cls.image = load_host(cls.ref, cls.firmware.profile)
 
     def setUp(self):
-        vm = self.vm = platform_vm(bytes(4096), True, model=Pending.cpu_model)
-        relocate(vm, self.image, Pending.profile)
-        self.stage = Pending(vm)
-        self.clock = Clock(vm)
+        vm = self.vm = platform_vm(bytes(4096), True, model=self.firmware.cpu_model)
+        relocate(vm, self.image, self.firmware.profile)
+        self.stage = self.firmware(vm)
+        self.clock = self.clock_type(vm)
         self.pets = 0
         vm.mem_write(STARTED, bytes([1])+bytes(23))
         vm.mem_write(IN_GUEST, struct.pack('<Q', 1))
         for slot in p.SLOTS[1:]:
             vm.mem_write(MPIDR+64*slot+8, struct.pack('<Q', 1))
-        hook(vm, self.observe, HOST+r.SIGNAL, HOST+PET, AFTER_TICK, PARK, HOST+ENTER)
+        hook(vm, self.observe, HOST+r.SIGNAL, HOST+PET, *self.stops)
         vm.ctl_flush_tb()
 
     def observe(self, vm, pc, size, data):
@@ -55,6 +59,8 @@ class Deadline(unittest.TestCase):
         self.assertEqual(r.gate(self.vm, p.SLOTS[cpu]), ENTRY_WAIT)
         self.assertEqual(self.request(p.INFO64, cpu), 2)
 
+
+class Deadline(DeadlineFixture):
     def enter(self, cpu, expected):
         slot = p.SLOTS[cpu]
         vm = self.vm

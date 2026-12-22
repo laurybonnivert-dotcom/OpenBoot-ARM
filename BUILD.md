@@ -157,3 +157,7 @@ Depuis la racine après chargement de `scripts/env.sh`, lancer `sh scripts/refer
 ## Profil de surveillance ON_PENDING
 
 Après chargement de `scripts/env.sh`, lancer `sh scripts/reference.sh t6040-pending` depuis la racine. Le script reprend les modifications du profil t6040-smp dans un nouveau répertoire. Comparer les images avec [les empreintes de référence](audit/t6040-pending.sha256). La [suite](TESTS.md#pending-mu) construit automatiquement la sonde `--parallel` avec le même ArmCallSmc que le témoin. Les moteurs Unicorn utilisent des pages anonymes partagées entre fils du même processus.
+
+## Profil à onze secondaires et primaire actif
+
+Avec l’environnement chargé depuis la racine, lancer `sh scripts/reference.sh t6040-active`. Conserver les constructions témoins. Comparer les images du nouveau répertoire aux [empreintes du profil](audit/t6040-active.sha256). Le script applique le correctif après t6040-pending, puis compile le contrôle d’entrée EL2. Les [essais](TESTS.md#active-mu) compilent automatiquement la variante `--active` de la sonde. Le banc utilise douze moteurs Unicorn dans le même processus, avec les pages communes du test précédent.

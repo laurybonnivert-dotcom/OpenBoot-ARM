@@ -1,0 +1,78 @@
+--- a/src/smp_pending.h
++++ b/src/smp_pending.h
+@@ -2,5 +2,6 @@
+ /* Même segment exécutable, avant la frontière de 16 Kio du texte principal. */
+ #define OB_TIME __attribute__((noinline, section(".init.ob_pending")))
+-enum { OB_WAIT_ENTRY = 9, OB_EXPIRED };
++enum { OB_WAIT_ENTRY = 9, OB_EXPIRED, OB_COMMITTED, OB_ADMISSION_EXPIRED };
++static u64 ob_admitted_at[MAX_CPUS] __attribute__((section(".ob_smp_bss")));
+ static u64 ob_since[MAX_CPUS] __attribute__((section(".ob_smp_bss")));
+
+@@ -21,11 +22,14 @@
+ {
+     unsigned *gate = &ob_gates[cpu];
+-    if (__atomic_load_n(gate, __ATOMIC_ACQUIRE) != OB_WAIT_ENTRY)
++    unsigned phase = __atomic_load_n(gate, __ATOMIC_ACQUIRE);
++    if (phase != OB_WAIT_ENTRY && phase != OB_ADMITTED)
+         return false;
+     /* Une seconde en laboratoire. La soustraction non signée tolère le bouclage. */
+     u64 hz = mrs(CNTFRQ_EL0);
+-    if (hz && ob_now() - ob_since[cpu] < hz)
++    u64 since = phase == OB_ADMITTED ? ob_admitted_at[cpu] : ob_since[cpu];
++    if (hz && ob_now() - since < hz)
+         return false;
+-    if (ob_move(gate, OB_WAIT_ENTRY, OB_EXPIRED)) {
++    unsigned failure = phase == OB_ADMITTED ? OB_ADMISSION_EXPIRED : OB_EXPIRED;
++    if (ob_move(gate, phase, failure)) {
+         ob_psci_offline(cpu);
+         return true;
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -610,9 +610,10 @@
+
+ static bool ob_enter_checked(void);
++static bool ob_admit_secondary(void);
+
+ __attribute__((noinline, section(".ob_lab")))
+ static void ob_secondary_guest(u64 x0, u64 x1, u64 x2, u64 x3, void *entry)
+ {
+-    if (chip_id == T6040 && !ob_enter_checked())
++    if (chip_id == T6040 && !ob_admit_secondary())
+         hv_quarantine_park();
+     hv_enter_guest(x0, x1, x2, x3, entry);
+--- a/src/smp_start.h
++++ b/src/smp_start.h
+@@ -8,4 +8,5 @@
+ void ob_psci_offline(int cpu);
+ #include "smp_pending.h"
++#include "smp_active.h"
+
+ OB_CODE bool ob_available(int cpu)
+@@ -51,5 +52,5 @@
+ {
+     int cpu = smp_id();
+-    if (cpu < 0 || cpu >= MAX_CPUS || !ob_claim(cpu))
++    if (cpu < 0 || cpu >= MAX_CPUS || !ob_commit(cpu))
+         return false;
+     __atomic_store_n(&hv_started_cpus[cpu], true, __ATOMIC_RELEASE);
+--- a/src/hv_asm.S
++++ b/src/hv_asm.S
+@@ -174,5 +174,18 @@
+     str x5, [x6, x7, LSL #3]
+
++    b .Lob_finish
++    .pushsection .init.ob_finish, "ax"
++.Lob_finish:
++    stp x0, x1, [sp, #-16]!
++    stp x2, x3, [sp, #-16]!
++    stp x4, x30, [sp, #-16]!
++    bl ob_finish_entry
++    ldp x4, x30, [sp], #16
++    ldp x2, x3, [sp], #16
++    ldp x0, x1, [sp], #16
+     mrs x5, daif
++    b .Lob_resume
++    .popsection
++.Lob_resume:
+     mov x6, #5
+     orr x5, x5, x6 // EL1h

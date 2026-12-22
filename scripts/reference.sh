@@ -15,7 +15,7 @@ tar xf "$out/source.tar" -C "$out/m1n1_windows"
 tag=$pin
 profile=${1:-}
 variant=$profile
-if [ "$variant" = t6040-pending ]; then profile=t6040-smp; fi
+if [ "$variant" = t6040-pending ] || [ "$variant" = t6040-active ]; then profile=t6040-smp; fi
 if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ] || [ "$profile" = t6040-smp ]; then
     shift
     git apply --directory="$out/m1n1_windows" port/t6040.patch
@@ -30,9 +30,13 @@ if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ] || [ "$profile" = t
         if [ "$profile" = t6040-smp ]; then
             git apply --directory="$out/m1n1_windows" port/smp_recovery.patch
             cp port/smp_gate.h port/smp_start.h port/smp_send.h "$out/m1n1_windows/src/"
-            if [ "$variant" = t6040-pending ]; then
+            if [ "$variant" = t6040-pending ] || [ "$variant" = t6040-active ]; then
                 git apply --directory="$out/m1n1_windows" port/smp_pending.patch
                 cp port/smp_pending.h "$out/m1n1_windows/src/"
+                if [ "$variant" = t6040-active ]; then
+                    git apply --directory="$out/m1n1_windows" port/smp_active.patch
+                    cp port/smp_active.h "$out/m1n1_windows/src/"
+                fi
             fi
         fi
     fi
