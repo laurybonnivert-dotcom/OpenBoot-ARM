@@ -19,3 +19,7 @@ Sources : [audit J313](audit/windows.md), [Asahi M4](https://asahilinux.org/docs
 ## Actualisation du 22 décembre
 
 Identification des cœurs T6040, sélection SMP et constante UART compilées dans le prototype isolé. PCIe et ACPI spécifiques au M4 Pro non intégrés. Les contrôles J313 portent sur un invité à huit vCPU. Voir [audit/port.md](audit/port.md).
+
+## Contrôles sur données J614sAP
+
+Les [tables à douze vCPU](audit/topology.md) et le [modèle de descripteurs PCIe](audit/pcie.md) sont des composants de laboratoire testés séparément. Ni le routage réel des interruptions ni un transfert PCIe n’ont été validés. Le firmware J313 de référence conserve huit vCPU.

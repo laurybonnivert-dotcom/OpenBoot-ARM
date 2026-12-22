@@ -19,3 +19,4 @@ for profile in j313 t6040-lab; do
             python3 -B tests/test_topology.py "$out" ;;
     esac
 done
+python3 -B tests/test_pcie.py

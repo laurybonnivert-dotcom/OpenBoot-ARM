@@ -7,3 +7,5 @@ Le nœud cpus indique 8 cœurs performance et 4 efficacité, trois clusters. Adr
 Relevé filtré dans tests/j614s.json. Depuis la racine, `python3 -B scripts/probe.py > build/current.json && diff -u tests/j614s.json build/current.json`. Volume /Volumes/VM:IA monté sur /dev/disk16s1 à l’inspection, 466 Gio dont 340 disponibles. Ne jamais supposer le numéro de disque stable.
 
 Relevé complémentaire du 22 décembre dans tests/j614s-cpus.json. Les quatre cœurs E ont les identifiants matériels 0 à 3, les deux clusters P utilisent 4 à 7 et 10 à 13. Les ID logiques 8 à 11 correspondent donc aux cpu-id 10 à 13 sur cette configuration seulement.
+
+Le contrôleur apcie0 déclare quatre ports et 35 descripteurs. Seuls les ponts 0 et 1 ont été observés sous macOS lors du relevé. Voir [l’analyse PCIe](audit/pcie.md).
