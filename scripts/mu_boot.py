@@ -23,8 +23,18 @@ from unicorn import arm64_const as arm
 BASE, ADT, ARGS = 0x8510b4000, 0x851000000, 0x8533e8000
 RAM, END, FB = 0x850000000, 0xa00000000, 0x85f000000
 DISK, UART, PCI = 0x860000000, 0x235200000, 0x690000000
+SOURCE_HASH = '50adc1f69f11e00fb760388126b07d75bda396d37ec918fc33a75ee60180e516'
 PASS, FAIL = b'OB_MU_ACPI_12_OK', b'OB_MU_ACPI_MISMATCH'
 COMMANDS = b'@echo -off\r\nver\r\nfs2:\\EFI\\BOOT\\OBPROBE.EFI\r\n'
+
+
+# Emplacements synthétiques espacés de 64 Kio, hors FD, framebuffer et disque.
+CPU_IDS = (*range(8), 10, 11, 12, 13)
+STACK_SIZE = 0x4000
+
+
+def stack_base(cpu):
+    return 0x855000000 + cpu * 0x10000
 
 
 def adt(lab):
@@ -42,7 +52,10 @@ def adt(lab):
     for row in rows[:12 if lab else 8]:
         props = [(key, struct.pack('<I', row[field])) for key, field in
                  [('logical-cpu-id', 'logical'), ('cpu-id', 'cpu_id'), ('reg', 'reg')]]
-        cpus.append(node('cpu%d' % row['logical'], props))
+        cpu = row['cpu_id']
+        if lab:
+            props.append(('cpm-impl-reg', struct.pack('<QQ', stack_base(cpu), STACK_SIZE)))
+        cpus.append(node('cpu%d' % cpu, props))
     return node('device-tree', children=[node('cpus', children=cpus), node('chosen')])
 
 
@@ -105,10 +118,47 @@ def live_tables(read, rsdp, expected, lab):
     return {s.decode(): len(t) for s, t in seen.items()}
 
 
-def run(fd, disk, expected, lab, out):
+def resources(read, address):
+    """Descripteurs PI de la liste transférée à DXE. Bornes de la RAM UEFI du banc."""
+    result = []
+    for index in range(4096):
+        require(END-0x8000000 <= address <= END-8 and address % 8 == 0, 'adresse HOB')
+        kind, length = struct.unpack_from('<HH', read(address, 8))
+        require(length >= 8 and length % 8 == 0 and address+length <= END, 'longueur HOB')
+        if index == 0:
+            require(kind == 1 and length == 56, 'HOB de transfert')
+        if kind == 0xffff:
+            require(length == 8 and result, 'fin HOB')
+            return result
+        if kind == 3:
+            require(length == 48, 'descripteur HOB')
+            typ, base, size = struct.unpack('<I4xQQ', read(address+24, 24))
+            result.append((typ, base, size))
+        address += length
+    raise ValueError('liste HOB non terminée')
+
+
+def check_stacks(descriptors, rebuilt):
+    reserved = []
+    for cpu in CPU_IDS:
+        start = stack_base(cpu)
+        end = start + STACK_SIZE
+        overlap = [(t, a, n) for t, a, n in descriptors if a < end and start < a+n]
+        if rebuilt or cpu < 8:
+            require(overlap == [(5, start, STACK_SIZE)], f'réservation cpu{cpu} incorrecte {overlap}')
+            reserved.append(cpu)
+        else:
+            require(len(overlap) == 1 and overlap[0][0] == 0 and overlap[0][1] <= start
+                    and sum(overlap[0][1:]) >= end, f'témoin cpu{cpu} incorrect {overlap}')
+    return reserved
+
+
+def run(fd, disk, expected, lab, out, *, rebuilt=False):
     vm = machine(fd, disk, lab)
     trace = bytearray()
     profile = 'j614s-lab' if lab else 'j313'
+    if rebuilt:
+        profile = 'j614s-source'
     print(profile, flush=True)
 
     def tx(cpu, access, addr, size, value, user):
@@ -136,6 +186,11 @@ def run(fd, disk, expected, lab, out):
     roots = re.findall(rb'ACPI LIVE: RSDP @ 0x([0-9A-Fa-f]+)', trace)
     require(len(roots) == 1, 'adresse RSDP')
     sizes = live_tables(vm.mem_read, int(roots[0], 16), expected, lab)
+    if lab:
+        pointers = re.findall(rb'HOBLIST address in DXE = 0x([0-9A-Fa-f]+)', trace)
+        require(len(pointers) == 1, 'adresse HOB DXE')
+        ids = check_stacks(resources(vm.mem_read, int(pointers[0], 16)), rebuilt)
+        print(profile, 'HOB réservés', ids, flush=True)
     pixels = vm.mem_read(FB, 10240*1600)
     header = struct.pack('<2sIHHIIiiHH6I', b'BM', 54+len(pixels), 0, 0, 54, 40,
                          2560, -1600, 1, 32, 0, len(pixels), 0, 0, 0, 0)
@@ -147,9 +202,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('mu', 'fd', 'j313', 't6040'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--source', type=Path, default=os.environ.get('OB_MU_SOURCE') or None,
+                        help='FD du profil compilé, sans substitution ACPI')
     args = parser.parse_args()
     fd = args.fd.read_bytes()
     require(hashlib.sha256(fd).hexdigest() == FD_HASH, 'FD Mu inconnu')
+    if args.source:
+        image = args.source.read_bytes()
+        require(hashlib.sha256(image).hexdigest() == SOURCE_HASH, 'FD de laboratoire inconnu')
     out = Path(tempfile.mkdtemp(dir='build', prefix='mu-boot.'))
     print(out, flush=True)
     app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu], text=True).strip())
@@ -157,6 +217,8 @@ def main():
     run(fd, disk, tables(args.j313, False), False, out)
     target = tables(args.t6040, True)
     run(variant(fd, target), disk, target, True, out)
+    if args.source:
+        run(image, disk, target, True, out, rebuilt=True)
 
 
 if __name__ == '__main__':

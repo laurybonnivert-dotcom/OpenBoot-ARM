@@ -75,3 +75,7 @@ Réutilisation sélective de hv_sgi_target à la révision 896c1cba dans les deu
 ## 22 décembre · shell Mu et diagnostic ACPI en mémoire
 
 Exécution du FD J313 dans Unicorn avec MMU active. Variante temporaire à douze entrées CPU, adaptation AML et FFS, support FAT16 avec startup.nsh et double lecture ACPI depuis la sonde et l'hôte. Le contrôle négatif reste sur le FD intact. Aucun firmware modifié sur disque.
+
+## 22 décembre · profil Mu recompilé pour le laboratoire J614sAP
+
+Correction des noms ADT discontinus et génération de cinq sources Mu pour douze cœurs et trois clusters. Compilation dans une copie isolée de la VM de référence, puis exécution directe du résultat sous Unicorn. Lecture des ressources HOB et comparaison avec le témoin à huit réservations. Les 109 contrôles passent. Aucun déploiement matériel.

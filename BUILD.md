@@ -126,3 +126,22 @@ OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd sh scripts/test-lab.sh build/m
 ```
 
 Sans OB_MU_FD le banc Mu est ignoré. Pour le lancer séparément, utiliser `python3 -B scripts/mu_boot.py ARBRE_MU J313_EFI.fd TABLES_J313 TABLES_T6040` avec les deux répertoires produits par scripts/acpi-volume.sh. Chaque essai a 30 secondes pour obtenir la réponse série. Les fichiers BMP et les journaux sont conservés dans le nouveau répertoire build/mu-boot.*. Les deux profils utilisent le même disque FAT16 en RAM. La variante de firmware reste exclusivement en mémoire. Voir [le rapport](audit/mu-boot.md).
+
+## Profil Mu compilé à douze cœurs
+
+Depuis la racine, la commande suivante réutilise la VM mu en cours d’exécution, la compilation Linux du témoin J313 et son environnement Python. Adapter les deux chemins au besoin. Elle écrit cinq sources dans un répertoire neuf et reconstruit dans une copie du projet Linux sans reprendre son répertoire Build. Aucun accès à une partition du Mac.
+
+```sh
+bash scripts/mu-rebuild.sh build/mu.anrejl4x build/linux.BGpRRr
+```
+
+Le script vérifie les sources du témoin, les fichiers transférés et l’empreinte du résultat. Le dossier affiché contient J614s-lab.fd et guest.log. Pour rejouer les essais sur les deux FD contrôlés, adapter le chemin du profil et exécuter les commandes suivantes.
+
+```sh
+. scripts/env.sh
+OB_QEMU=1 OB_MU_FD=build/linux.BGpRRr/J313_EFI.fd \
+OB_MU_SOURCE=build/mu-profile.t1wnxj4c/J614s-lab.fd \
+sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
+```
+
+Les deux empreintes du [banc Mu](audit/mu-boot.md) sont épinglées. Une reconstruction différente exige une nouvelle comparaison des sources, de l’environnement et du FD avant exécution. La reproductibilité binaire du nouveau profil reste à mesurer. Sans OB_MU_SOURCE, seuls le témoin et sa variante en RAM démarrent. Les journaux, les images de compilation et les copies des sources restent exclus de Git.

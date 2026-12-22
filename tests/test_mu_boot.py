@@ -1,5 +1,8 @@
 """Contrôles du volume temporaire et du support FAT16 utilisé par le shell Mu."""
+import hashlib
 import lzma
+import re
+import tempfile
 from pathlib import Path
 import runpy
 import struct
@@ -7,16 +10,23 @@ import sys
 import unittest
 
 sys.path.insert(0, 'scripts')
-from mu_boot import COMMANDS, adt, live_tables
+from mu_boot import (COMMANDS, CPU_IDS, END, STACK_SIZE, adt, check_stacks, live_tables,
+                     resources, stack_base)
+from mu_profile import DSC, DSDT, MEM, checked, profile
 from mu_volume import tables, variant
 
 FD = Path(sys.argv.pop(1)).read_bytes()
 LAB = Path(sys.argv.pop(1))
+MU = Path(sys.argv.pop(1))
 
 
 class MuLab(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory(dir='build')
+        cls.addClassCleanup(temp.cleanup)
+        cls.overlay = Path(temp.name)/'overlay'
+        profile(MU, cls.overlay)
         cls.target = tables(LAB, True)
         cls.image = variant(FD, cls.target)
 
@@ -69,8 +79,70 @@ class MuLab(unittest.TestCase):
             live_tables(lambda addr, size: bytes(size), 0, self.target, True)
 
     def test_adt(self):
-        self.assertIn(b'cpu11\0', adt(True))
-        self.assertNotIn(b'cpu8\0', adt(False))
+        lab = adt(True)
+        self.assertEqual(re.findall(rb'cpu(\d+)\0', lab), [str(i).encode() for i in CPU_IDS])
+        self.assertEqual(lab.count(b'cpm-impl-reg'), 12)
+        self.assertNotIn(b'cpu10\0', adt(False))
+
+    def test_pinned_sources(self):
+        manifest = Path('audit/mu-profile.sha256').read_text().splitlines()
+        self.assertEqual(len(manifest), 5)
+        for line in manifest:
+            digest, name = line.split()
+            self.assertEqual(hashlib.sha256((self.overlay/name).read_bytes()).hexdigest(), digest)
+
+    def test_modified_input(self):
+        with self.assertRaisesRegex(ValueError, 'Source Mu inattendue'):
+            checked(self.overlay, MEM)
+        with self.assertRaises(FileExistsError):
+            profile(MU, self.overlay)
+
+    def test_pcd_and_nodes(self):
+        dsc = (self.overlay/DSC).read_text()
+        self.assertEqual(re.findall(r'\.PcdCoreCount\|(\d+)', dsc), ['12', '12'])
+        self.assertEqual(re.findall(r'\.PcdClusterCount\|(\d+)', dsc), ['3', '3'])
+        mem = (self.overlay/MEM).read_text()
+        ids = re.search(r'AdtCpuIds\[\] = \{([0-9, ]+)\}', mem)[1]
+        self.assertEqual(tuple(map(int, ids.split(','))), CPU_IDS)
+        self.assertIn('"/cpus/cpu%d", AdtCpuIds[i]);', mem)
+
+    def test_asl_clusters(self):
+        blocks = re.split(r'Device\(CLU\d\)', (self.overlay/DSDT).read_text())[1:]
+        self.assertEqual(len(blocks), 3)
+        for i, block in enumerate(blocks):
+            self.assertIn(f'Name(_UID, 0x{i+1})', block)
+            pattern = r'Device\(CPU(.)\)\s*\{\s*Name\(_HID, "ACPI0007"\)\s*Name\(_UID, (\d+)\)'
+            self.assertEqual(re.findall(pattern, block),
+                             [(f'{uid:X}', str(uid)) for uid in range(4*i, 4*i+4)])
+
+    def test_hob_bounds(self):
+        base = END - 4096
+        data = (struct.pack('<HH52x', 1, 56) + struct.pack('<HH20xI4xQQ', 3, 48, 5, 0x10000, 0x4000)
+                + struct.pack('<HH4x', 65535, 8))
+        def read(addr, n):
+            return data[addr-base:addr-base+n]
+        self.assertEqual(resources(read, base), [(5, 0x10000, 0x4000)])
+        for addr in (base+1, base+56, END):
+            with self.assertRaises(ValueError):
+                resources(read, addr)
+        for size in (0, 7, 40, 0xfff8):
+            data = data[:58] + struct.pack('<H', size) + data[60:]
+            with self.assertRaises(ValueError):
+                resources(read, base)
+
+    def test_sparse_reservations(self):
+        good = [(5, stack_base(i), STACK_SIZE) for i in CPU_IDS]
+        self.assertEqual(check_stacks(good, True), list(CPU_IDS))
+        for lost in (11, 12, 13):
+            with self.assertRaisesRegex(ValueError, f'cpu{lost} '):
+                check_stacks([row for row in good if row[1] != stack_base(lost)], True)
+
+    def test_overlapping_ram(self):
+        good = [(5, stack_base(i), STACK_SIZE) for i in CPU_IDS]
+        with self.assertRaisesRegex(ValueError, 'cpu13 '):
+            check_stacks(good + [(0, stack_base(13)-4096, 8192)], True)
+        with self.assertRaisesRegex(ValueError, 'témoin cpu10'):
+            check_stacks(good, False)
 
 
 if __name__ == '__main__':

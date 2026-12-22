@@ -17,6 +17,8 @@ def collect():
     result = []
     for name in re.findall(r'\b(cpu\d+)@[0-9a-fA-F]+\s', tree):
         data = node(name)
+        if name != 'cpu%d' % number(data, 'cpu-id'):
+            raise ValueError(f'nom de nœud inattendu {name}')
         logical = int(re.search(r'"logical-cpu-id" = (\d+)', data)[1])
         result.append(dict(logical=logical, cpu_id=number(data,'cpu-id'),
                            cluster=number(data,'cluster-id'), kind=label(data,'cluster-type'),
@@ -35,7 +37,7 @@ def validate(rows):
             raise ValueError(f'profil J614s non reconnu au CPU logique {i}')
 
 
-def generate(mu, out):
+def cpu_tables(mu):
     rows = json.loads(FIXTURE.read_text())
     validate(rows)
     base = mu/'Silicon/Apple/T810XFamilyPkg/AcpiTables'
@@ -53,11 +55,16 @@ def generate(mu, out):
     madt = madt[:start]+'\n'.join(entries)+'\n'+madt[end:]
     if madt.count('0xF20000000') != 1 or pptt.count('CLUSTER_INIT(DieId, 1),') != 1:
         raise ValueError('source Mu inattendue')
-    madt = madt.replace('0xF20000000','0x5200000000')
     pptt, count = re.subn(r'#define CLUSTER_COUNT\s+2\b','#define CLUSTER_COUNT 3',pptt)
     if count!=1:
         raise ValueError('nombre de clusters inattendu')
     pptt = pptt.replace('CLUSTER_INIT(DieId, 1),','CLUSTER_INIT(DieId, 1), CLUSTER_INIT(DieId, 2),')
+    return madt, pptt
+
+
+def generate(mu, out):
+    madt, pptt = cpu_tables(mu)
+    madt = madt.replace('0xF20000000','0x5200000000')
     (out/'pptt.aslc').write_text(pptt)
     (out/'madt.aslc').write_text(madt)
     header = out/'values.h'

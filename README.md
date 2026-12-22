@@ -18,7 +18,7 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 
 ## Banc de test ARM64
 
-La [procédure complète](BUILD.md) exécute 62 contrôles locaux et 24 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+La [procédure complète](BUILD.md) exécute 109 contrôles avec les deux images Mu et QEMU. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
 
 La [sonde UEFI ARM64](audit/efi-probe.md) vérifie que le profil ACPI à douze cœurs est lisible depuis une table système synthétique. Le volume de diagnostic est non amorçable.
 
@@ -28,4 +28,4 @@ Quatre scénarios PSCI complètent les trois démarrages UEFI. Ils vérifient la
 
 ## Premier shell Mu en émulation
 
-Le [banc Mu](audit/mu-boot.md) lance le firmware de repli avec deux profils ACPI sur un CPU émulé. Le shell charge une application EFI depuis un disque virtuel. Voir [la procédure](BUILD.md). Aucun changement du démarrage du Mac.
+Le [banc Mu](audit/mu-boot.md) compare le témoin J313, sa variante ACPI et le profil recompilé sur un CPU émulé. Seul le profil recompilé réserve les douze zones de mémoire du modèle. Le shell charge une application EFI depuis un disque virtuel. Voir [la procédure](BUILD.md). Aucun changement du démarrage du Mac.

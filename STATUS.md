@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 101 contrôles réussis. Le firmware Mu J313 et sa variante ACPI à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 109 contrôles réussis. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -59,3 +59,7 @@ Les cinq exécutions des tests C des deux révisions m1n1 passent sur l’hôte.
 ## Mise à jour du 22 décembre · premier shell Mu en émulation
 
 Le FD de repli J313 et sa variante ACPI J614s de laboratoire atteignent le shell et exécutent la sonde EFI sur un Cortex-A57 émulé. Le témoin à huit processeurs est distingué du profil à douze. La [mesure en mémoire](audit/mu-boot.md) complète les essais QEMU. PrePi conserve une limite de huit cœurs. ConIn, la couche EL2 et le matériel restent à valider. Aucun essai Windows.
+
+## Profil J614sAP compilé depuis les sources
+
+Le [profil de laboratoire](audit/mu-boot.md) transmet à DXE douze réservations de mémoire synthétiques au lieu de huit. Le contrôle vérifie directement les ressources HOB pour les nœuds cpu0 à cpu7 et cpu10 à cpu13. Les tables actives du FD recompilé correspondent aux références sans substitution en mémoire. Un seul cœur exécute Mu. La saisie ConIn, la transition m1n1 vers Mu et le démarrage physique du T6040 restent ouverts.

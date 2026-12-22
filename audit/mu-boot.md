@@ -32,3 +32,25 @@ Le code PrePi conserve PcdCoreCount égal à huit. Le journal confirme qu'il ne 
 - [UEFI PI 1.9](https://uefi.org/specs/PI/1.9/V3_Design_Discussion.html) décrit les fichiers FFS. [ACPI 6.5](https://uefi.org/specs/ACPI/6.5/08_Processor_Configuration_and_Control.html) décrit les liens entre UID de processeurs et MADT.
 - [QEMU virt](https://github.com/qemu/qemu/blob/master/docs/system/arm/virt.rst) conserve le banc de référence EDK2. Le plan Apple à adresses fixes est émulé séparément. Le générateur FAT16 et la sonde ACPI existants servent aux deux familles d'essais.
 - Le contrôle scripts/upstream-status.py a rencontré une erreur de résolution DNS GitHub. Vérifier de nouveau les références, la visibilité privée et develop avant synchronisation. Les résultats décrivent les révisions locales.
+
+## Profil recompilé et réservations des douze cœurs · 22 décembre 2026
+
+Le relevé macOS filtré associe les UID logiques 8 à 11 aux noms cpu10 à cpu13. Les douze noms correspondent au champ cpu-id. L’ancienne simulation nommait les nœuds selon leur UID logique. Compter jusqu’à douze avec cette hypothèse aurait encore laissé cpu12 et cpu13 hors de la boucle de réservation. Les noms observés sous macOS restent à comparer à ceux transmis par m1n1.
+
+Le générateur [mu_profile.py](../scripts/mu_profile.py) cible cinq fichiers de Mu 4ce521db. Il ajuste les deux déclarations de chaque compteur dans le DSC, ajoute CLU2 et les UID 8 à 11 dans la DSDT, réutilise la génération MADT et PPTT sur le plan invité 36 bits et traduit les indices de PrePi en suffixes de nœuds ADT. Les sources générées restent dans build. Les [empreintes](mu-profile.sha256) correspondent aux cinq fichiers effectivement compilés sous Linux. Stuart a vérifié 97 images. Le FD obtenu fait 30 965 760 octets. Son SHA-256 mesuré dans la VM puis sur le disque externe est `50adc1f69f11e00fb760388126b07d75bda396d37ec918fc33a75ee60180e516`.
+
+Dans les deux essais à douze entrées, chaque nœud synthétique reçoit une propriété cpm-impl-reg avec une base distincte et une taille de 16 Kio. Le banc lit les descripteurs de ressources HOB à l’adresse fournie par DXE. Il vérifie qu’une réservation couvre exactement la plage attendue et qu’aucun descripteur de RAM disponible ne la recouvre.
+
+| FD exécuté sur un Cortex-A57 émulé | Entrées GICC | Réservations CPU observées | Sonde EFI |
+|---|---:|---|---|
+| J313 original | 8 | Hors essai, ADT sans réservations CPU | Écart attendu |
+| J313 avec tables remplacées en RAM | 12 | 8, les quatre dernières restent en RAM disponible | Succès |
+| Profil recompilé depuis les sources | 12 | 12, dont cpu10, cpu11, cpu12 et cpu13 | Succès |
+
+La troisième exécution charge directement le FD produit par Stuart. Les quatre tables actives DSDT, MADT, PPTT et GTDT correspondent octet par octet aux attentes du banc. Le shell charge la sonde EFI sur le disque en RAM. La console ConIn renvoie encore Not Found. Les réservations constituent des données d’essai, sans lien avec les adresses physiques du Mac. Le plan mémoire, les périphériques, le nom de plateforme et le SMBIOS restent issus du J313. Le test ne démarre pas les onze CPU secondaires.
+
+### Comparaison et provenance
+
+- [Mu 4ce521db](https://github.com/paulsmir/apple_silicon_platforms_mu/tree/4ce521db34e2af49f22d3a2dd0e0004a40fad680/Silicon/Apple) fournit les sources de base et le contrôle de présence des nœuds. T602X annonce déjà douze cœurs mais sa boucle est également contiguë. Le [fork NT](https://github.com/NT-for-ASi/apple_silicon_platforms_mu/tree/861dcc490c564bd362197fdd7c30fcf4f7cafd15/Silicon/Apple/T810XFamilyPkg) conserve huit cœurs. Aucun test dédié aux noms discontinus trouvé dans ces sources. Les licences et gitlinks restent ceux de [Mu de repli](mu-pre-ans.txt), dont MU_BASECORE dcb182ec pour PiHob.h.
+- [SMP Asahi](https://asahilinux.org/docs/hw/cpu/smp/) et [protocole de démarrage](https://github.com/AsahiLinux/docs/blob/main/docs/fw/macho-boot-protocol.md) distinguent le rôle des nœuds CPU et le passage de l’ADT. Les numéros du profil viennent du relevé local. Aucun registre matériel n’est programmé.
+- Le contrôle Git en ligne par scripts/upstream-status.py échoue en résolution DNS. Le contrôle complémentaire par l’API GitHub confirme les douze références de [veille](upstream-refs.txt). Le commit MU_BASECORE 636ae5d4 reste introuvable dans les deux dépôts interrogés, avec réponse 422. Aucun changement de révision de fabrication.
