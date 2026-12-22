@@ -5,6 +5,7 @@ _start:
     mov x0, #0
 .global secondary
 secondary:
+    msr daifset, #2
     cmp x0, #12
     b.hs parked
     ldr x1, =stack_base

@@ -71,6 +71,23 @@ class Lab(unittest.TestCase):
             self.assertEqual(self.lib.ob_guest_affinity(i,c.byref(value)),0)
             self.assertEqual(value.value, acpi['u'](self.rows[i],68,8))
 
+    def test_asahi_cpu_nodes(self):
+        # AsahiLinux/linux 8488d50b, t6040-j614s.dts -> t6040.dtsi -> t6041.dtsi.
+        # Full set of CPU reg values, including four absent from our macOS capture.
+        nodes = {
+            'E': (0, 1, 2, 3),
+            'P': (0x10100, 0x10101, 0x10102, 0x10103, 0x10104, 0x10105,
+                  0x10200, 0x10201, 0x10202, 0x10203, 0x10204, 0x10205),
+        }
+        remaining = set(nodes['E'] + nodes['P'])
+        for cpu in self.cpus:
+            matches = [reg for reg in nodes[cpu['kind']] if (reg & 0xffff) == cpu['reg']]
+            self.assertEqual(len(matches), 1)
+            reg = matches[0]
+            self.assertEqual(reg, acpi['u'](self.rows[cpu['logical']], 68, 8))
+            remaining.remove(reg)
+        self.assertEqual(remaining, {0x10104, 0x10105, 0x10204, 0x10205})
+
     def test_decoder(self):
         r=self.rows[13]
         base,size=acpi['u'](r,4,8),acpi['u'](r,12)

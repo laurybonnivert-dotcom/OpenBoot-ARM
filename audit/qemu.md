@@ -59,3 +59,18 @@ Le premier CPU contrôle avec AFFINITY_INFO que chaque CPU secondaire est étein
 Dans le témoin à onze vCPU, la demande d’état pour l’UID 11 reçoit le code PSCI de paramètre invalide. Le seul résultat accepté est MISSING_LAST. Les deux scénarios ont été répétés trois fois avant la suite complète. Un premier essai s’était interrompu lors du formatage du premier enregistrement. Le désassemblage montrait une écriture non alignée. La compilation avec -mstrict-align a permis de terminer les deux scénarios.
 
 Les réponses des douze vCPU confirment l’exécution dans cette VM. Les MPIDR et le démarrage des cœurs du M4 Pro physique restent à valider.
+
+## Livraison SGI dans QEMU virt · 22 décembre 2026
+
+Après CPU_ON, chaque vCPU initialise son redistribueur de la VM et l’interface système GICv3. Le vCPU 0 traduit les requêtes synthétiques avec port/sgi.c, puis écrit ICC_SGI1R_EL1 avec le masque des UID QEMU ou le bit de diffusion. Les douze vCPU interrogent ICC_IAR1_EL1 au même tour. Les destinataires vérifient l’INTID 3, son état actif, sa désactivation après ICC_EOIR1_EL1 et l’absence de second envoi. Les autres doivent lire 1023. Le tour suivant attend les douze résultats. Les exceptions IRQ restent masquées, la réception est vérifiée par interrogation.
+
+| Tour | UID attendus | Masque invité | Masque cpu-id théorique | Masque reçu |
+|---|---|---|---|---|
+| 1 | 1 et 3 | 000a | 000a | 000a |
+| 2 | 4 et 6 | 0050 | 0050 | 0050 |
+| 3 et 4 | 8 et 11, puis répétition après EOI | 0900 | 2400 | 0900 |
+| 5 | 1 à 11, diffusion hors émetteur | 0ffe | 3cfe | 0ffe |
+
+Le lanceur Python calcule les masques de référence avec les UID attendus et les cpu-id relevés. Un second ELF injecte volontairement 2400 au tour 3. Seul l’UID 10 reçoit le signal, le bit 13 correspond à un vCPU absent. Le lanceur exige le diagnostic exact `SMP SGI_MISMATCH 0900 0400` après les deux tours réussis. Une expiration ou un arrêt prématuré échoue.
+
+Les adresses viennent de hw/arm/virt.c de QEMU 11.2.0. Les contrôleurs et les affinités plates de virt sont simulés. Le banc ne mesure ni latence, ni entrée dans un vecteur IRQ, ni réveil physique, ni chemin EL2 de m1n1.

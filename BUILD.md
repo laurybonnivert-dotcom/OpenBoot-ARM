@@ -75,7 +75,7 @@ Une fois les dépendances disponibles, la suite fonctionne hors ligne. Remplacer
 sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
-Sans second paramètre, la suite conserve les 52 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
+Sans second paramètre, la suite conserve les 58 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
 
 Pour comparer le profil PCIe et stockage sur le Mac de référence uniquement, lancer `python3 -B scripts/iommu_probe.py | diff -u tests/j614s-iommu.json -`. Le test reproductible `python3 -B tests/test_iommu.py` utilise le relevé versionné et le clone local, sans interroger le Mac.
 
@@ -106,4 +106,10 @@ Adapter les deux dossiers aux compilations disponibles. Pour les trois scénario
 
 ## Démarrage multicœur PSCI dans QEMU
 
-La suite avec OB_QEMU=1 lance également les deux VM sans disque de scripts/qemu-smp.py. Pour les exécuter seules après la compilation des tables, lancer `python3 -B scripts/qemu-smp.py build/t6040-acpi.DP66fR` depuis la racine avec scripts/env.sh chargé. Chaque essai dispose de 15 secondes. Le programme ELF, les objets et les deux journaux restent dans build/smp.*. Cet ELF utilise exclusivement le plan mémoire de la machine QEMU virt.
+La suite avec OB_QEMU=1 lance également les trois VM sans disque de scripts/qemu-smp.py. Pour les exécuter seules après la compilation des tables, lancer `python3 -B scripts/qemu-smp.py build/t6040-acpi.DP66fR` depuis la racine avec scripts/env.sh chargé. Chaque essai dispose de 15 secondes. Les deux programmes ELF, les objets et les trois journaux restent dans build/smp.*. Ces ELF utilisent exclusivement le plan mémoire de la machine QEMU virt.
+
+## Contrôle des projets existants
+
+Depuis la racine après chargement de scripts/env.sh, lancer `python3 -B scripts/upstream-status.py` pour interroger GitHub en lecture seule. La commande renvoie 0 si les références concordent, 1 si une référence a changé ou disparu et 2 en cas d’erreur réseau ou Git. Elle ne modifie aucun clone. Actualiser audit/upstream-refs.txt après examen manuel, indépendamment des révisions de compilation.
+
+Pour rejouer uniquement les deux tests C de la révision 57541fa9, utiliser `python3 -B tests/test_upstream_irq.py -v`. Git doit disposer de cette révision dans upstream/paulsmir/m1n1_windows. Aucun script tiers n’est lancé. Les fichiers sélectionnés et la licence sont extraits dans un répertoire temporaire sous build.

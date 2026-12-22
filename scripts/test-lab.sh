@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 tree=${1:?Indiquer le répertoire Mu 4ce521db assemblé}
 sh scripts/test.sh
 python3 -B tests/test_contract.py
+python3 -B tests/test_upstream_irq.py -v
+python3 -B tests/test_upstream_status.py -v
 run=$(mktemp -d build/regression.XXXXXX)
 for profile in j313 t6040-lab; do
     sh scripts/acpi-volume.sh "$tree" "$profile" >"$run/$profile.log"
