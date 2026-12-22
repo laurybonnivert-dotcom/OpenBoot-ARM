@@ -78,3 +78,16 @@ sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 Sans second paramètre, la suite conserve les 38 contrôles sans Unicorn. Pour limiter l’essai aux dix-sept tests ARM64, utiliser `python3 -B tests/test_arm64.py build/ref.Kk25Pv build/t6040-acpi.DP66fR -v` avec le dossier des tables expérimentales. Les empreintes de m1n1.bin et madt.aml ainsi que les offsets des symboles servent à rejeter un autre profil.
 
 Pour comparer le profil PCIe et stockage sur le Mac de référence uniquement, lancer `python3 -B scripts/iommu_probe.py | diff -u tests/j614s-iommu.json -`. Le test reproductible `python3 -B tests/test_iommu.py` utilise le relevé versionné et le clone local, sans interroger le Mac.
+
+## Sonde UEFI ARM64
+
+La suite complète à deux paramètres construit aussi la sonde et vérifie le volume. Pour reproduire cette partie seule après les deux commandes acpi-volume.sh, remplacer les chemins par les dossiers obtenus.
+
+```sh
+. scripts/env.sh
+app=$(sh scripts/efi-probe.sh build/mu.anrejl4x build/t6040-acpi.DP66fR)
+(cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
+python3 -B tests/test_efi.py "$app" build/madt.ZSyYCI build/t6040-acpi.DP66fR -v
+```
+
+La commande ne fabrique aucun support de démarrage. Les fichiers restent dans un nouveau dossier build/efi-probe.*. La [sonde](audit/efi-probe.md) dépend du plan mémoire de la simulation.

@@ -13,12 +13,17 @@ for profile in j313 t6040-lab; do
     case "$profile" in
         j313)
             (cd "$out" && shasum -a 256 -c ../../audit/acpi.sha256)
+            j313=$out
             python3 -B tests/test_acpi.py "$out" ;;
         t6040-lab)
             (cd "$out" && shasum -a 256 -c ../../audit/t6040-acpi.sha256)
             python3 -B tests/test_topology.py "$out"
             if [ -n "${2:-}" ]; then
                 python3 -B tests/test_arm64.py "$2" "$out" -v
+                app=$(sh scripts/efi-probe.sh "$tree" "$out")
+                echo "$app"
+                (cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
+                python3 -B tests/test_efi.py "$app" "$j313" "$out" -v
             fi ;;
     esac
 done

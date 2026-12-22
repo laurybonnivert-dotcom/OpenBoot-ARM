@@ -14,3 +14,5 @@ Les arbres Mu extraits conservent leurs licences et notices. Les tables J313 et 
 Le générateur de laboratoire adapte dans build les sources ASLC de la plateforme Mu 4ce521db avec leurs notices. Les tests compilent temporairement le décodeur MIT de m1n1_windows 57541fa9. Les fichiers tiers extraits et les images ne sont pas versionnés.
 
 Unicorn 2.1.4 est un outil de test local. Le README du moteur indique GPLv2, le paquet Python annonce BSD et le fichier QEMU cacheinfo.c indique GPL version 2 ou ultérieure. Le script adapte la détection de cache et le contrôle de chemin dans la copie locale. Ninja 1.13.0 et son paquet Python indiquent Apache 2.0 dans la documentation du paquet. Aucune bibliothèque tierce n’est jointe au dépôt ni liée au firmware par ce banc.
+
+La sonde EFI inclut à la compilation les en-têtes UEFI, Guid/Acpi.h et IndustryStandard/Acpi63.h de MdePkg dans MU_BASECORE. Les notices BSD-2-Clause-Patent sont conservées dans l’arbre de compilation local. Les en-têtes, le volume et l’application binaire restent hors Git.
