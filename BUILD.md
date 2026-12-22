@@ -145,3 +145,7 @@ sh scripts/test-lab.sh build/mu.anrejl4x build/ref.Kk25Pv
 ```
 
 Les deux empreintes du [banc Mu](audit/mu-boot.md) sont épinglées. Une reconstruction différente exige une nouvelle comparaison des sources, de l’environnement et du FD avant exécution. La reproductibilité binaire du nouveau profil reste à mesurer. Sans OB_MU_SOURCE, seuls le témoin et sa variante en RAM démarrent. Les journaux, les images de compilation et les copies des sources restent exclus de Git.
+
+## Sonde PSCI de Mu
+
+Reconstruire la variante locale avec `sh scripts/build-emulator.sh --el2` même si une version précédente existe. L’ancienne boucle ne transmettait que les abandons de données. Le script reconnaît les deux versions de la modification locale et refuse une source inconnue. La [procédure PSCI](TESTS.md#smc-el2) compile automatiquement la variante `--psci` de la sonde avec ArmCallSmc de MU_BASECORE dcb182ec. Pour contrôler uniquement la compilation, lancer `sh scripts/mu_probe.sh build/mu.anrejl4x --psci` en remplaçant le chemin local. La variante sans option conserve le diagnostic ACPI seul.

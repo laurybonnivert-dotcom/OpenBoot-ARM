@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite complète avec initialisation secondaire](#secondary-el2) compte 234 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite complète avec les appels SMC de Mu](#smc-el2) compte 240 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -291,3 +291,22 @@ OB_UC_EL2=1 python3 -B tests/test_mu_secondary.py build/ref.SdBKqs build/mu-prof
 Le [banc secondaire](tests/test_mu_secondary.py) lit les symboles de `m1n1-raw.elf` ligne par ligne et vérifie l’appel à `gxf_init` dans le binaire épinglé. Les six essais couvrent les onze passages successifs en EL1h, les réponses retardées, une fin de commande absente, la restauration du bit WFI, une racine VTTBR_EL2 nulle et la cadence du primaire appliquée au secondaire. Le banc détecte les deux dernières anomalies avant de reprendre le primaire.
 
 La [suite complète](#stop-el2) a réussi avec **234 contrôles** dont 214 tests unitaires ou d’intégration, sept scénarios QEMU et treize démarrages de Mu. Les onze passages secondaires constituent un test. Les [attentes bornées](audit/mu-secondary.md) ne mesurent aucun délai physique. Les répétitions sur une autre compilation sont exclues du total.
+
+<a name="smc-el2"></a>
+
+## Appels SMC depuis la sonde EFI et attente du CPU 11
+
+Préparer les images et les tables du [profil compilé](#stop-el2). Reconstruire la variante EL2 d’Unicorn, puis remplacer les répertoires par les sorties locales.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --el2
+OB_UC_EL2=1 python3 -B tests/test_mu_secondary.py build/ref.SdBKqs build/mu-profile.x7xmff6l/J614s-lab.fd -v
+OB_UC_EL2=1 python3 -B tests/test_mu_smc.py build/ref.SdBKqs build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+OB_UC_EL2=1 python3 -B tests/test_mu_smc.py build/ref.SdBKqs build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw --stalled
+```
+
+- Les dix essais secondaires incluent trois attentes interrompues par le banc et le témoin SMC #1. Un dépassement de 8 192 tours arrête l’émulation avec l’emplacement SMP et la phase. Les trois tests de panne attendent explicitement cette erreur.
+- Les [deux démarrages Mu](audit/mu-smc.md) exigent les marqueurs série `OB_PSCI_READY` puis `OB_PSCI_PENDING`, une seule demande CPU_ON par démarrage et le retour au shell. Seul le second doit signaler `Time out`. Le test reprend alors le secondaire pour contrôler son écriture tardive.
+
+La [suite complète](#stop-el2) a réussi avec **240 contrôles** dont 218 tests unitaires ou d’intégration, sept scénarios QEMU et quinze démarrages de Mu. Les 43 appels SMC et les répétitions sur la seconde construction ne sont pas ajoutés au total.

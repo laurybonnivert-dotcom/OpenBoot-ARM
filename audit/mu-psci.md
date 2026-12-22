@@ -27,7 +27,7 @@ Les emplacements 8 et 9 restent inutilisés. Un identifiant inconnu, une propri�
 
 ## Limites et prochaine vérification
 
-Le banc simule la disponibilité SMP, l’allocation des verrous, les appels interprocesseurs, la MMU secondaire et la console. Ce premier test observe uniquement l’appel de hv_init_secondary. Le [banc complémentaire](mu-secondary.md) exécute son corps ainsi que les deux commandes SMP en mémoire partagée. Le test n’envoie pas encore un SMC depuis Mu. Il reste à raccorder le vecteur d’exception, vérifier les interruptions, traiter un secondaire qui ne confirme jamais son démarrage et observer des cœurs concurrents. Aucun accès au gestionnaire physique d’alimentation du Mac. Les autres variantes de la puce T6040 restent hors de ce profil.
+Le banc simule la disponibilité SMP, l’allocation des verrous, les appels interprocesseurs, la MMU secondaire et la console. Ce premier test observe uniquement l’appel de hv_init_secondary. Le [banc complémentaire](mu-secondary.md) exécute son corps ainsi que les deux commandes SMP en mémoire partagée. La [sonde du shell Mu](mu-smc.md) exerce désormais le vecteur SMC. Il reste à vérifier les interruptions, traiter un secondaire qui ne confirme jamais son démarrage et observer des cœurs concurrents. Aucun accès au gestionnaire physique d’alimentation du Mac. Les autres variantes de la puce T6040 restent hors de ce profil.
 
 Le compilateur signale toujours une comparaison signée et un chemin sans retour dans la routine amont hv_psci_find_max_off_level. Le profil de laboratoire ne propose pas les commandes de mise hors tension. Vérifier ce chemin avant toute extension à ces commandes.
 

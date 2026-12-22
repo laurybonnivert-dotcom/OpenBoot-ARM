@@ -122,6 +122,10 @@ def launch(vm, console, *, start=CALL, frame=0):
     seen = []
 
     def observe(cpu, address, size, user):
+        if getattr(console, "secondary_slot", None) == cpu.cpr_read(3, 4, 13, 0, 2):
+            # La sonde PSCI surveille séparément le passage du secondaire.
+            require(address != BASE, 'retour du secondaire au début de Mu')
+            return
         if address == BASE:
             check_entry(cpu, frame)
         else:
@@ -141,14 +145,15 @@ def launch(vm, console, *, start=CALL, frame=0):
             vm.hook_del(hook)
 
 
-def main(*, stage2=None):
+def main(*, stage2=None, probe_args=(), console_factory=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
+    require(not console_factory or stage2, 'console PSCI sans traduction EL2')
     profile = getattr(stage2, 'profile', LAB)
     image = load_host(args.ref, profile)
-    app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu], text=True).strip())
+    app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu, *probe_args], text=True).strip())
     disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
     vm = platform_vm(disk, True, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
     relocate(vm, image, profile)
@@ -159,7 +164,7 @@ def main(*, stage2=None):
     prepare(vm, args.fd.read_bytes(), full_start=start != CALL, profile=profile)
     if stage2:
         translation.activate_guest()
-    console = Console(vm)
+    console = console_factory(translation, args.ref, image) if console_factory else Console(vm)
     prefix = getattr(stage2, 'trace_prefix', 'stage2.') if stage2 else 'handoff.'
     log = Path(tempfile.mkdtemp(dir='build', prefix=prefix))/'serial.log'
     try:

@@ -20,11 +20,11 @@ Les [six essais](../tests/test_mu_secondary.py) passent sur le profil t6040-stop
 | Bit WFI absent de la copie de HCR | Le code de m1n1 rétablit le bit avant l’entrée en EL1h. |
 | VTTBR_EL2 nul ou cadence du primaire | Le banc arrête chacun des deux essais avant l’effacement de la cible. La détection repose sur les assertions du test. |
 
-La limite en instructions est imposée par Unicorn. Les boucles observées ne fixent aucun délai maximal. Avant toute récupération, il reste à établir comment isoler un secondaire tardif qui pourrait encore utiliser la pile ou le contexte publié. Il faut aussi tester une panne après acceptation de la seconde commande.
+La limite en instructions est imposée par Unicorn. Les boucles observées ne fixent aucun délai maximal. Avant toute récupération, il reste à établir comment isoler un secondaire tardif qui pourrait encore utiliser la pile ou le contexte publié. Le [banc SMC](mu-smc.md) couvre désormais une panne après acceptation de la seconde commande et distingue trois blocages avant le retour de CPU_ON.
 
 ## Limites du modèle
 
-Le banc appelle directement le gestionnaire PSCI et reprend la boucle secondaire après son réveil initial. Il simule l’envoi et l’acquittement des interruptions interprocesseurs, la MMU hôte du secondaire, la console, `gxf_init` et certains accès aux registres Apple, au vGIC et au minuteur. Les changements de contexte séquentiels ne vérifient ni la cohérence des caches entre cœurs physiques ni le comportement concurrent de Mu. Le passage par le vecteur d’un SMC émis depuis Mu reste à établir.
+Le banc appelle directement le gestionnaire PSCI et reprend la boucle secondaire après son réveil initial. Il simule l’envoi et l’acquittement des interruptions interprocesseurs, la MMU hôte du secondaire, la console, `gxf_init` et certains accès aux registres Apple, au vGIC et au minuteur. Les changements de contexte séquentiels ne vérifient ni la cohérence des caches entre cœurs physiques ni le comportement concurrent de Mu. Le [test depuis Mu](mu-smc.md) exerce le vecteur SMC séparément.
 
 ## Sources et limites de vérification
 

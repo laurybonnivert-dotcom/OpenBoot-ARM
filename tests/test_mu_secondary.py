@@ -48,6 +48,32 @@ def gxf_entry(ref, image):
     return HOST+entry
 
 
+class SmpWatch:
+    """Arrêter le banc si CPU_ON ne rend pas la main au client EFI."""
+
+    def __init__(self, vm, limit=8192):
+        self.limit = limit
+        self.phase = None
+        for off in (p.CALL4, p.WAIT, POLL-4, WAIT_LOOP):
+            vm.hook_add(uni.UC_HOOK_CODE, self.observe, begin=HOST+off, end=HOST+off)
+
+    def observe(self, vm, pc, size, data):
+        if pc-HOST in (p.CALL4, p.WAIT):
+            self.slot, self.spins = vm.reg_read(X0), 0
+            if pc == HOST+p.WAIT:
+                self.phase = 'fin de hv_init_secondary'
+            else:
+                target = vm.reg_read(X0+1)-HOST
+                require(target in (p.INIT_SECONDARY, p.ENTER_SECONDARY), 'commande SMP inconnue')
+                self.phase = 'réception de ' + ('hv_init_secondary' if target == p.INIT_SECONDARY
+                                                 else 'hv_enter_secondary')
+            return
+        require(self.phase, 'attente SMP sans commande')
+        self.spins += 1
+        if self.spins >= self.limit:
+            raise TimeoutError(f'SMP {self.slot} bloqué, {self.phase}')
+
+
 class Secondary(p.Machine):
     @classmethod
     def setUpClass(cls):
@@ -73,6 +99,7 @@ class Secondary(p.Machine):
         self.assertEqual(u64(vm, SECONDARY+12*8), 0xc03)
         self.assertEqual(vm.mem_read(LR_COUNT, 24), bytes([8])+bytes(23))
         vm.mem_write(BASE, struct.pack('<II', 0x91000405, 0xd503201f))
+        self.watch = SmpWatch(vm)
         self.messages = []
         self.entries = []
         for off in (p.FLUSH, p.MMU, SEND, ACK, p.ENTER_SECONDARY, ENTER, ERET):
@@ -115,7 +142,7 @@ class Secondary(p.Machine):
         self.assertIn(vm.reg_read(PC), range(HOST+loop, HOST+loop+length, 4))
         self.check_waiting()
 
-    def pause_request(self, cpu, delay=False):
+    def publish_init(self, cpu):
         vm = self.vm
         self.cpu, self.slot = cpu, p.SLOTS[cpu]
         self.context = (1 << 40) | self.slot
@@ -131,10 +158,24 @@ class Secondary(p.Machine):
         self.until(HOST+p.SMC, HOST+POLL)
         self.assertEqual(u64(vm, self.mailbox+8), 1)
         self.check_waiting()
+
+    def pause_request(self, cpu, delay=False):
+        self.publish_init(cpu)
+        vm = self.vm
         if delay:
             self.blocked(POLL-4, 16, 12000)
+        self.receive_init()
+        self.until(vm.reg_read(PC), HOST+p.WAIT)
+        self.assertEqual(vm.reg_read(X0), self.slot)
+        self.blocked(WAIT_LOOP, 12, 12000 if delay else 120)
+
+    def receive_init(self, fresh=None):
+        vm = self.vm
         primary = vm.context_save()
         try:
+            if fresh is not None:
+                vm.context_restore(fresh)
+                vm.ctl_flush_tb()
             # Reprendre la boucle SMP du secondaire après le réveil initial.
             vm.cpr_write(*p.TPIDR, self.slot)
             vm.reg_write(SP, self.stack)
@@ -146,9 +187,6 @@ class Secondary(p.Machine):
         finally:
             vm.context_restore(primary)
             vm.ctl_flush_tb()
-        self.until(vm.reg_read(PC), HOST+p.WAIT)
-        self.assertEqual(vm.reg_read(X0), self.slot)
-        self.blocked(WAIT_LOOP, 12, 12000 if delay else 120)
 
     def check_waiting(self):
         self.assertEqual(self.messages, [(self.slot, HOST+p.INIT_SECONDARY, SECONDARY, 0, 0, 0)])
@@ -218,11 +256,8 @@ class Secondary(p.Machine):
             vm.context_restore(primary)
             vm.ctl_flush_tb()
 
-    def finish_request(self, secondary):
+    def receive_launch(self, secondary):
         vm = self.vm
-        self.check_waiting()
-        self.assertEqual(vm.cpr_read(*p.TPIDR), 0)
-        self.until(vm.reg_read(PC), HOST+POLL)
         self.assertEqual(len(self.messages), 2)
         slot, entry, launch, *rest = self.messages[1]
         self.assertEqual((slot, entry, launch, rest),
@@ -242,9 +277,20 @@ class Secondary(p.Machine):
             self.assertEqual(u64(vm, self.mailbox+8), 3)
             # La valeur attendue de X5 doit provenir de l'addition en EL1.
             vm.reg_write(X0+5, 0)
-            accepted = vm.context_save()
+            return vm.context_save()
+        finally:
             vm.context_restore(primary)
             vm.ctl_flush_tb()
+
+    def finish_request(self, secondary):
+        vm = self.vm
+        self.check_waiting()
+        self.assertEqual(vm.cpr_read(*p.TPIDR), 0)
+        self.until(vm.reg_read(PC), HOST+POLL)
+        accepted = self.receive_launch(secondary)
+        slot = self.slot
+        primary = vm.context_save()
+        try:
             vm.emu_start(vm.reg_read(PC), STOP, count=100000)
             self.assertEqual(vm.reg_read(PC), STOP)
             self.assertEqual(vm.reg_read(X0), 1)
@@ -267,6 +313,26 @@ class Secondary(p.Machine):
         self.assertEqual(u64(vm, RESULT), 0)
         self.stage.check_text()
 
+    def test_other_smc_ignored(self):
+        # SMC #1 doit suivre le traitement normal des traps par Unicorn.
+        vm = self.vm
+        exceptions = []
+
+        def stop(cpu, number, data):
+            exceptions.append((number, cpu.reg_read(PC)))
+            cpu.emu_stop()
+
+        vm.hook_add(uni.UC_HOOK_INTR, stop)
+        vm.mem_write(BASE, struct.pack('<I', 0xd4000023))
+        vm.reg_write(X0, p.VERSION)
+        vm.reg_write(X0+4, BASE)
+        vm.ctl_flush_tb()
+        vm.emu_start(HOST+ENTER, STOP, count=10000)
+        self.assertEqual(exceptions, [(12, BASE)])  # EXCP_HYP_TRAP
+        self.assertEqual(vm.reg_read(PS) & 31, 5)
+        self.assertEqual(vm.reg_read(X0), p.VERSION)
+        self.assertFalse(self.messages)
+
     def test_all_secondaries(self):
         for cpu in range(1, 12):
             with self.subTest(cpu=cpu):
@@ -287,6 +353,37 @@ class Secondary(p.Machine):
         self.vm.mem_write(other+16, bytes(8))
         self.blocked(WAIT_LOOP, 12, 12000)
         self.assertEqual(u64(self.vm, self.mailbox+16), HOST+p.INIT_SECONDARY)
+
+    def expect_timeout(self, phase):
+        vm = self.vm
+        with self.assertRaisesRegex(TimeoutError, f'SMP {self.slot} bloqué, {phase}'):
+            vm.emu_start(vm.reg_read(PC), STOP, count=50000)
+        self.assertEqual(self.watch.spins, self.watch.limit)
+        self.assertEqual(u64(vm, RESULT), p.ON64)
+        self.assertEqual(vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))
+        self.assertFalse(self.entries)
+
+    def test_init_not_accepted(self):
+        self.publish_init(8)
+        self.expect_timeout('réception de hv_init_secondary')
+        self.check_waiting()
+
+    def test_init_not_finished(self):
+        self.pause_request(9)
+        self.expect_timeout('fin de hv_init_secondary')
+        self.check_waiting()
+
+    def test_launch_not_accepted(self):
+        self.pause_request(11)
+        self.initialize_secondary()
+        vm = self.vm
+        self.until(vm.reg_read(PC), HOST+POLL)
+        self.expect_timeout('réception de hv_enter_secondary')
+        # La seconde publication a déjà inscrit le CPU dans le masque invité.
+        self.assertEqual(u64(vm, IN_GUEST), self.mask | 1 << self.slot)
+        self.assertEqual(vm.mem_read(STARTED+self.slot, 1), b'\x01')
+        self.assertEqual(u64(vm, self.mailbox+16), HOST+p.ENTER_SECONDARY)
+        self.assertEqual(len(self.messages), 2)
 
     def test_wfi_restored(self):
         self.vm.mem_write(SECONDARY, struct.pack('<Q', self.stage.guest_hcr & ~(1 << 13)))

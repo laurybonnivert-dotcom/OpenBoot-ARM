@@ -28,8 +28,8 @@ def u64(vm, addr):
     return struct.unpack('<Q', vm.mem_read(addr, 8))[0]
 
 
-def check_lock(vm, locked):
-    require(u64(vm, IN_GUEST) == int(not locked), 'masque des CPU invités')
+def check_lock(vm, locked, mask=1):
+    require(u64(vm, IN_GUEST) == (0 if locked else mask), 'masque des CPU invités')
     require(struct.unpack('<qi', vm.mem_read(BHL, 12)) == (LOCKED if locked else UNLOCKED),
             'verrou hyperviseur')
 
@@ -80,6 +80,7 @@ class Host:
 
 class Sync(Remap):
     trace_prefix = 'sync.'
+    final_mask = 1
     cpu_model = arm.UC_CPU_ARM64_MAX
 
     def install_handler(self):
@@ -112,7 +113,7 @@ class Sync(Remap):
         require(self.host.seen == REGS.keys(), 'chemin des registres EL2 incomplet')
         for hook in self.host.hooks:
             self.vm.hook_del(hook)
-        check_lock(self.vm, False)
+        check_lock(self.vm, False, self.final_mask)
         print('hv_exc_sync → verrou → réparation → hv_handle_dabort → ELR vérifié → déverrouillage')
 
 
