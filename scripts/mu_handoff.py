@@ -122,7 +122,7 @@ def launch(vm, console):
             vm.hook_del(hook)
 
 
-def main():
+def main(*, stage2=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
@@ -132,9 +132,15 @@ def main():
     disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
     vm = platform_vm(disk, True)
     relocate(vm, image)
+    if stage2:
+        translation = stage2(vm)
+        translation.build()
     prepare(vm, args.fd.read_bytes())
+    if stage2:
+        translation.activate_guest()
     console = Console(vm)
-    log = Path(tempfile.mkdtemp(dir='build', prefix='handoff.'))/'serial.log'
+    prefix = 'stage2.' if stage2 else 'handoff.'
+    log = Path(tempfile.mkdtemp(dir='build', prefix=prefix))/'serial.log'
     try:
         launch(vm, console)
     finally:
@@ -151,6 +157,8 @@ def main():
     hob = pointer(b'HOBLIST address in DXE = ')
     print('ACPI', live_tables(vm.mem_read, rsdp, tables(args.acpi, True), True))
     print('HOB', check_stacks(resources(vm.mem_read, hob), True))
+    if stage2:
+        translation.verify_guest()
     print('m1n1 EL2h → ERET → Mu EL1h → shell → sonde ACPI → shell OK')
 
 

@@ -87,3 +87,7 @@ Ajout d’une sixième source optionnelle au profil Mu, de deux tests de régres
 ## 22 décembre · premier transfert assisté m1n1 → Mu en émulation
 
 Exécution de la relocalisation, du calcul des adresses et de la séquence finale de hv_start dans le binaire m1n1 T6040 de laboratoire. Passage EL2h → EL1h par ERET, lancement du shell et contrôle ACPI via la liaison série. Ajout de huit tests et d’un démarrage, soit 121 contrôles réussis. La traduction de second niveau reste désactivée.
+
+## 22 décembre · Mu avec traduction mémoire de second niveau
+
+Exécution de hv_pt_init et hv_map_hw dans le binaire de laboratoire, redirection de la première page ADT et contrôle de la fenêtre basse. Les tests de lecture, d’écriture et d’exécution hors plage observent les exceptions attendues. Le shell charge la sonde ACPI avec la traduction active. La suite passe de 121 à 133 contrôles réussis.

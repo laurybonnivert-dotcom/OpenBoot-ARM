@@ -31,6 +31,7 @@ for profile in j313 t6040-lab; do
             python3 -B tests/test_affinity.py "$out"
             if [ -n "${2:-}" ]; then
                 python3 -B tests/test_arm64.py "$2" "$out" -v
+                python3 -B tests/test_mu_stage2.py "$2" -v
                 app=$(sh scripts/efi-probe.sh "$tree" "$out")
                 echo "$app"
                 (cd "$(dirname "$app")" && shasum -a 256 -c ../../audit/efi-probe.sha256)
@@ -45,6 +46,7 @@ for profile in j313 t6040-lab; do
                 if [ -n "${2:-}" ]; then
                     python3 -B tests/test_mu_handoff.py "$2" "$tree" "$OB_MU_UART" -v
                     python3 -B scripts/mu_handoff.py "$2" "$tree" "$OB_MU_UART" "$out"
+                    python3 -B scripts/mu_stage2.py "$2" "$tree" "$OB_MU_UART" "$out"
                 fi
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then

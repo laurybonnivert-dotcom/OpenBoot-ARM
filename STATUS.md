@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 121 contrôles réussis. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 133 contrôles réussis. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -70,4 +70,8 @@ Le profil optionnel `--uart` corrige le retour de SerialPortWrite et préserve l
 
 ## Transfert assisté m1n1 → Mu
 
-Le [banc de transfert](audit/mu-handoff.md) passe des dernières instructions de hv_start à Mu via hv_enter_guest et ERET sur un seul cœur émulé. Le shell charge la sonde EFI sur commande et revient à son invite. Les douze réservations et les tables ACPI sont contrôlées dans la même exécution. Le banc fournit encore les données initiales et la mémoire invitée. Le lancement complet de m1n1, la traduction mémoire de second niveau et le paquet Mu propre au T6040 restent à réaliser.
+Le [banc de transfert](audit/mu-handoff.md) passe des dernières instructions de hv_start à Mu via hv_enter_guest et ERET sur un seul cœur émulé. Le shell charge la sonde EFI sur commande et revient à son invite. Les douze réservations et les tables ACPI sont contrôlées dans la même exécution. Le banc fournit encore les données initiales et la mémoire invitée. Le lancement complet de m1n1 et le paquet Mu propre au T6040 restent à réaliser.
+
+## Traduction mémoire de second niveau
+
+Dans un [scénario distinct](audit/mu-stage2.md), les tables construites par m1n1 sont actives pendant le transfert vers Mu et le test interactif. Le banc observe les accès à une page redirigée et le refus des accès hors plage. Il remplace encore l’allocateur de tables et la sortie de débogage de m1n1, puis retire ces deux interceptions avant le transfert. L’initialisation complète de l’hyperviseur, le traitement des fautes EL2 et les interruptions matérielles restent à valider.
