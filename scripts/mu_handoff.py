@@ -139,7 +139,7 @@ def main(*, stage2=None):
     if stage2:
         translation.activate_guest()
     console = Console(vm)
-    prefix = 'stage2.' if stage2 else 'handoff.'
+    prefix = getattr(stage2, 'trace_prefix', 'stage2.') if stage2 else 'handoff.'
     log = Path(tempfile.mkdtemp(dir='build', prefix=prefix))/'serial.log'
     try:
         launch(vm, console)

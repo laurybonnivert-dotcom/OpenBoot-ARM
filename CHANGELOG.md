@@ -91,3 +91,7 @@ Exécution de la relocalisation, du calcul des adresses et de la séquence final
 ## 22 décembre · Mu avec traduction mémoire de second niveau
 
 Exécution de hv_pt_init et hv_map_hw dans le binaire de laboratoire, redirection de la première page ADT et contrôle de la fenêtre basse. Les tests de lecture, d’écriture et d’exécution hors plage observent les exceptions attendues. Le shell charge la sonde ACPI avec la traduction active. La suite passe de 121 à 133 contrôles réussis.
+
+## 22 décembre · reprise après une faute de traduction EL2
+
+Ajout d’une variante locale d’Unicorn, d’un gestionnaire AArch64 de laboratoire et de douze tests. Le septième démarrage Mu vérifie le retour à l’instruction de lecture, la conservation du contexte et le shell après la sonde ACPI. Les 146 contrôles réussissent en configuration complète. Les images du firmware restent inchangées.

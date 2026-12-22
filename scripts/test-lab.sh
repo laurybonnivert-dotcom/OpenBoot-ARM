@@ -11,6 +11,12 @@ if [ -n "${OB_MU_UART:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
     echo "OB_MU_UART exige le FD témoin OB_MU_FD" >&2
     exit 2
 fi
+if [ "${OB_MU_RETRY:-0}" = 1 ]; then
+    if [ -z "${OB_MU_UART:-}" ] || [ -z "${2:-}" ] || [ ! -f cache/uc-el2/out/libunicorn.2.dylib ]; then
+        echo "OB_MU_RETRY exige OB_MU_UART, la référence m1n1 et sh scripts/build-emulator.sh --el2" >&2
+        exit 2
+    fi
+fi
 sh scripts/test.sh
 python3 -B tests/test_contract.py
 python3 -B tests/test_upstream_irq.py -v
@@ -47,6 +53,10 @@ for profile in j313 t6040-lab; do
                     python3 -B tests/test_mu_handoff.py "$2" "$tree" "$OB_MU_UART" -v
                     python3 -B scripts/mu_handoff.py "$2" "$tree" "$OB_MU_UART" "$out"
                     python3 -B scripts/mu_stage2.py "$2" "$tree" "$OB_MU_UART" "$out"
+                    if [ "${OB_MU_RETRY:-0}" = 1 ]; then
+                        OB_UC_EL2=1 python3 -B tests/test_mu_retry.py "$2" -v
+                        OB_UC_EL2=1 python3 -B scripts/mu_retry.py "$2" "$tree" "$OB_MU_UART" "$out"
+                    fi
                 fi
             fi
             if [ "${OB_QEMU:-0}" = 1 ]; then
