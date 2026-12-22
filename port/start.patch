@@ -1,0 +1,47 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -422,3 +422,5 @@
++#include "start_adt.h"
++
+ void hv_start(void *entry, u64 regs[4])
+ {
+     if (boot_cpu_idx == -1) {
+@@ -503,5 +505,5 @@
+
+     //map the address of the (EL2) ADT to a fixed location so EL1 can patch it
+-    hv_map_hw(adt_base, (u64)adt, ALIGN_UP(cur_boot_args.devtree_size, SZ_16K));
++    ob_publish_adt(adt_base, (u64)adt, ALIGN_UP(cur_boot_args.devtree_size, SZ_16K));
+
+     hv_enter_guest(regs[0], regs[1], regs[2], regs[3], entry);
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -21,3 +21,4 @@
+ #include "hv.h"
++#include "topology.h"
+ #include "hv_runtime_diag.h"
+ #include "hv_diag.h"
+@@ -1777,5 +1778,6 @@
+     uint64_t mpidr_val;
+     uint64_t gicr_typer;
+-    mpidr_val = smp_get_mpidr(cpu_num);
++    int slot = chip_id == T6040 ? ob_host_cpu(cpu_num) : cpu_num;
++    mpidr_val = slot < 0 ? 0 : smp_get_mpidr(slot);
+     //
+     // Affinity level 3 is always 0.
+@@ -2383,4 +2385,10 @@
+     switch(chip_id) {
++        case T6040:
++            dist_base = DIST_BASE_42_BIT;
++            redist_base = REDIST_BASE_42_BIT;
++            its_base = ITS_BASE_42_BIT;
++            num_cpus = OB_VCPUS;
++            break;
+         case T8103:
+         case T8112:
+             dist_base = DIST_BASE_36_BIT;
+@@ -2469,3 +2477,5 @@
+     return;
+ #endif //ENABLE_VGIC_MODULE
+ }
++
++#include "topology.c"

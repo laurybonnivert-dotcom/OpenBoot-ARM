@@ -2,20 +2,21 @@
 import struct
 
 from mu_boot import require, uni
-from mu_handoff import HOST, QUARANTINE, main
+from mu_handoff import HOST, Profile, QUARANTINE, main
 from mu_sync import Host, PMCR, READ_BIT, Sync, u64
 
 ACTIVE, OBSERVED = HOST+QUARANTINE, HOST+0x109f48
 ARMED, STATUS = HOST+0x11fd98, HOST+0x11fd90
-RETRY = HOST+0x76a80
-STOP_REGS = {0x76a4c: PMCR, 0x76a68: PMCR ^ READ_BIT}
+RETRY = HOST+0x76c34
+STOP_REGS = {0x76c00: PMCR, 0x76c1c: PMCR ^ READ_BIT}
 TEXT_SIZE = 0x78000
 
 
 class Linked(Sync):
     trace_prefix = 'linked.'
-    profile = ('audit/t6040-stop.sha256', 0x8ba78, 0x90fc8)
-    handler = HOST+0x769ac
+    profile = Profile('audit/t6040-stop.sha256', 0x8ba80, 0x90fd0, 0x59be4, 0x43418,
+                      0x63610, 0x6a8bc, 0x5f678, 0x46144)
+    handler = HOST+0x76b60
     seed_guest = True
 
     def __init__(self, vm):
@@ -29,7 +30,7 @@ class Linked(Sync):
 
     def install_handler(self, *, arm=True, retry=False):
         self.host = Host(self.vm, target=self.handler, extra_regs=STOP_REGS,
-                         seed_guest=self.seed_guest)
+                         seed_guest=self.seed_guest, profile=self.profile)
         require(self.vm.mem_read(ARMED, 4) == bytes(4) and self.progress() == 0,
                 'état initial du banc EL2')
         if arm:

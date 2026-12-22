@@ -2,11 +2,10 @@
 import struct
 
 from mu_boot import ADT, END, GIC36, PCI, RAM, UART, arm, require, uni
-from mu_handoff import HOST, RESULT, call, main
+from mu_handoff import HOST, LAB, RESULT, call, main
 
 # Offsets de la même image de laboratoire contrôlée par mu_handoff.load_host.
 INIT, MAP, LEAF, TRANSLATE = 0x1c854, 0x1cd1c, 0x1d33c, 0x1d40c
-SNAPSHOT, ALLOC, PRINT = 0x63578, 0x6a824, 0x5f5e0
 PAGE, BLOCK = 0x4000, 0x2000000
 POOL, LIMIT = HOST+0x1000000, HOST+0x1400000
 LOW, BACKING, LENGTH = 0x100000, 0x8a0100000, 0x3ff00000
@@ -19,6 +18,8 @@ VTTBR = (3, 4, 2, 1, 0)
 
 
 class Stage2:
+    profile = LAB
+    translation_ready = False
     guest_hcr = (1 << 31) | 1
 
     def __init__(self, vm):
@@ -28,12 +29,15 @@ class Stage2:
         vm.mem_map(POOL, LIMIT-POOL)
         # L’allocateur et la console de l’hôte m1n1 ne sont pas initialisés.
         self.hooks = [vm.hook_add(uni.UC_HOOK_CODE, self.service, begin=HOST+f, end=HOST+f)
-                      for f in (ALLOC, PRINT)]
-        call(vm, INIT)
+                      for f in (self.profile.alloc, self.profile.debug)]
+        self.initialize()
+
+    def initialize(self):
+        call(self.vm, INIT)
         self.check_registers(False)
 
     def service(self, vm, address, size, data):
-        if address == HOST+ALLOC:
+        if address == HOST+self.profile.alloc:
             require(vm.reg_read(arm.UC_ARM64_REG_X0) == vm.reg_read(arm.UC_ARM64_REG_X1) == PAGE,
                     'taille ou alignement de table')
             require(self.cursor+PAGE <= LIMIT, 'réserve de tables épuisée')
@@ -58,7 +62,7 @@ class Stage2:
 
     def snapshot(self):
         # Structure hv_stage2_mapping de 40 octets, enregistrement par m1n1.
-        require(call(self.vm, SNAPSHOT, RESULT, 128, RESULT+0x1800) == 1, 'journal stage 2')
+        require(call(self.vm, self.profile.snapshot, RESULT, 128, RESULT+0x1800) == 1, 'journal stage 2')
         n, = struct.unpack('<Q', self.vm.mem_read(RESULT+0x1800, 8))
         require(n <= 128, 'taille du journal stage 2')
         return list(struct.iter_unpack('<4QI4x', self.vm.mem_read(RESULT, n*40)))
@@ -91,11 +95,12 @@ class Stage2:
         require(self.leaf(LOW_END-1) == (LOW_TAIL | 0x7fd, 25), 'bloc bas')
 
     def enable(self):
-        self.check_registers(False)
+        self.check_registers(self.translation_ready)
         for hook in self.hooks:
             self.vm.hook_del(hook)
         self.hooks.clear()
-        self.vm.cpr_write(*HCR, self.guest_hcr)
+        if not self.translation_ready:
+            self.vm.cpr_write(*HCR, self.guest_hcr)
         self.vm.ctl_flush_tb()
         self.check_registers(True)
 

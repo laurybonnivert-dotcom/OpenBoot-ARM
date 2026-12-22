@@ -2,15 +2,14 @@
 import struct
 
 from mu_boot import arm, require, uni
-from mu_handoff import HOST, main
+from mu_handoff import HOST, LAB, main
 from mu_remap import Remap
 from mu_retry import (BRANCH, DISPATCH, FAULT_PC, HANDLER, RETURN, VECTOR,
                       bl, compile_handler, load_handler)
-from mu_stage2 import PRINT
 
 # Décalages du binaire vérifié dans load_host. Les symboles ELF ont un biais de 0x4000.
 CALL_ABORT, ABORT = HOST+0x1ffb4, HOST+0x1d684
-PROXY, KICK, EXIT = HOST+0x1f06c, HOST+0x460ac, HOST+0x22d18
+PROXY, EXIT = HOST+0x1f06c, HOST+0x22d18
 BHL, IN_GUEST = HOST+0xf6e40, HOST+0x109540
 UNLOCKED = (-1, 0)
 LOCKED = (0, 1)
@@ -36,7 +35,7 @@ def check_lock(vm, locked):
 
 
 class Host:
-    def __init__(self, vm, code=None, *, target=ABORT, extra_regs=None, seed_guest=True):
+    def __init__(self, vm, code=None, *, target=ABORT, extra_regs=None, seed_guest=True, profile=LAB):
         self.shadow = {PMCR: 1, TIMER: 0}
         self.hooks = []
         self.seen = set()
@@ -47,7 +46,7 @@ class Host:
             pc = HOST+offset
             require(vm.mem_read(pc, 4) == struct.pack('<I', opcode), 'instruction système inattendue')
             self.hooks.append(vm.hook_add(uni.UC_HOOK_CODE, self.system, opcode, begin=pc, end=pc))
-        for pc in (HOST+PRINT, KICK):
+        for pc in (HOST+profile.debug, HOST+profile.kick):
             self.hooks.append(vm.hook_add(uni.UC_HOOK_CODE, self.quiet, begin=pc, end=pc))
         if code is not None:
             require(target == ABORT, 'double installation du gestionnaire')

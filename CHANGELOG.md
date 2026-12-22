@@ -119,3 +119,7 @@ Le [profil compilé](audit/mu-stop.md) restaure les traductions avant de décide
 ## 22 décembre · transfert depuis l’entrée de hv_start
 
 Le [banc de démarrage](audit/mu-start.md) exécute hv_start depuis son entrée, initialise les structures du vGIC avec des paramètres synthétiques et vérifie la séparation des deux ADT. Onze tests et un démarrage de Mu supplémentaires portent la suite à 200 contrôles. Le README identifie la configuration T6040 manquante dans le vGIC et le contrôle du retour de hv_map_hw à intégrer dans m1n1.
+
+## 22 décembre · vGIC T6040 et initialisation de l’hyperviseur
+
+Le profil t6040-stop configure les bases et les douze affinités du vGIC, vérifie la publication de l’ADT hôte et met le CPU en quarantaine en cas d’erreur. Le [parcours depuis hv_init](audit/mu-init.md) atteint le shell de Mu en émulation avec les services de plateforme simulés. Les images du profil ont été reconstruites et leurs empreintes mises à jour. Treize tests supplémentaires et un démarrage de Mu portent la suite à 214 contrôles.
