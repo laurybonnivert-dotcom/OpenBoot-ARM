@@ -22,7 +22,8 @@ if [ "$profile" = t6040-lab ] || [ "$profile" = t6040-stop ]; then
     if [ "$profile" = t6040-stop ]; then
         git apply --directory="$out/m1n1_windows" port/el2_stop.patch
         git apply --directory="$out/m1n1_windows" port/start.patch
-        cp port/start_adt.h port/topology.h port/topology.c "$out/m1n1_windows/src/"
+        git apply --directory="$out/m1n1_windows" port/psci.patch
+        cp port/psci_t6040.h port/start_adt.h port/topology.h port/topology.c "$out/m1n1_windows/src/"
         cp port/el2_stop.h port/el2_restore.h port/el2_slot.h port/el2_retry.c "$out/m1n1_windows/src/"
     fi
 fi
