@@ -1,31 +1,68 @@
-# OpenBoot ARM · v0.2 en cours
+# OpenBoot ARM
 
-Mise à jour après clonage : voir audit/local.md pour les vérifications locales qui remplacent les constats Web initiaux.
+OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-Recherche sur le démarrage de Windows 11 Pro ARM64 indépendamment de macOS sur Mac16,8. Hypothèse de travail : initialisation Apple par m1n1, couche EL2 présentant un GIC virtuel, firmware Mu et tables ACPI adaptées, puis Windows PE. Aucun installeur disponible.
+**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 146 contrôles réussis**
 
-Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md). Lancer `sh scripts/test.sh` pour reproduire les contrôles locaux sans réseau. Les sources originales sont dans port et scripts. Les analyses de tiers sont dans audit.
+Le prototype atteint le **shell UEFI en émulation**. Après une faute mémoire provoquée pendant le démarrage de Mu, un gestionnaire expérimental de l’hyperviseur restaure la page manquante. Mu reprend la lecture, lance la sonde ACPI sur commande série et revient au shell.
 
-- [Windows et dépendances](audit/windows.md)
-- [Trois lignées de m1n1](audit/m1n1.md)
-- [Firmware et pilotes NT](audit/nt.md)
-- [Autres projets](audit/others.md)
-- [Matériel](HARDWARE.md), [tests](TESTS.md), [licences](LICENSES.md), [suite](TODO.md), [jalons](ROADMAP.md), [journal](CHANGELOG.md), [consignes](AGENTS.md)
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 sur **un seul cœur émulé**. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
 
-## Branches et intégration
+[État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
-`main` conserve les jalons validés avec Laury. [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) rassemble les étapes testées. Chaque tâche évolue dans sa propre branche jusqu’à sa validation technique. Le détail du processus figure dans [AGENTS.md](AGENTS.md).
+## État actuel
 
-## Banc de test ARM64
+| Composant | Résultat observé | Limite actuelle |
+|---|---|---|
+| [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc commence à la [fin de hv_start](audit/mu-handoff.md). L’initialisation complète reste à exécuter. |
+| [Mémoire et exceptions EL2](audit/mu-retry.md) | Les [tables de second niveau](audit/mu-stage2.md) sont actives. Après restauration d’une page de 16 Kio de l’arbre matériel Apple (ADT), ERET relance la même instruction avec son contexte intact. | Une seule lecture connue est récupérable. Le banc adapte Unicorn et deux instructions de la copie RAM de m1n1. Une écriture, un refus de permission ou une seconde faute arrêtent le test. |
+| [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Les interruptions du minuteur sont injectées par le banc. Le firmware propre au T6040 reste à construire. |
+| [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze cœurs ne sont pas encore lancés ensemble sous Mu. Le contrôleur Apple AICv3 reste à intégrer. |
 
-La [procédure complète](BUILD.md) exécute 109 contrôles avec les deux images Mu et QEMU. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+## Plan d’avancement
 
-La [sonde UEFI ARM64](audit/efi-probe.md) vérifie que le profil ACPI à douze cœurs est lisible depuis une table système synthétique. Le volume de diagnostic est non amorçable.
+Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ouvert jusqu’à validation de son critère sur le profil visé.
 
-[Premier démarrage EDK2 générique](audit/qemu.md) sur une VM ARM64. Trois essais supplémentaires vérifient la publication et le retrait des tables de test, y compris après interruption. Le démarrage de Mu pour T6040 reste à démontrer.
+| Version | État | Critère de passage |
+|---|---|---|
+| 0.1 | Réalisé | Environnement initial et archive historique séparée. |
+| 0.2 | En cours | Finaliser l’audit et reproduire les compilations de référence avec les dépendances épinglées. |
+| 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
+| 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
+| 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
+| 0.6 | À faire | Démarrer WinPE ARM64 en simulation depuis un disque virtuel. |
+| 0.7 | À faire | OpenBoot ARM vise à démarrer Windows 11 Pro ARM64. |
+| 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
+| 0.9 | À faire | Activer et tester l’accélération graphique. |
+| 1.0 | À faire | Proposer un assistant graphique d’installation. |
 
-Quatre scénarios PSCI complètent les trois démarrages UEFI. Ils vérifient la livraison par vecteur IRQ entre vCPU, la détection d’un cœur manquant, d’un mauvais routage et d’une inversion de priorité. Voir la [comparaison avec les projets existants](audit/interrupts.md).
+## À déboguer
 
-## Premier shell Mu en émulation
+| Problème observé | Conséquence | Vérification attendue |
+|---|---|---|
+| [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
+| [Indexation des CPU](audit/topology.md) | Les identifiants matériels passent de 7 à 10. L’indexation directe produit quatre erreurs sur douze. Une affinité inconnue peut être confondue avec le cœur 0. | Intégrer la conversion testée, contrôler les identifiants MPIDR réels et vérifier le routage dans les deux sens. |
+| [Journal des traductions](audit/mu-stage2.md) | Le champ `pa` conserve les bits d’attributs `0x7fc`. La traduction exécutée par le processeur émulé est correcte. | Vérifier les lecteurs du journal pour qu’ils distinguent l’adresse physique des attributs. |
 
-Le [banc Mu](audit/mu-boot.md) compare le témoin J313, sa variante ACPI et le profil recompilé sur un CPU émulé. Seul le profil recompilé réserve les douze zones de mémoire du modèle. Le shell charge une application EFI depuis un disque virtuel. Voir [la procédure](BUILD.md). Aucun changement du démarrage du Mac.
+## Prochaines étapes techniques
+
+1. **Tester le changement de page à chaud.** Lire une page, changer sa destination et invalider le cache de traduction (TLB). Vérifier que la lecture suivante voit la nouvelle valeur et que l’ancienne page reste intacte.
+2. **Intégrer le gestionnaire de m1n1.** Rejouer le scénario avec `hv_exc_sync`, contrôler les refus et avancer le point de départ du banc jusqu’à l’initialisation de l’hyperviseur.
+3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
+4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
+
+## Reproduire les contrôles
+
+Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hôte de développement.
+
+```sh
+sh scripts/test.sh
+```
+
+La dernière suite complète, pour le code intégré dans [03b858a](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/commit/03b858a2444e5fa7af13e03c984d16e2fadec403), compte **132 tests unitaires ou d’intégration, 7 scénarios QEMU et 7 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), puis suivre la [procédure EL2](TESTS.md#reprise-el2) avec `OB_MU_RETRY=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
+
+## Références et suivi
+
+- [Matériel](HARDWARE.md) · [Vérifications locales](audit/local.md) · [Windows et dépendances](audit/windows.md) · [Lignées de m1n1](audit/m1n1.md) · [Firmware et pilotes NT](audit/nt.md) · [Autres projets](audit/others.md) · [Licences](LICENSES.md)
+- Les sources du projet se trouvent dans [port](port/) et [scripts](scripts/). Les [analyses](audit/) précisent les révisions, les conditions d’essai et leurs limites.
+- `develop` rassemble les étapes testées. `main` conserve les jalons validés avec Laury. Les [consignes du projet](AGENTS.md) encadrent les fusions et les essais matériels.

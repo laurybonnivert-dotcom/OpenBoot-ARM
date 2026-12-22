@@ -1,4 +1,8 @@
-# Tests du 21 décembre 2026
+# Tests d’OpenBoot ARM
+
+La [suite complète avec reprise EL2](#reprise-el2) compte 146 contrôles au 22 décembre 2026. Les sections précédant cette procédure retracent les configurations successives. Les résultats de chaque étape incluent des essais antérieurs et ne s’additionnent pas.
+
+## Tests du 21 décembre 2026
 
 `sh scripts/test.sh` reconstruit les objets puis lance neuf tests réussis.
 
@@ -129,6 +133,8 @@ python3 -B scripts/mu_stage2.py build/ref.Kk25Pv build/mu.anrejl4x build/mu-prof
 Onze tests contrôlent la lecture et l’écriture avec ou sans traduction, les trois refus d’accès, le retrait d’une page avant le transfert, la subdivision d’un bloc, les bornes, les paramètres invalides, le journal m1n1 et le rejet d’un VTCR_EL2 incohérent. Le sixième démarrage Mu vérifie le transfert après déplacement de la première page ADT, la fenêtre basse, les réservations HOB, les tables ACPI, la commande série et le retour au shell.
 
 Les 133 contrôles passent avec la configuration complète, soit 120 tests unitaires ou d’intégration, sept scénarios QEMU et six démarrages de Mu.
+
+<a name="reprise-el2"></a>
 
 ## Reprise après une faute de second niveau · 22 décembre 2026
 
