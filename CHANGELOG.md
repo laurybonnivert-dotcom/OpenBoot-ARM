@@ -79,3 +79,7 @@ Exécution du FD J313 dans Unicorn avec MMU active. Variante temporaire à douze
 ## 22 décembre · profil Mu recompilé pour le laboratoire J614sAP
 
 Correction des noms ADT discontinus et génération de cinq sources Mu pour douze cœurs et trois clusters. Compilation dans une copie isolée de la VM de référence, puis exécution directe du résultat sous Unicorn. Lecture des ressources HOB et comparaison avec le témoin à huit réservations. Les 109 contrôles passent. Aucun déploiement matériel.
+
+## 22 décembre · variante UART de laboratoire
+
+Ajout d’une sixième source optionnelle au profil Mu, de deux tests de régression et d’un essai de saisie par UART avec interruption simulée. La construction de l’image a réussi. Le résultat de la saisie reste à mesurer.

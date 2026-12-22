@@ -63,3 +63,7 @@ Le FD de repli J313 et sa variante ACPI J614s de laboratoire atteignent le shell
 ## Profil J614sAP compilé depuis les sources
 
 Le [profil de laboratoire](audit/mu-boot.md) transmet à DXE douze réservations de mémoire synthétiques au lieu de huit. Le contrôle vérifie directement les ressources HOB pour les nœuds cpu0 à cpu7 et cpu10 à cpu13. Les tables actives du FD recompilé correspondent aux références sans substitution en mémoire. Un seul cœur exécute Mu. La saisie ConIn, la transition m1n1 vers Mu et le démarrage physique du T6040 restent ouverts.
+
+## Console série Mu · compilation terminée
+
+Le profil optionnel `--uart` corrige le retour de SerialPortWrite et préserve le masque IRQ. La reconstruction AArch64 a réussi et les empreintes des copies Linux et macOS concordent. La [vérification interactive sous Unicorn](audit/mu-uart.md) reste à exécuter. Aucun essai Windows ni déploiement sur le Mac.
