@@ -1,6 +1,6 @@
 # OpenBoot ARM · 22 décembre 2026
 
-v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 32 contrôles locaux et 11 tests en émulation ARM64 réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
+v0.2 en cours, premiers travaux v0.3. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 32 contrôles locaux et 17 tests en émulation ARM64 réussis. Aucun démarrage simulé ou physique. Aucun firmware Mu ou Windows déployé.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -27,3 +27,7 @@ Quatre fonctions du binaire m1n1 et les routines du modèle de laboratoire ont �
 ## Interruptions entre vCPU
 
 Le modèle de sélection SGI a passé quatre tests supplémentaires en émulation. Il sépare les identifiants invités et matériels, exclut les cœurs hors ligne et traite les diffusions. Le branchement à la file d’interruptions de m1n1 reste à étudier.
+
+## Routage et acquittement
+
+Les [tests en mémoire](audit/interrupts.md) confirment que le binaire du fork ne programme aucune affinité pour un AIC v3. Le décodage IROUTER et la mise en attente SGI expérimentale restent dans le laboratoire. Huit routines du prototype sont maintenant exécutées en émulation. Aucun changement de routage sur le Mac.

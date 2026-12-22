@@ -41,3 +41,7 @@ Les 32 contrôles existants et sept essais Unicorn passent sur les deux compilat
 ## Sélection SGI · 22 décembre 2026
 
 43 tests au total avec la commande complète de BUILD.md. Les quatre nouveaux essais AArch64 couvrent 90 listes ciblées (trois clusters, quinze masques non vides et deux numéros d’interruption), les douze émetteurs en diffusion, les cœurs hors ligne et les entrées invalides ou sans destinataire. Les onze tests Unicorn ont aussi été exécutés avec la seconde compilation de m1n1.
+
+## Interruptions · 22 décembre 2026
+
+49 contrôles réussis, dont 17 en émulation sur chacune des deux compilations. Les six ajouts couvrent les destinations SPI des 12 vCPU, les écritures rejetées, l’enregistrement de routes, l’observation des écritures AIC, la fusion des SGI et l’ordre d’acquittement. Le CPU générique MAX d’Unicorn permet l’échange atomique LSE du binaire ARMv8.2-A, qui levait une exception avec le modèle par défaut. Ce choix ne simule pas la microarchitecture M4.
