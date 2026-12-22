@@ -18,4 +18,4 @@ Lire [STATUS](STATUS.md), [COMPATIBILITY](COMPATIBILITY.md) et [BUILD](BUILD.md)
 
 ## Banc de test ARM64
 
-La [procédure complète](BUILD.md) exécute 32 contrôles locaux et 17 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.
+La [procédure complète](BUILD.md) exécute 38 contrôles locaux et 17 tests en émulation. Le [rapport de topologie](audit/topology.md) détaille les erreurs d’indexation reproduites sur le profil J614sAP et la sélection des cibles d’interruptions logicielles.

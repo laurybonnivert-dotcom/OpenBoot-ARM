@@ -1,0 +1,34 @@
+{
+  "interrupt_parent": "aic,3",
+  "controllers": {
+    "apcie0": "apcie,t6040",
+    "dart-apcie0": "dart,t8110",
+    "dart-apcie1": "dart,t8110",
+    "ans": "iop,ascwrap-v6"
+  },
+  "devices": {
+    "wlan": {
+      "bridge": 0,
+      "dart": "dart-apcie0",
+      "mapper": "mapper-apcie0-wlan",
+      "mapper_reg": 1
+    },
+    "bluetooth-pcie": {
+      "bridge": 0,
+      "dart": "dart-apcie0",
+      "mapper": "mapper-apcie0-bt",
+      "mapper_reg": 2
+    },
+    "pcie-sdreader": {
+      "bridge": 1,
+      "dart": "dart-apcie1",
+      "mapper": "mapper-apcie1",
+      "mapper_reg": 1
+    }
+  },
+  "ans_parent": {
+    "name": "sart-ans",
+    "compatible": "sart,coastguard",
+    "version": 3
+  }
+}

@@ -9,3 +9,5 @@ Relevé filtré dans tests/j614s.json. Depuis la racine, `python3 -B scripts/pro
 Relevé complémentaire du 22 décembre dans tests/j614s-cpus.json. Les quatre cœurs E ont les identifiants matériels 0 à 3, les deux clusters P utilisent 4 à 7 et 10 à 13. Les ID logiques 8 à 11 correspondent donc aux cpu-id 10 à 13 sur cette configuration seulement.
 
 Le contrôleur apcie0 déclare quatre ports et 35 descripteurs. Seuls les ponts 0 et 1 ont été observés sous macOS lors du relevé. Voir [l’analyse PCIe](audit/pcie.md).
+
+Le [relevé du 22 décembre](audit/iommu.md) confirme AIC v3, deux DART compatibles T8110 pour les ponts observés et un SART v3 pour l’ANS. Les références internes à IODeviceTree sont résolues en mémoire.
