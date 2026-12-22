@@ -49,10 +49,11 @@ class Arm64(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         root=Path(temp.name)
         objects=[]
-        for unit in ('topology','pcie_layout','sgi'):
+        for unit in ('topology','pcie_layout','sgi','irouter','irq_fixture'):
+            source = Path('tests' if unit == 'irq_fixture' else 'port') / (unit + '.c')
             obj=root/(unit+'.o')
             sp.run(['clang','--target=aarch64-none-elf','-O2','-Wall','-Werror','-mgeneral-regs-only',
-                    '-ffreestanding','-c','port/'+unit+'.c','-o',obj],check=True)
+                    '-ffreestanding','-Iport','-c',source,'-o',obj],check=True)
             objects.append(obj)
         elf=root/'lab.elf'
         sp.run([LLVM/'rust-lld','-flavor','gnu',f'-Ttext={LAB:#x}','-e','ob_host_cpu',
@@ -69,6 +70,14 @@ class Arm64(unittest.TestCase):
             'smp_get_id': (0x59a70, 0x3c),
             'hv_vgic_redist_decode': (0x431f8, 0x40),
             'hv_stage_role_current': (0x63668, 0x8),
+            'aic_set_affinity': (0xa480, 0x38),
+            'aic': (0xfc000, 8),
+            'hv_sgi_ack_and_take_pending': (0x3a278, 0x28),
+            'hv_irq_route_from_vintid': (0x2b764, 0x54),
+            'hv_irq_route_register': (0x2b898, 0xec),
+            'routes': (0x88078, 12),
+            'dynamic_route_count': (0x19a0c0, 8),
+            'dynamic_routes': (0x19a0c8, 132),
             'spin_table': (0xbaf678, 0x600),
         }
         if any(cls.syms.get(name) != item for name, item in expected.items()):
@@ -78,16 +87,30 @@ class Arm64(unittest.TestCase):
 
     def setUp(self):
         self.vm=uni.Uc(uni.UC_ARCH_ARM64,uni.UC_MODE_ARM)
+        # The pinned armv8.2-a binary uses LSE atomic exchange in SGI handling.
+        self.vm.ctl_set_cpu_model(arm.UC_CPU_ARM64_MAX)
         rw=uni.UC_PROT_READ|uni.UC_PROT_WRITE
         rx=uni.UC_PROT_READ|uni.UC_PROT_EXEC
         self.vm.mem_map(DATA,0x10000,rw)
         self.vm.mem_map(LAB,(len(self.lab)+4095)&~4095,rx)
         self.vm.mem_write(LAB,self.lab)
-        # Copy only the selected leaf routines to their relative offsets.
+        # Global data referenced by the four IRQ routines. No physical mappings.
+        for name, mode in [('aic', uni.UC_PROT_READ), ('routes', uni.UC_PROT_READ),
+                           ('dynamic_route_count', rw)]:
+            off, length = self.syms[name]
+            self.vm.mem_map(CODE + (off & ~4095), 4096, mode)
+            if name == 'routes':
+                self.vm.mem_write(CODE + off, self.img[off:off+length])
+            if name == 'aic':
+                self.vm.mem_write(CODE + off, struct.pack('<Q', INPUT))
+        # Copy only the selected routines to their relative offsets.
         pages=set()
         self.addr={n:self.labsyms[n][0] for n in
-                   ('ob_host_cpu','ob_vcpu','ob_sgi_plan','ob_checked_vcpu','ob_guest_affinity','ob_pcie_plan_j614s')}
-        for name in ('smp_get_mpidr','smp_get_id','hv_vgic_redist_decode','hv_stage_role_current'):
+                   ('ob_host_cpu','ob_vcpu','ob_sgi_plan','ob_checked_vcpu','ob_guest_affinity',
+                    'ob_pcie_plan_j614s','ob_irouter_plan','ob_queue_sgi','ob_fake_ack')}
+        for name in ('smp_get_mpidr','smp_get_id','hv_vgic_redist_decode','hv_stage_role_current',
+                     'aic_set_affinity','hv_sgi_ack_and_take_pending','hv_irq_route_from_vintid',
+                     'hv_irq_route_register'):
             offset,length=self.syms[name]
             self.assertTrue(0<length<=512 and 0<offset<len(self.img)-length)
             self.addr[name]=CODE+offset
@@ -202,6 +225,84 @@ class Arm64(unittest.TestCase):
             self.sgi(request, invalid=True)
         for request in (1 << 15, (1 << 48) | 1, (4 << 16) | 1, (2 << 32) | 1):
             self.assertEqual(self.sgi(request), (0, 0, 0))
+
+    def route(self, value, offset=0x6100, width=8, online=0xfff, status=0):
+        self.vm.mem_write(RESULT, b'\xff' * 12)
+        ret = self.call('ob_irouter_plan', offset, width, value, online, RESULT)
+        self.assertEqual(ret, status)
+        target = struct.unpack('<III', self.vm.mem_read(RESULT, 12))
+        if status:
+            self.assertEqual(target, (0, 0, 0))
+        return target
+
+    def test_spi_affinities(self):
+        for uid, mpidr in enumerate(self.ids):
+            for irq in (32, 857, 1019):
+                self.assertEqual(self.route(mpidr, offset=0x6000 + 8 * irq),
+                                 (irq, uid, self.cpus[uid]['cpu_id']))
+            self.route(mpidr, online=0xfff ^ (1 << uid), status=4)
+
+    def test_spi_invalid(self):
+        for offset in (0x60f8, 0x6101, 0x6104, 0x7fe0, 0x100006100):
+            self.route(0, offset=offset, status=1)
+        for width in (0, 1, 2, 4, 16):
+            self.route(0, width=width, status=1)
+        self.route(0, online=0x1000, status=1)
+        for flag in (1 << 31, 1 << 24, 1 << 40):
+            self.route(flag, status=2)
+        for unknown in (0xabcdef, 1 << 32, 4, 0x10204):
+            self.route(unknown, status=3)
+
+    def test_spi_registration(self):
+        # The static 857 route belongs to J313 only. Use a fictitious dynamic pair.
+        self.assertEqual(self.call('hv_irq_route_from_vintid', 857),
+                         CODE + self.syms['routes'][0])
+        self.assertEqual(self.call('hv_irq_route_from_vintid', 89), 0)
+        self.assertEqual(self.call('hv_irq_route_register', 601, 89, 1), 1)
+        irq, uid, host = self.route(self.ids[11], offset=0x6000 + 8 * 89)
+        route = self.call('hv_irq_route_from_vintid', irq)
+        self.assertEqual(struct.unpack('<IIB', self.vm.mem_read(route, 9)), (601, 89, 1))
+        self.assertEqual((uid, host), (11, 13))
+        for hw, guest in ((601, 90), (602, 89), (602, 64), (857, 90), (31, 90)):
+            self.assertEqual(self.call('hv_irq_route_register', hw, guest, 1), 0)
+
+    def test_aic_affinity_write(self):
+        # Synthetic AIC base is inside the emulator data segment.
+        base = DATA + 0x4000
+        writes = []
+        self.vm.hook_add(uni.UC_HOOK_MEM_WRITE,
+                         lambda vm, kind, addr, size, value, ctx: writes.append((addr, size, value)),
+                         begin=base, end=DATA + 0xefff)
+        for version in (3, 2, 1):
+            self.vm.mem_write(INPUT, struct.pack('<QI', base, version))
+            self.call('aic_set_affinity', 601, 13)
+            expected = [(base + 0x3000 + 4 * 601, 4, 1 << 13)] if version == 1 else []
+            self.assertEqual(writes, expected)
+
+    def drain(self, host, inject=0):
+        slot = INPUT + 4 * host
+        self.vm.mem_write(RESULT, struct.pack('<QII', slot, inject, 0))
+        value = self.call('hv_sgi_ack_and_take_pending', slot, self.addr['ob_fake_ack'], RESULT)
+        self.assertEqual(self.vm.mem_read(RESULT + 12, 4), struct.pack('<I', 1))
+        self.assertEqual(self.vm.mem_read(slot, 4), bytes(4))
+        return value
+
+    def test_sgi_coalescing(self):
+        for irq in (1, 1, 15):
+            value = (1 << 32) | (2 << 16) | (irq << 24) | 9
+            self.assertEqual(self.call('ob_queue_sgi', INPUT, value, 0, 0xfff), 0)
+        for host in range(24):
+            self.assertEqual(self.drain(host), 0x8002 if host in (10, 13) else 0)
+        self.assertEqual(self.drain(10), 0)
+
+    def test_sgi_ack_order(self):
+        self.assertEqual(self.call('ob_queue_sgi', INPUT, 1 << 40, 10, 0xfff), 0)
+        self.assertEqual(self.drain(10), 0)
+        # Another SGI arrives during the callback, before the atomic exchange.
+        self.assertEqual(self.drain(13, inject=1 << 5), 0x21)
+        self.assertEqual(self.drain(13), 0)
+        self.assertEqual(self.call('ob_queue_sgi', INPUT, 1 << 40, 10, 0xfff), 0)
+        self.assertEqual(self.drain(13), 1)
 
     def test_pcie(self):
         p=json.loads(Path('tests/j614s-apcie0.json').read_text())

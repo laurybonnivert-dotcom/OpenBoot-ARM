@@ -39,3 +39,7 @@ Compilation locale d’Unicorn, ajout du contrôle des affinités inverses et de
 ## 22 décembre · sélection SGI
 
 Ajout du calcul séparé des masques de destination invités et matériels dans port/sgi.c et de quatre essais en émulation. Le banc compile désormais les routines C de laboratoire avec les avertissements traités comme erreurs. Aucune interruption matérielle émise.
+
+## 22 décembre · routage des interruptions
+
+Ajout du décodeur IROUTER, de la file de bits SGI de test et de six essais en émulation. Contrôle du chemin AIC sur trois versions simulées et vérification de la compatibilité du nœud réel en lecture seule. La fonction du fork reste sans effet pour AIC v3.

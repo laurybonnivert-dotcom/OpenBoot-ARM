@@ -6,7 +6,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 |---|---|---|---|
 | CPU | Profil invité fixé à 8 | 12 physiques relevés | Choisir les vCPU et vérifier MADT, GICR et démarrage secondaire |
 | Mémoire | Layout J313 aligné à 16 Kio | 24 Gio physiques | Déduire les réservations EL2 et UEFI avant allocation |
-| Interruptions | GICv3 virtuel | AICv3 indiqué sous Linux | Tester routage, temporisateurs et acquittement |
+| Interruptions | GICv3 virtuel | AICv3 relevé dans macOS | Étudier le [routage AICv3](audit/interrupts.md) et les temporisateurs |
 | Firmware | Mu 4ce521db compilé, trois tables ACPI vérifiées | Aucun paquet T604X dans les révisions examinées | Définir les paramètres matériels T6040 et tester le démarrage |
 | Stockage | Pont NVMe autonome, AppleAns annoncé | NVMe et PCIe signalés sous Linux, DART à préciser | Commencer par un disque simulé |
 | Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |
