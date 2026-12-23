@@ -219,8 +219,11 @@ class Batch(Console):
             if self.request[0] == p.INFO64 and result == 2:
                 self.pending_seen.add(self.request[1])
             self.calls.append((*self.request, result))
-            check_lock(vm, False, self.mask)
+            self.check_return(vm)
             self.path.clear()
+
+    def check_return(self, vm):
+        check_lock(vm, False, self.mask)
 
     def run(self, entry):
         super().run(entry)

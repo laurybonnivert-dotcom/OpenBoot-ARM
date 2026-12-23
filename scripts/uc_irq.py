@@ -27,31 +27,48 @@ void uc_ob_ticks(struct uc_struct *uc, unsigned budget)
     env->ob_ticks = budget;
 }
 """
+legacy = extension
+if timer:
+    extension += """
+/* Armer une perte unique ou lire le seuil du signal effectivement perdu. */
+UNICORN_EXPORT
+uint64_t uc_ob_loss(struct uc_struct *uc, unsigned arm)
+{
+    CPUARMState *env = uc->cpu->env_ptr;
+    if (arm)
+        env->ob_drop = true;
+    return env->ob_lost_cval;
+}
+"""
 text = source.read_text()
-base = text.removesuffix(extension)
+base = text.removesuffix(extension) if text.endswith(extension) else text.removesuffix(legacy)
 if hashlib.sha256(base.encode()).hexdigest() != digest:
     raise ValueError('interface ARM64 Unicorn inconnue')
-if text == base:
+if text != base+extension:
     source.write_text(base+extension)
 
 
-def replace(name, digest, marker, replacement):
+def replace(name, digest, marker, replacement, prior=None):
     """N'étendre que les deux fichiers connus, sans empiler les ajouts."""
     file = source.with_name(name)
     current = file.read_text()
     original = current.replace(replacement, marker, 1)
+    if prior and current == original:
+        original = current.replace(prior, marker, 1)
     if original.count(marker) != 1 or hashlib.sha256(original.encode()).hexdigest() != digest:
         raise ValueError(f'Unicorn ARM64 inattendu dans {name}')
-    if original == current:
+    if original == current or (prior and current == original.replace(marker, prior)):
         file.write_text(original.replace(marker, replacement))
 
 
 # Ce profil utilise l'interface logicielle de m1n1. Les registres ICH sont
 # propres au CPU et ne pilotent jamais directement VI, qui dépend de HCR_EL2.
 line = '    uint32_t irq_line_state;'
+fields = '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n' + (
+    '    unsigned ob_ticks;\n' if timer else '')
+fault = '    bool ob_drop;\n    uint64_t ob_lost_cval;\n' if timer else ''
 replace('cpu.h', '06adbe85ff2f82ccb81043c7b4c02ace765fa7b02b155114610532bc7b67508e',
-        line, '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n' +
-        ('    unsigned ob_ticks;\n' if timer else '') + line)
+        line, fields+fault+line, fields+line if timer else None)
 
 registers = """
 static uint64_t ob_elrsr(CPUARMState *env, const ARMCPRegInfo *ri)
@@ -85,14 +102,25 @@ for name, crm, op2, field in [
 if timer:
     # Unicorn 2.1.4 désactive les écritures CTL et CVAL dans gt_*_write.
     # Contrôler à chaque frontière de bloc pendant la fenêtre d'essai.
+    # Migrer le profil qui utilisait ISTATUS comme indicateur de livraison.
+    # Tant que la source est échue et non masquée, réessayer si la ligne est basse.
+    old_poll = """    if ((gt->ctl & 7) == 1 && gt_get_countervalue(env) >= gt->cval) {
+        gt->ctl |= 4;"""
+    level_poll = """    if ((gt->ctl & 3) == 1 && !(env_cpu(env)->interrupt_request & CPU_INTERRUPT_FIQ) &&
+        gt_get_countervalue(env) >= gt->cval) {
+        gt->ctl |= 4;
+        if (env->ob_drop) {
+            env->ob_drop = false;
+            env->ob_lost_cval = gt->cval;
+            return;
+        }"""
     insertions = {
         marker: registers,
         'static void gt_recalc_timer(ARMCPU *cpu, int timeridx)\n': '''
 void ob_poll_timer(CPUARMState *env)
 {
     ARMGenericTimer *gt = &env->cp15.c14_timer[GTIMER_PHYS];
-    if ((gt->ctl & 7) == 1 && gt_get_countervalue(env) >= gt->cval) {
-        gt->ctl |= 4;
+''' + level_poll + '''
         env->ob_ticks--;
         cpu_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
     }
@@ -125,11 +153,14 @@ static void gt_ctl_write''',
     ARMCPU *cpu = env_archcpu(env);
     uint32_t oldval''',
     }
+    recalc = 'static void gt_recalc_timer(ARMCPU *cpu, int timeridx)\n'
 else:
     insertions = {marker: registers}
 
 helper = source.with_name('helper.c')
 current = original = helper.read_text()
+if timer:
+    original = current.replace(insertions[recalc].replace(level_poll, old_poll), recalc, 1)
 for old, new in insertions.items():
     original = original.replace(new, old, 1)
 if hashlib.sha256(original.encode()).hexdigest() != '32a143847f3ced51dbe88533910b3fcddbcbd5919a5a28e26a323d30e4f339c0':
@@ -139,7 +170,7 @@ for old, new in insertions.items():
     if patched.count(old) != 1:
         raise ValueError('point de modification Unicorn inconnu')
     patched = patched.replace(old, new)
-if original == current:
+if original == current or (timer and current == patched.replace(level_poll, old_poll)):
     helper.write_text(patched)
 elif current != patched:
     raise ValueError('modification Unicorn partielle')

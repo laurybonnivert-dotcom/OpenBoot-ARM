@@ -261,3 +261,7 @@ Utiliser le dossier indiqué en première ligne par `reference.sh` comme référ
 ## Charge avec admission PSCI et minuteurs
 
 La [même image m1n1](#hv-timer-build) convient aux deux tests. Relancer `sh scripts/build-emulator.sh --timer` pour prendre en compte le contrôle des échéances dans les boucles de calcul. Le [test en charge](TESTS.md#psci-timer) compile automatiquement la sonde `--timer-load` avec la bibliothèque ArmSmcLib vérifiée et la routine de [calcul EL1](port/mu_load.S). Les autres modes de la sonde conservent leurs options de compilation.
+
+## Surveillance du réarmement par Mu
+
+Le [test de panne](TESTS.md#timer-watch) conserve le profil m1n1 [t6040-timer](#hv-timer-build) et le FD de laboratoire. Relancer `sh scripts/build-emulator.sh --timer` pour activer la nouvelle fonction `uc_ob_loss` dans le moteur local. Le script reconnaît le profil précédent et vérifie les sources d’origine. La commande `sh scripts/mu_probe.sh "$mu" --timer-watch` permet de compiler séparément la sonde que le test reconstruit automatiquement. Le mode ordinaire `--timer-load` conserve sa boucle de calcul sans surveillance.

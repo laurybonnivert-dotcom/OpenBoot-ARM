@@ -2,6 +2,31 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="timer-watch"></a>
+
+## Perte du signal et retrait pendant la charge · 23 décembre 2026
+
+**58 contrôles ciblés réussis** en comptant chaque cas une fois. Les 46 tests unitaires couvrent les 9 contrôles locaux, 6 de hv_init, 10 des secondaires, 14 de PSCI et 7 de retrait. Les 12 démarrages de Mu comprennent les [cinq scénarios du minuteur](#hv-timer), l’arrêt d’un secondaire silencieux, les charges témoins avec et sans minuteurs et les quatre essais ci-dessous.
+
+Le [test](tests/test_timer_watch.py) démarre les onze secondaires avec Mu et m1n1. Utiliser les mêmes quatre paramètres que pour la [charge sans panne](#psci-timer). Reconstruire le moteur local comme indiqué dans [BUILD](BUILD.md#surveillance-du-réarmement-par-mu), puis exécuter les essais un à un.
+
+~~~sh
+. scripts/env.sh
+export OB_UC_EL2=timer OB_LOAD_REST_MS=250
+python3 -u -B tests/test_timer_watch.py loss 8 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py stall 11 30 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py stall 2 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py withhold 5 10 "$ref" "$mu" "$fd" "$acpi"
+~~~
+
+Le premier nombre est le CPU invité (1 à 11), le second la durée minimale de charge en secondes (8 à 600). Le banc injecte une faute après deux intervalles de progression. Dans `scripts/test-lab.sh`, fournir `OB_MU_TIMER_WATCH` et `OB_MU_UART` pour enchaîner les trois modes sur une même cible. `OB_WATCH_CPU` et `OB_WATCH_SECONDS` valent 11 et 10 par défaut.
+
+- **loss** supprime une assertion FIQ. La première FIQ reçue doit conserver la même échéance CNTP. Le contrôle de monotonie refuse une seconde livraison de cette échéance. Les douze calculs doivent être exacts.
+- **stall** interrompt le réarmement après EOIR. La sonde doit identifier la cible, demander un seul arrêt et obtenir OFF. Au moins trois mesures après confirmation, onze sommes exactes, la page retirée intacte et le retour au shell sont exigés.
+- **withhold** retient le signal d’arrêt après la même panne. La sonde doit constater que la cible reste ON et signaler un délai dépassé. La cible continue à calculer sans minuteur. Les onze autres conservent leurs interruptions.
+
+Le [rapport de panne](audit/timer-watch.md) donne les résultats par essai et précise les limites de la simulation.
+
 <a name="psci-timer"></a>
 
 ## Démarrage PSCI et interruptions périodiques en charge · 23 décembre 2026

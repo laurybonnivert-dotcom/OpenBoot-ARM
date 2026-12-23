@@ -33,6 +33,71 @@ extern UINT8 ObTimerStart[], ObTimerEnd[];
 #endif
 #endif
 
+#ifdef OB_TIMER_WATCH
+// Le primaire ne consulte ni la commande de panne ni son accusé (+184, +192).
+#define FIELD(page, offset) (*(volatile UINT64 *)(UINTN)((page) + (offset)))
+static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
+                          const UINTN *ids, UINTN *retired)
+{
+    UINT64 ticks[11], last[11], batches[11], hz, now, poll = 0, request = 0;
+    UINTN victim = 11;
+    BOOLEAN expired = FALSE;
+    __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(hz));
+    if (hz < 10) return EFI_DEVICE_ERROR;
+    for (UINTN i = 0; i < 11; ++i)
+        ticks[i] = last[i] = batches[i] = 0;
+
+    FIELD(primary, 128) = primary;
+    UINT64 n = 0;
+    do {
+        for (UINTN j = 0; j < 4096; ++j)
+            FIELD(primary, 128) += ++n;
+        __asm__ volatile ("dmb ish" ::: "memory");
+        FIELD(primary, 136) = n / 4096;
+        __asm__ volatile ("isb\n\tmrs %0, cntpct_el0" : "=r"(now) :: "memory");
+        if (victim != 11) {
+            // Le retour du SMC privé confirme seulement la demande.
+            if (*retired || expired || now - poll < hz / 10) continue;
+            poll = now;
+            INTN state = psci(INFO64, ids[victim], 0, 0);
+            if (state == 1) {
+                *retired = 1U << victim;
+                FIELD(primary, 216) = now - request;
+            } else if (state != 0) {
+                return EFI_DEVICE_ERROR;
+            } else if (now - request >= 2 * hz) {
+                // Garder les pages réservées et laisser finir les autres calculs.
+                expired = TRUE;
+            }
+            continue;
+        }
+        for (UINTN i = 0; i < 11; ++i) {
+            UINT64 count = FIELD(pages[i], 176);
+            UINT64 work = FIELD(pages[i], 136);
+            if (count != ticks[i]) {
+                ticks[i] = count;
+                last[i] = now;
+            }
+            // Exiger un nouveau lot entre deux passages du moniteur pour ne
+            // pas confondre un ancien progrès et un calcul toujours actif.
+            BOOLEAN advancing = work > batches[i];
+            batches[i] = work;
+            if (count < 2 || now - last[i] < 2 * hz || !advancing) continue;
+            __asm__ volatile ("dmb ishld" ::: "memory");
+            if (FIELD(pages[i], 176) != count) continue;
+            FIELD(primary, 200) = i + 1;
+            FIELD(primary, 208) = now - last[i];
+            if (psci(0xc200ff01U, ids[i], 0, 0)) return EFI_DEVICE_ERROR;
+            victim = i;
+            request = poll = now;
+            break;
+        }
+    } while (!FIELD(primary, 144));
+    FIELD(primary, 160) = n;
+    return victim == 11 || *retired ? EFI_SUCCESS : EFI_TIMEOUT;
+}
+#endif
+
 static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *entry)
 {
     // Conserver chaque page, même après un refus. Un réveil peut être tardif.
@@ -63,6 +128,10 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     if (bytes <= 0xa80-256 || bytes > 4096-256) return EFI_BAD_BUFFER_SIZE;
     code[1] = 0x1400003f; // B page+256
     *(volatile UINT64 *)(UINTN)(page+176) = 0;
+#ifdef OB_TIMER_WATCH
+    for (UINTN i = 184; i <= 216; i += 8)
+        FIELD(page, i) = 0;
+#endif
     for (UINTN i = 0; i < bytes; ++i)
         ((volatile UINT8 *)code)[256+i] = ObTimerStart[i];
 #endif
@@ -118,7 +187,17 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         if (count == 11) break;
     }
 
-#ifdef OB_LOAD
+#ifdef OB_TIMER_WATCH
+    UINTN retired = 0;
+    EFI_STATUS result = monitor(primary, pages, ids, &retired);
+    if (result == EFI_TIMEOUT) {
+        CHAR8 unresolved[] = "OB_MU_TIMER_UNCONFIRMED\r\n";
+        UINTN len = sizeof(unresolved)-1;
+        EFI_STATUS rc = serial->Write(serial, &len, unresolved);
+        return EFI_ERROR(rc) ? rc : EFI_TIMEOUT;
+    }
+    if (EFI_ERROR(result)) return result;
+#elif defined(OB_LOAD)
     ObLoad(primary);
 #endif
     UINTN offline = 0, silent = 0, waiting = 0;
@@ -128,7 +207,12 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         UINT64 ack = *(volatile UINT64 *)(UINTN)(pages[i] + 16);
         // ON peut être publié entre la consultation et la lecture de la page.
         if (state == 2 && ack == pages[i]) state = psci(INFO64, ids[i], 0, 0);
+#ifdef OB_TIMER_WATCH
+        if (ack != pages[i] || state != !!(retired & (1U << i))) return EFI_DEVICE_ERROR;
+        if (state == 1) continue;
+#else
         if (ack && (ack != pages[i] || state != 0)) return EFI_DEVICE_ERROR;
+#endif
         if (state == 1) offline |= 1U << i;
         else if (state == 2) waiting |= 1U << i;
         else if (state != 0) return EFI_DEVICE_ERROR;
@@ -165,6 +249,13 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 #endif
     CHAR8 *message = ready;
     UINTN size = sizeof(ready)-1;
+#ifdef OB_TIMER_WATCH
+    CHAR8 stopped[] = "OB_MU_TIMER_RETIRED\r\n";
+    if (retired) {
+        message = stopped;
+        size = sizeof(stopped)-1;
+    }
+#endif
     if (offline) {
         message = isolated;
         size = sizeof(isolated)-1;

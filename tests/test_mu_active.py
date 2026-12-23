@@ -137,6 +137,9 @@ class Eleven(Batch):
         if value % 4 == 0:
             time.sleep(0)
 
+    def participating(self, cpu):
+        return self.mode != 'admitted' or cpu != 11
+
     def launch(self):
         # Le hook SMC de Batch atteint cette étape à la première interrogation
         # qui suit la boucle UEFI. Les fils sont déjà lancés par la sonde.
@@ -148,7 +151,7 @@ class Eleven(Batch):
             a, b = c.sample
             require(0 < a < b <= self.pulses, 'aucune progression du primaire')
         self.mask = 1 | sum(1 << c.slot for c in self.cores.values()
-                            if self.mode != 'admitted' or c.cpu != 11)
+                            if self.participating(c.cpu))
         check_lock(self.vm, False, self.mask)
         if self.mode != 'normal':
             require(self.pulses == 8192, 'attente écourtée')
@@ -168,6 +171,9 @@ class Eleven(Batch):
     def run(self, entry):
         with ThreadPoolExecutor(max_workers=11) as self.pool:
             self.run_guest(entry)
+        self.verify_active()
+
+    def verify_active(self):
         vm = self.vm
         lost = self.mode == 'admitted'
 

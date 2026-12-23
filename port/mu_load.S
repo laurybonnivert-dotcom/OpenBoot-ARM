@@ -65,6 +65,14 @@ ObTimerStart:
     ldr x14, [x0, #176]
     add x14, x14, #1
     str x14, [x0, #176]
+#ifdef OB_TIMER_WATCH
+    // Panne du gestionnaire après EOIR. CNTP reste masqué par m1n1.
+    ldr x13, [x0, #184]
+    cbz x13, 4f
+    str x14, [x0, #192]
+    eret
+4:
+#endif
     msr cntp_tval_el0, x12
     msr cntp_ctl_el0, x11
     isb

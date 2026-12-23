@@ -79,7 +79,7 @@ class Init(Start):
         require(tuple(self.visits) == ORDER, 'ordre de hv_init')
         self.interval = u64(vm, TICK)
 
-    def check_psci(self, *, all_on=False):
+    def check_psci(self, *, all_on=False, retired=None):
         vm = self.vm
         for ptr, expected in ((CLUSTERS, 3), (CORE_COUNT, 12)):
             require(vm.mem_read(ptr, 4) == struct.pack('<I', expected), 'taille topologie PSCI')
@@ -93,8 +93,10 @@ class Init(Start):
             node = struct.unpack('<QI', vm.mem_read(CPU_NODES+128*i, 12))
             require(node == (affinity | 1 << 31, 1+i//4), 'MPIDR ou parent PSCI')
             data = struct.unpack('<8I', vm.mem_read(CORE_DATA+32*i, 32))
-            offline = i != 0 and not all_on
-            require(data == (int(offline), 3, 2 if offline else 0, i, i//4, 0, affinity & 0xffff, i%4),
+            # ob_psci_offline retire l'affinité. Le CPU reste alimenté en WFE à EL2.
+            powered_off = i != 0 and not all_on
+            offline = powered_off or i == retired
+            require(data == (int(offline), 3, 2 if powered_off else 0, i, i//4, 0, affinity & 0xffff, i%4),
                     f'état du CPU PSCI {i} {data[:3]}')
 
     def setup_hv(self):
