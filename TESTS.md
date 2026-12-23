@@ -2,6 +2,22 @@
 
 La [suite avec arrêt et charge](#halt-mu) compte 282 contrôles au 23 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
+## Rendez-vous du débogueur · 23 décembre 2026
+
+Les 15 contrôles C hôtes et les 7 essais EL2 du [correctif](audit/hv-rendezvous.md) sont indépendants des 282 contrôles du banc Mu. Depuis la racine, utiliser la variante Unicorn EL2 et le répertoire indiqué par [la construction](BUILD.md).
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    ref=build/ref.QiGqou
+    python3 -B tests/test_rendezvous.py -v
+    OB_UC_EL2=1 python3 -B tests/test_rendezvous_el2.py "$ref" -v
+)
+```
+
+Pour ajouter ces 22 contrôles à la suite générale, exporter `OB_MU_RENDEZVOUS` avec le chemin du répertoire de référence corrigé avant de lancer `scripts/test-lab.sh`. Le test hôte contrôle cinq empreintes et compile les fonctions corrigées. Le test ARM64 vérifie l’empreinte de m1n1.bin. Une panique attendue est interceptée à l’entrée de hv_do_panic. Le cas de relance simule le transport des IPI puis exécute le retrait de la cible dans le binaire. Les cas FIQ exécutent le contrôle final et les deux branches de retour.
+
 ## Tests du 21 décembre 2026
 
 `sh scripts/test.sh` reconstruit les objets puis lance neuf tests réussis.

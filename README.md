@@ -28,6 +28,8 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 | [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Les interruptions du minuteur sont injectées par le banc. Le firmware propre au T6040 reste à construire. |
 | [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et les IRQ concurrentes restent à valider. |
 
+**23 décembre · [Rendez-vous EL2](audit/hv-rendezvous.md) en cours.** Le changement de CPU de débogage peut être refusé si un cœur reste muet. Si un arrêt est déjà demandé, m1n1 relance le cœur une fois à mi-délai. Les 15 tests hôtes et 7 essais directs du binaire ARM64 passent. La variante reste facultative et doit encore démarrer Mu de bout en bout.
+
 ## Plan d’avancement
 
 Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ouvert jusqu’à validation de son critère sur le profil visé.
@@ -50,7 +52,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et suivre une IRQ du contrôleur à Mu. |
-| [Cœur sans retour en EL2](audit/mu-halt.md) | Le shell reprend, mais un rendez-vous obligatoire avec une cible toujours absente atteint le chemin de panique de m1n1. | Déterminer comment abandonner l’opération avant toute modification partagée. Conserver le bit du cœur absent et ses réservations. |
+| [Cœur sans retour en EL2](audit/mu-halt.md) | Malgré la relance, un rendez-vous obligatoire avec une cible toujours absente atteint le chemin de panique de m1n1. | Déterminer comment abandonner l’opération avant toute modification partagée. Conserver le bit du cœur absent et ses réservations. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |

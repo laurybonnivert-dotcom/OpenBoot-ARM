@@ -1,0 +1,124 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -654,47 +654,76 @@
+     hv_should_exit[cpu] = true;
+ }
+
++/* Le proxy tient bhl. Le masque appartient aux CPU qui sortent de l'invité. */
++static u64 ob_wait_guest(bool optional)
++{
++    if (!__atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE))
++        return 0;
++
++    __atomic_store_n(&hv_rendezvous_active, true, __ATOMIC_RELEASE);
++    for (int i = 0; i < MAX_CPUS; i++) {
++        if (i != smp_id() && __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE))
++            smp_send_ipi(i);
++    }
++
++    u64 missing;
++    int timeout = 1000000;
++    do {
++        missing = __atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE);
++#ifdef OB_STOP_SMC
++        /* Une seule relance à mi-parcours, sans prolonger le rendez-vous. */
++        if (missing && timeout == 500001 && chip_id == T6040) {
++            for (int i = 0; i < MAX_CPUS; ++i) {
++                if (i != smp_id() && (missing & BIT(i)) &&
++                    __atomic_load_n(&ob_gates[i], __ATOMIC_ACQUIRE) == OB_STOP_REQUESTED &&
++                    __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE))
++                    ob_stop_ipi(i);
++            }
++        }
++#endif
++    } while (missing && --timeout);
++
++    /* Conserver le signal en cas de panne obligatoire ou de quarantaine. */
++    if ((!missing || optional) &&
++        !__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        __atomic_store_n(&hv_rendezvous_active, false, __ATOMIC_RELEASE);
++    return missing;
++}
++
+ void hv_rendezvous(void)
+ {
+-    int timeout = 1000000;
+-
+-    if (!__atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE))
+-        return;
+-
+-    /*
+-     * Publish this before the physical IPIs.  A secondary FIQ must not consume
+-     * a rendezvous IPI in its local fast path: it has to enter hv_exc_entry(),
+-     * which clears that CPU's hv_cpus_in_guest bit for the waiter below.
+-     */
+-    __atomic_store_n(&hv_rendezvous_active, true, __ATOMIC_RELEASE);
+-
+-    /* IPI all CPUs. This might result in spurious IPIs to the guest... */
+-    for (int i = 0; i < MAX_CPUS; i++) {
+-        if (i != smp_id() && hv_started_cpus[i]) {
+-            smp_send_ipi(i);
+-        }
+-    }
+-
+-    while (timeout--) {
+-        if (!__atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE)) {
+-            __atomic_store_n(&hv_rendezvous_active, false, __ATOMIC_RELEASE);
+-            return;
+-        }
+-    }
+-
+-    hv_panic("HV: Failed to rendezvous, missing CPUs: 0x%lx (current: %d)\n",
+-             __atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE), smp_id());
++    u64 missing = ob_wait_guest(false);
++    if (missing)
++        hv_panic("HV: Failed to rendezvous, missing CPUs: 0x%lx (current: %d)\n",
++                 missing, smp_id());
++}
++
++static bool ob_switchable(int cpu)
++{
++    if (cpu < 0 || cpu >= MAX_CPUS ||
++        !__atomic_load_n(&hv_started_cpus[cpu], __ATOMIC_ACQUIRE))
++        return false;
++    return cpu == boot_cpu_idx ||
++           __atomic_load_n(&ob_gates[cpu], __ATOMIC_ACQUIRE) == OB_COMMITTED;
+ }
+
+ bool hv_switch_cpu(int cpu)
+ {
+-    if (cpu > MAX_CPUS || cpu < 0 || !hv_started_cpus[cpu]) {
+-        printf("HV: CPU #%d is inactive or invalid\n", cpu);
++    if (!ob_switchable(cpu) || hv_want_cpu != -1 ||
++        __atomic_load_n(&hv_rendezvous_active, __ATOMIC_ACQUIRE) ||
++        __atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
+         return false;
+-    }
+-    printf("HV: switching to CPU #%d\n", cpu);
++
++    u64 missing = ob_wait_guest(true);
++    if (missing) {
++        printf("HV: CPU switch cancelled, missing CPUs: 0x%lx\n", missing);
++        return false;
++    }
++    /* La cible peut avoir quitté l'invité pour se garer pendant l'attente. */
++    if (!ob_switchable(cpu) ||
++        __atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        return false;
+     hv_want_cpu = cpu;
+-    hv_rendezvous();
+     return true;
+ }
+
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -2435,7 +2435,8 @@
+          * This prevents returning to an idle guest before its clock IRQ is
+          * observed, without adding another LR scan or recovery timer. */
+         if (hv_fiq_secondary_fast_complete(true, !!(mrs(ISR_EL1) & 0x40),
+-                                           !!(mrs(HCR_EL2) & HCR_VI))) {
++                                           !!(mrs(HCR_EL2) & HCR_VI)) &&
++            !__atomic_load_n(&hv_rendezvous_active, __ATOMIC_ACQUIRE)) {
+             HV_EL2T_FSUB(HV_EL2T_FS_FAST); hv_arm_tick(true);
+             return;
+         }

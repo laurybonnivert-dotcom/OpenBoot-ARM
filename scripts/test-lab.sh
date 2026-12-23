@@ -129,3 +129,7 @@ done
 python3 -B tests/test_pcie.py
 python3 -B tests/test_iommu.py
 python3 -B tests/test_vm_acpi.py
+if [ -n "${OB_MU_RENDEZVOUS:-}" ]; then
+    python3 -B tests/test_rendezvous.py -v
+    OB_UC_EL2=1 python3 -B tests/test_rendezvous_el2.py "$OB_MU_RENDEZVOUS" -v
+fi

@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · essai de rendez-vous facultatif
+
+Le [correctif désactivé par défaut](audit/hv-rendezvous.md) retarde la publication de la cible du débogueur et revérifie le rendez-vous avant le retour rapide de FIQ. Ajout du banc C pour les refus, les réponses manquantes et les tentatives suivantes.
+
 ## 21 décembre 2026 · v0.2 en développement
 
 Création du dépôt externe et des répertoires isolés. Inspection en lecture seule du matériel. Audit Web et consignation des limites réseau. Ajout de la sonde filtrée, du profil C, des scripts de collecte, de compilation et de comparaison Git. Environnement Python auxiliaire local. Production des deux objets ARM64 et de la bibliothèque de test. Neuf tests réussis. Aucun changement de partition, sécurité, firmware ou démarrage.
@@ -155,3 +159,7 @@ Ajout local du [profil t6040-halt](audit/mu-halt.md). La sonde distingue un retr
 ## 23 décembre · régression multicœur
 
 Les [282 contrôles](TESTS.md#halt-mu) passent. Le banc détecte le CPU 11 figé en cours de calcul. Les essais courants espacent les tranches de travail des secondaires pour limiter la charge du Mac.
+
+## 23 décembre · relance ciblée en EL2
+
+La variante facultative relance une seule fois les secondaires encore en attente d’arrêt. La durée maximale en tours reste inchangée. Deux images identiques, quinze contrôles C et sept essais ARM64 vérifient le changement de CPU, la réponse tardive, l’absence de réponse et le retour rapide des FIQ.

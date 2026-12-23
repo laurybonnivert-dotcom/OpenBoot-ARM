@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · rendez-vous sur le binaire ARM64
+
+Le [profil expérimental](audit/hv-rendezvous.md) combine le retrait t6040-halt et la relance unique d’un cœur en attente d’arrêt. Deux compilations identiques, 15 tests hôtes et 7 tests du binaire en EL2 ont réussi. L’option reste désactivée par défaut. La suite de 282 contrôles utilise les profils témoins. Le démarrage complet de Mu sur la nouvelle variante reste à vérifier.
+
 ## Firmware UEFI J313 compilé
 
 La compilation Linux ARM64 lancée depuis le Terminal a abouti sur Mu 4ce521db. Stuart a vérifié 97 images. La copie locale de J313_EFI.fd correspond au SHA-256 du journal de compilation. Les trois tables brutes MADT, PPTT et GTDT du firmware concordent octet par octet avec les références isolées. Voir [le rapport](audit/acpi.md).
