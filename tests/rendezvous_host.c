@@ -33,6 +33,23 @@ static void smp_send_ipi(int cpu)
     hv_cpus_in_guest &= ~BIT(cpu);
 }
 
+#define OB_STOP_SMC 0xc200ff01u
+enum { T6040 = 0x6040, OB_STOP_REQUESTED = 13 };
+static unsigned chip_id = T6040;
+static u64 retried;
+static bool late;
+
+static void ob_stop_ipi(int cpu)
+{
+    assert(hv_rendezvous_active && (sent & BIT(cpu)) && !(retried & BIT(cpu)));
+    assert((hv_cpus_in_guest & BIT(cpu)) && ob_gates[cpu] == OB_STOP_REQUESTED);
+    retried |= BIT(cpu);
+    if (late) {
+        hv_started_cpus[cpu] = false;
+        hv_cpus_in_guest &= ~BIT(cpu);
+    }
+}
+
 /* Remplacer uniquement la réaction terminale, jamais la condition de panne. */
 #define hv_panic(fmt, mask, id) do { assert((id) == 0); panicked = (mask); } while (0)
 #include "wait.inc"
@@ -104,6 +121,17 @@ int main(int argc, char **argv)
         hv_rendezvous();
         assert(hv_cpus_in_guest == silent && hv_rendezvous_active && panicked == silent);
         return 0;
+    } else if (!strcmp(test, "retry_stop") || !strcmp(test, "lost_stop")) {
+        late = !strcmp(test, "retry_stop");
+        hv_started_cpus[1] = true;
+        hv_cpus_in_guest |= BIT(1);
+        ob_gates[target] = OB_STOP_REQUESTED;
+        silent = BIT(target);
+        hv_rendezvous();
+        assert(retried == silent && sent == (silent | BIT(1)));
+        assert(hv_cpus_in_guest == (late ? 0 : silent));
+        assert(panicked == hv_cpus_in_guest && hv_rendezvous_active == !late);
+        return 0;
     } else if (!strcmp(test, "late_fiq")) {
         assert(hv_fiq_secondary_fast_eligible(target, 0, -1, false));
         assert(fast_return(false, false));
@@ -113,6 +141,6 @@ int main(int argc, char **argv)
     } else {
         return 2;
     }
-    assert(!panicked);
+    assert(!panicked && !retried);
     return 0;
 }

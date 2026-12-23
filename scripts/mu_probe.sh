@@ -13,8 +13,10 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
-    --psci|--recovery|--parallel|--active)
+    --psci|--recovery|--parallel|--active|--halt|--load)
         option=-DOB_MU_PSCI
+        if [ "$2" = --halt ]; then option=-DOB_HALT; fi
+        if [ "$2" = --load ]; then option=-DOB_LOAD; fi
         if [ "$2" = --active ]; then option=-DOB_ACTIVE; fi
         if [ "$2" = --parallel ]; then option=-DOB_PARALLEL; fi
         if [ "$2" = --recovery ]; then option=-DOB_RECOVERY; fi
@@ -24,7 +26,12 @@ case "${2:-}" in
         compile -DASM_MACRO_LIB_H_ '-DASM_FUNC(name)=.globl name ; name:' "$asm" -o "$out/smc.obj"
         compile -DOB_MU_PSCI port/acpi_probe.c -o "$out/probe.obj"
         compile "$option" port/psci_probe.c -o "$out/psci.obj"
-        set -- "$out/probe.obj" "$out/psci.obj" "$out/smc.obj" ;;
+        if [ "$2" = --load ]; then
+            compile port/mu_load.S -o "$out/load.obj"
+            set -- "$out/probe.obj" "$out/psci.obj" "$out/smc.obj" "$out/load.obj"
+        else
+            set -- "$out/probe.obj" "$out/psci.obj" "$out/smc.obj"
+        fi ;;
     *) exit 2 ;;
 esac
 "$llvm/rust-lld" -flavor link /machine:arm64 /subsystem:efi_application /entry:EfiMain \

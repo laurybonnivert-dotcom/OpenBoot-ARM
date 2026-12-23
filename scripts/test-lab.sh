@@ -11,6 +11,10 @@ if [ -n "${OB_MU_UART:-}" ] && [ -z "${OB_MU_FD:-}" ]; then
     echo "OB_MU_UART exige le FD témoin OB_MU_FD" >&2
     exit 2
 fi
+if [ -n "${OB_MU_HALT:-}" ] && [ -z "${OB_MU_ACTIVE:-}" ]; then
+    echo "OB_MU_HALT exige le profil témoin OB_MU_ACTIVE" >&2
+    exit 2
+fi
 if [ -n "${OB_MU_ACTIVE:-}" ] && [ -z "${OB_MU_PENDING:-}" ]; then
     echo "OB_MU_ACTIVE exige le profil témoin OB_MU_PENDING" >&2
     exit 2
@@ -100,6 +104,14 @@ for profile in j313 t6040-lab; do
                                         for mode in normal admitted publishing silent race; do
                                             OB_UC_EL2=1 python3 -B tests/test_mu_active.py "$mode" "$OB_MU_ACTIVE" "$tree" "$OB_MU_UART" "$out"
                                         done
+                                        if [ -n "${OB_MU_HALT:-}" ]; then
+                                            OB_UC_EL2=1 python3 -B tests/test_mu_retire.py "$OB_MU_HALT" -v
+                                            for mode in publishing silent unconfirmed; do
+                                                OB_UC_EL2=1 python3 -B tests/test_mu_halt.py "$mode" "$OB_MU_HALT" "$tree" "$OB_MU_UART" "$out"
+                                            done
+                                            OB_UC_EL2=1 python3 -B tests/test_mu_load.py "${OB_LOAD_SECONDS:-5}" "$OB_MU_HALT" "$tree" "$OB_MU_UART" "$out"
+                                            OB_UC_EL2=1 python3 -B tests/test_mu_stall.py "$OB_MU_HALT" "$tree" "$OB_MU_UART" "$out"
+                                        fi
                                     fi
                                 fi
                             fi
@@ -117,3 +129,7 @@ done
 python3 -B tests/test_pcie.py
 python3 -B tests/test_iommu.py
 python3 -B tests/test_vm_acpi.py
+if [ -n "${OB_MU_RENDEZVOUS:-}" ]; then
+    python3 -B tests/test_rendezvous.py -v
+    OB_UC_EL2=1 python3 -B tests/test_rendezvous_el2.py "$OB_MU_RENDEZVOUS" -v
+fi

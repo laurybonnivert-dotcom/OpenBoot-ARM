@@ -16,7 +16,7 @@ HASHES = {
     'tests/hv_fiq_fast_path_test.c': '4a9fdffb239ecad21fc622ac72173fa4bcdf1d2492f2cafdb4d9c746f12ce906',
 }
 CASES = ('bounds', 'pending_stop', 'busy', 'empty', 'all', 'timeout_retry', 'other_stuck',
-         'park', 'quarantine', 'required', 'required_timeout', 'late_fiq')
+         'retry_stop', 'lost_stop', 'park', 'quarantine', 'required', 'required_timeout', 'late_fiq')
 
 
 def prepare(root):

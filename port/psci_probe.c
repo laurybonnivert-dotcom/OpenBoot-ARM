@@ -25,6 +25,11 @@ static INTN psci(UINTN id, UINTN arg1, UINTN arg2, UINTN arg3)
     return (INTN)args.Arg0;
 }
 
+#ifdef OB_LOAD
+extern VOID ObLoad(UINTN page);
+extern UINT8 ObLoadEnd[];
+#endif
+
 static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *entry)
 {
     // Conserver chaque page, même après un refus. Un réveil peut être tardif.
@@ -37,6 +42,18 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     code[1] = 0xd503205f; // WFE
     code[2] = 0x17ffffff; // B .-4
     *(volatile UINT64 *)(UINTN)(page + 16) = 0;
+#ifdef OB_LOAD
+    // Le même calcul s'exécute dans les douze contextes EL1h.
+    UINTN length = (UINTN)ObLoadEnd - (UINTN)ObLoad;
+    if (!length || length > 128-32) return EFI_BAD_BUFFER_SIZE;
+    code[1] = 0x14000007; // B page+32
+    code[2] = 0xd503205f; // WFE
+    code[3] = 0x17ffffff; // B .-4
+    for (UINTN i = 0; i < length; ++i)
+        ((volatile UINT8 *)code)[32+i] = ((const UINT8 *)ObLoad)[i];
+    for (UINTN i = 128; i <= 168; i += 8)
+        *(volatile UINT64 *)(UINTN)(page+i) = 0;
+#endif
     // Unicorn ne modélise pas les caches I/D physiques.
     __asm__ volatile ("dsb ishst" ::: "memory");
     *entry = page;
@@ -57,7 +74,7 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     if (psci(INFO64, 0x10204, 0, 0) != -2)
         return EFI_DEVICE_ERROR;
 
-#ifdef OB_ACTIVE
+#if defined(OB_ACTIVE) || defined(OB_HALT) || defined(OB_LOAD)
     // CPU 0 reste dans Mu pendant que les onze autres gagnent leur entrée EL1.
     const UINTN ids[] = {1, 2, 3, 0x10100, 0x10101, 0x10102, 0x10103,
                          0x10200, 0x10201, 0x10202, 0x10203};
@@ -72,6 +89,13 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         if (state < 0 || state > 2) return EFI_DEVICE_ERROR;
     }
 
+#ifdef OB_LOAD
+    EFI_PHYSICAL_ADDRESS primary;
+    EFI_STATUS alloc = reserve_entry(system, &primary);
+    if (EFI_ERROR(alloc)) return alloc;
+    *(volatile UINT64 *)(UINTN)(primary+152) = 1;
+    *(volatile UINT64 *)(UINTN)(pages[0]+168) = primary;
+#endif
     volatile UINT64 *progress = (volatile UINT64 *)(UINTN)(pages[0] + 24);
     for (UINTN round = 1; round <= 8192; ++round) {
         *progress = round;
@@ -82,6 +106,9 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         if (count == 11) break;
     }
 
+#ifdef OB_LOAD
+    ObLoad(primary);
+#endif
     UINTN offline = 0, silent = 0, waiting = 0;
     for (UINTN i = 0; i < 11; ++i) {
         INTN state = psci(INFO64, ids[i], 0, 0);
@@ -102,6 +129,28 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     CHAR8 pending[] = "OB_MU_TEN_ONE_PENDING\r\n";
     UINTN failed = offline | silent | waiting;
     if (failed && (failed & (failed-1))) return EFI_TIMEOUT;
+#ifdef OB_HALT
+    // Extension du banc. Le retour de la commande ne confirme jamais le retrait.
+    if (silent || waiting) {
+        UINTN i = 0;
+        while (!(failed & (1U << i))) ++i;
+        if (psci(0xc200ff01U, ids[i], 0, 0)) return EFI_DEVICE_ERROR;
+        CHAR8 stopped[] = "OB_MU_STOPPED\r\n";
+        CHAR8 unresolved[] = "OB_MU_UNCONFIRMED\r\n";
+        for (UINTN poll = 0; poll < POLLS; ++poll) {
+            INTN state = psci(INFO64, ids[i], 0, 0);
+            if (state < 0 || state > 2) return EFI_DEVICE_ERROR;
+            if (state == 1) {
+                UINTN len = sizeof(stopped)-1;
+                EFI_STATUS rc = serial->Write(serial, &len, stopped);
+                return EFI_ERROR(rc) ? rc : EFI_TIMEOUT;
+            }
+        }
+        UINTN len = sizeof(unresolved)-1;
+        EFI_STATUS rc = serial->Write(serial, &len, unresolved);
+        return EFI_ERROR(rc) ? rc : EFI_TIMEOUT;
+    }
+#endif
     CHAR8 *message = ready;
     UINTN size = sizeof(ready)-1;
     if (offline) {

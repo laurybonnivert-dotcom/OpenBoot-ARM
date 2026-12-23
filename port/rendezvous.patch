@@ -1,6 +1,6 @@
 --- a/src/hv.c
 +++ b/src/hv.c
-@@ -654,47 +654,65 @@
+@@ -654,47 +654,76 @@
      hv_should_exit[cpu] = true;
  }
 
@@ -20,6 +20,17 @@
 +    int timeout = 1000000;
 +    do {
 +        missing = __atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE);
++#ifdef OB_STOP_SMC
++        /* Une seule relance à mi-parcours, sans prolonger le rendez-vous. */
++        if (missing && timeout == 500001 && chip_id == T6040) {
++            for (int i = 0; i < MAX_CPUS; ++i) {
++                if (i != smp_id() && (missing & BIT(i)) &&
++                    __atomic_load_n(&ob_gates[i], __ATOMIC_ACQUIRE) == OB_STOP_REQUESTED &&
++                    __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE))
++                    ob_stop_ipi(i);
++            }
++        }
++#endif
 +    } while (missing && --timeout);
 +
 +    /* Conserver le signal en cas de panne obligatoire ou de quarantaine. */

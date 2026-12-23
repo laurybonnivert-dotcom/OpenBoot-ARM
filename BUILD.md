@@ -161,3 +161,13 @@ Après chargement de `scripts/env.sh`, lancer `sh scripts/reference.sh t6040-pen
 ## Profil à onze secondaires et primaire actif
 
 Avec l’environnement chargé depuis la racine, lancer `sh scripts/reference.sh t6040-active`. Conserver les constructions témoins. Comparer les images du nouveau répertoire aux [empreintes du profil](audit/t6040-active.sha256). Le script applique le correctif après t6040-pending, puis compile le contrôle d’entrée EL2. Les [essais](TESTS.md#active-mu) compilent automatiquement la variante `--active` de la sonde. Le banc utilise douze moteurs Unicorn dans le même processus, avec les pages communes du test précédent.
+
+## J614s avec retrait après autorisation
+
+Depuis la racine, charger `. scripts/env.sh` et lancer `sh scripts/reference.sh t6040-halt`. Le script reprend le profil t6040-active dans un répertoire neuf puis ajoute les contrôles d’arrêt. Deux constructions indépendantes donnent les mêmes [empreintes](audit/t6040-halt.sha256) pour m1n1.bin et m1n1.macho.
+
+Les [essais du profil](TESTS.md#halt-mu) construisent la sonde EFI avec `--halt` ou `--load`. La seconde option lie la boucle AArch64 de [mu_load.S](port/mu_load.S). Les deux variantes utilisent le même FD de laboratoire et s’exécutent uniquement dans le banc Unicorn.
+
+## Variante de rendez-vous ciblé
+
+Après chargement de `. scripts/env.sh`, lancer `OB_RENDEZVOUS=1 sh scripts/reference.sh t6040-halt`. Conserver le répertoire de la première ligne et vérifier les [empreintes](audit/t6040-rendezvous.sha256). Les adresses utilisées par les [tests dédiés](tests/test_rendezvous_el2.py) diffèrent de celles de t6040-halt sans option. Utiliser uniquement le profil combiné pour ces tests.
