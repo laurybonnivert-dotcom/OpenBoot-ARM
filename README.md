@@ -2,7 +2,7 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [309 contrôles de régression et 10 essais de quarantaine réussis](TESTS.md#mu-rendezvous)**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [81 contrôles ciblés réussis, dont 17 nouveaux](TESTS.md#psci-parallel)**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -30,6 +30,8 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 **23 décembre · [Rendez-vous EL2 avec Mu complet](audit/hv-rendezvous.md).** Si le CPU 11 reste muet, m1n1 peut refuser la commutation du débogueur après une relance. Mu retrouve alors le shell. Pour un rendez-vous obligatoire, une seconde variante expérimentale place les onze répondants en attente et garde les ressources du CPU absent réservées. Cette quarantaine arrête l’invité. Les deux options restent désactivées par défaut.
 
+**23 décembre · [PSCI simultané et interruptions retardées](audit/psci-parallel.md).** Dans la variante expérimentale, deux appels CPU_ON concurrents sur la même cible réservent une seule fois son contexte. Dix appels SMC simultanés ont reçu les réponses attendues après le démarrage de Mu. À la réception tardive d’une commande annulée, le secondaire rejoint WFE sans exécuter la commande.
+
 ## Plan d’avancement
 
 Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ouvert jusqu’à validation de son critère sur le profil visé.
@@ -52,7 +54,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et suivre une IRQ du contrôleur à Mu. |
-| [Cœur sans retour en EL2](audit/hv-rendezvous.md) | La quarantaine couvre les absents en attente d’arrêt. Un groupe mêlant plusieurs états peut encore provoquer une panique. | Tester un SMC déjà en cours, les IPI retardées et la cohérence mémoire. Ne libérer aucune page du CPU absent. |
+| [Cœur sans retour en EL2](audit/hv-rendezvous.md) | La quarantaine couvre les absents en attente d’arrêt. Un groupe mêlant plusieurs états peut encore provoquer une panique. | Tester les commandes déjà engagées au moment de la quarantaine et les retards de plusieurs CPU. Conserver les pages des absents. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
@@ -61,8 +63,8 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Tester les pannes pendant la charge.** Après détection du blocage du CPU 11 par le banc, faire réagir Mu pendant le calcul. Exercer des appels PSCI concurrents et vérifier les délais avec un minuteur indépendant côté invité.
-2. **Étendre le test mémoire.** Vérifier les invalidations du TLB et faire coïncider une quarantaine avec un appel PSCI concurrent. Vérifier les pages réservées avant et après le retour tardif du cœur.
+1. **Tester les pannes pendant la charge.** Après détection du blocage du CPU 11 par le banc, faire réagir Mu pendant le calcul. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
+2. **Étendre le test mémoire.** Vérifier les invalidations du TLB et injecter une expiration entre la dernière vérification de la boîte SMP et l’exécution de la commande.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 

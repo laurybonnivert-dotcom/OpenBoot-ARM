@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · arbitrage CPU_ON et réception tardive
+
+Correction de la course OFF → DENIED sur un [profil expérimental](audit/psci-parallel.md). Réservation atomique par cible, contrôle des commandes annulées après acquittement et vérification de la quarantaine entre les commandes SMP. Ajout des essais natifs, des scénarios EL2 et du parcours Mu avec dix SMC simultanés puis une FIQ tardive. 81 contrôles ciblés réussis. Aucun déploiement matériel.
+
 ## 23 décembre · Mu complet et quarantaine EL2
 
 Ajout du [banc combiné](tests/test_mu_combined.py) et du [correctif optionnel](port/rendezvous_quarantine.patch). Les anciens profils gardent leurs adresses. L’attente facultative peut rendre la main au shell. En cas d’expiration obligatoire avec uniquement des secondaires en attente d’arrêt, la nouvelle variante isole l’invité. Les ressources du cœur absent restent réservées. Régression de 309 contrôles réussie et 10 essais de quarantaine réussis séparément. Aucun déploiement matériel.
