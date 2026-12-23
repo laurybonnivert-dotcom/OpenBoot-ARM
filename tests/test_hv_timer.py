@@ -54,7 +54,7 @@ class Timed(base.Native, Init):
     guest_hcr = Init.guest_hcr
     initial_cnthctl = 0xc03
     all_on = False
-    retired = None
+    retired = ()
     trace_points = (START, BIND, ENTER, SYNC, IRQ, FIQ, IAR, EOI, 0x784c,
                     0x7480, 0x7500, 0x3d2cc, 0x18dec, 0x1db00)
 

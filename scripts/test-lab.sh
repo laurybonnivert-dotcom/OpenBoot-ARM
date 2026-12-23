@@ -192,3 +192,10 @@ if [ -n "${OB_MU_TIMER_WATCH:-}" ]; then
             "${OB_MU_UART:?OB_MU_TIMER_WATCH exige le FD UART}" "$out"
     done
 fi
+if [ -n "${OB_MU_TIMER_MULTI:-}" ]; then
+    for mode in stall late withhold; do
+        OB_UC_EL2=timer python3 -B tests/test_timer_watch.py "$mode" "${OB_WATCH_CPUS:-2,5,11}" \
+            "${OB_MULTI_SECONDS:-15}" "$OB_MU_TIMER_MULTI" "$tree" \
+            "${OB_MU_UART:?OB_MU_TIMER_MULTI exige le FD UART}" "$out"
+    done
+fi

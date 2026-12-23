@@ -2,6 +2,28 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="timer-multi"></a>
+
+## Retraits simultanés et retour tardif en EL2 · 23 décembre 2026
+
+**63 contrôles ciblés réussis** avec les [58 cas précédents](#timer-watch) et cinq scénarios supplémentaires. Les deux charges témoins de retrait individuel ont été rejouées sur dix secondes chacune. Le décompte total comprend 46 contrôles unitaires et 17 démarrages de Mu. Il exclut les répétitions et les vérifications des arguments invalides.
+
+Le [banc de charge](tests/test_timer_watch.py) utilise le même [profil de construction](BUILD.md#surveillance-du-réarmement-par-mu) et les mêmes paramètres que la [campagne sur un seul cœur](#timer-watch). Lancer les commandes séparément des autres charges.
+
+~~~sh
+. scripts/env.sh
+export OB_UC_EL2=timer OB_LOAD_REST_MS=250
+python3 -u -B tests/test_timer_watch.py stall 2,5,11 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py late 11 15 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py late 2,5,11 20 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py withhold 2,5,11 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py stall 1,2,3,4,5,6,7,8,9,10,11 12 "$ref" "$mu" "$fd" "$acpi"
+~~~
+
+Chaque CPU invité de 1 à 11 peut figurer une fois dans la liste. Le dernier est la cible spéciale des modes `late` et `withhold`. Le mode `late` demande au moins 12 s de charge pour observer l’expiration, attendre un intervalle complet et contrôler la progression après confirmation. La durée maximale est de 600 s.
+
+Le banc exige que toutes les demandes soient en attente en même temps et que chaque cible soit encore déclarée ON avant la première livraison. En mode `late`, les autres retraits doivent être confirmés avant le retour de la cible retardée. En mode `withhold`, cette dernière reste en attente d’arrêt, sans invalider les autres confirmations. Les mesures par cœur, les masques, la mémoire réservée et les sommes sont contrôlés jusqu’au retour au shell. Voir le [rapport détaillé](audit/timer-multi.md).
+
 <a name="timer-watch"></a>
 
 ## Perte du signal et retrait pendant la charge · 23 décembre 2026

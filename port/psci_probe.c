@@ -36,16 +36,26 @@ extern UINT8 ObTimerStart[], ObTimerEnd[];
 #ifdef OB_TIMER_WATCH
 // Le primaire ne consulte ni la commande de panne ni son accusé (+184, +192).
 #define FIELD(page, offset) (*(volatile UINT64 *)(UINTN)((page) + (offset)))
+// Le journal reste dans la page du primaire, au-delà du vecteur EL1.
+// Les durées sont en ticks CNTPCT. Un délai dépassé reste visible après OFF.
+#define WATCH_LOG 3072
+typedef struct {
+    UINT64 silent, expired, confirmed;
+} TIMER_REPORT;
+_Static_assert(WATCH_LOG + 11 * sizeof(TIMER_REPORT) <= 4096, "journal hors page");
+
 static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
-                          const UINTN *ids, UINTN *retired)
+                          const UINTN *ids, UINTN *retired, UINTN *expired)
 {
-    UINT64 ticks[11], last[11], batches[11], hz, now, poll = 0, request = 0;
-    UINTN victim = 11;
-    BOOLEAN expired = FALSE;
+    volatile TIMER_REPORT *report = (volatile TIMER_REPORT *)(primary + WATCH_LOG);
+    UINT64 ticks[11], last[11], batches[11], request[11], poll[11], hz, now;
+    UINTN requested = 0;
     __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(hz));
     if (hz < 10) return EFI_DEVICE_ERROR;
-    for (UINTN i = 0; i < 11; ++i)
+    for (UINTN i = 0; i < 11; ++i) {
         ticks[i] = last[i] = batches[i] = 0;
+        request[i] = poll[i] = 0;
+    }
 
     FIELD(primary, 128) = primary;
     UINT64 n = 0;
@@ -55,46 +65,46 @@ static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
         __asm__ volatile ("dmb ish" ::: "memory");
         FIELD(primary, 136) = n / 4096;
         __asm__ volatile ("isb\n\tmrs %0, cntpct_el0" : "=r"(now) :: "memory");
-        if (victim != 11) {
-            // Le retour du SMC privé confirme seulement la demande.
-            if (*retired || expired || now - poll < hz / 10) continue;
-            poll = now;
-            INTN state = psci(INFO64, ids[victim], 0, 0);
-            if (state == 1) {
-                *retired = 1U << victim;
-                FIELD(primary, 216) = now - request;
-            } else if (state != 0) {
-                return EFI_DEVICE_ERROR;
-            } else if (now - request >= 2 * hz) {
-                // Garder les pages réservées et laisser finir les autres calculs.
-                expired = TRUE;
-            }
-            continue;
-        }
         for (UINTN i = 0; i < 11; ++i) {
+            UINTN bit = 1U << i;
+            if (*retired & bit) continue;
+            if (requested & bit) {
+                // Après expiration, espacer les lectures sans répéter la demande.
+                UINT64 interval = (*expired & bit) ? hz / 4 : hz / 10;
+                if (now - poll[i] < interval) continue;
+                poll[i] = now;
+                INTN state = psci(INFO64, ids[i], 0, 0);
+                if (state == 1) {
+                    *retired |= bit;
+                    report[i].confirmed = now - request[i];
+                } else if (state != 0) {
+                    return EFI_DEVICE_ERROR;
+                } else if (!(*expired & bit) && now - request[i] >= 2 * hz) {
+                    *expired |= bit;
+                    report[i].expired = now - request[i];
+                }
+                continue;
+            }
             UINT64 count = FIELD(pages[i], 176);
             UINT64 work = FIELD(pages[i], 136);
             if (count != ticks[i]) {
                 ticks[i] = count;
                 last[i] = now;
             }
-            // Exiger un nouveau lot entre deux passages du moniteur pour ne
-            // pas confondre un ancien progrès et un calcul toujours actif.
+            // Un lot doit encore progresser au moment du diagnostic.
             BOOLEAN advancing = work > batches[i];
             batches[i] = work;
             if (count < 2 || now - last[i] < 2 * hz || !advancing) continue;
             __asm__ volatile ("dmb ishld" ::: "memory");
             if (FIELD(pages[i], 176) != count) continue;
-            FIELD(primary, 200) = i + 1;
-            FIELD(primary, 208) = now - last[i];
+            report[i].silent = now - last[i];
             if (psci(0xc200ff01U, ids[i], 0, 0)) return EFI_DEVICE_ERROR;
-            victim = i;
-            request = poll = now;
-            break;
+            requested |= bit;
+            request[i] = poll[i] = now;
         }
     } while (!FIELD(primary, 144));
     FIELD(primary, 160) = n;
-    return victim == 11 || *retired ? EFI_SUCCESS : EFI_TIMEOUT;
+    return requested == *retired ? EFI_SUCCESS : EFI_TIMEOUT;
 }
 #endif
 
@@ -129,8 +139,10 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     code[1] = 0x1400003f; // B page+256
     *(volatile UINT64 *)(UINTN)(page+176) = 0;
 #ifdef OB_TIMER_WATCH
-    for (UINTN i = 184; i <= 216; i += 8)
-        FIELD(page, i) = 0;
+    if (bytes > WATCH_LOG - 256) return EFI_BAD_BUFFER_SIZE;
+    FIELD(page, 184) = FIELD(page, 192) = 0;
+    for (UINTN i = 0; i < 11 * sizeof(TIMER_REPORT); i += 8)
+        FIELD(page, WATCH_LOG + i) = 0;
 #endif
     for (UINTN i = 0; i < bytes; ++i)
         ((volatile UINT8 *)code)[256+i] = ObTimerStart[i];
@@ -188,8 +200,8 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     }
 
 #ifdef OB_TIMER_WATCH
-    UINTN retired = 0;
-    EFI_STATUS result = monitor(primary, pages, ids, &retired);
+    UINTN retired = 0, expired = 0;
+    EFI_STATUS result = monitor(primary, pages, ids, &retired, &expired);
     if (result == EFI_TIMEOUT) {
         CHAR8 unresolved[] = "OB_MU_TIMER_UNCONFIRMED\r\n";
         UINTN len = sizeof(unresolved)-1;
@@ -251,7 +263,11 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     UINTN size = sizeof(ready)-1;
 #ifdef OB_TIMER_WATCH
     CHAR8 stopped[] = "OB_MU_TIMER_RETIRED\r\n";
-    if (retired) {
+    CHAR8 late[] = "OB_MU_TIMER_LATE\r\n";
+    if (expired) {
+        message = late;
+        size = sizeof(late)-1;
+    } else if (retired) {
         message = stopped;
         size = sizeof(stopped)-1;
     }
