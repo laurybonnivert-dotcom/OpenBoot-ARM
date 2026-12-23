@@ -241,3 +241,19 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
 ```
 
 Conserver le chemin de la première ligne de reference.sh. Les deux constructions indépendantes correspondent aux [empreintes épinglées](audit/t6040-hv-irq.sha256). Les [trois essais](TESTS.md#hv-irq) compilent automatiquement la sonde Mu avec --irq ou --irq-delay. Les adresses de laboratoire et la route fictive ne conviennent pas à un déploiement sur le Mac.
+
+<a name="hv-timer-build"></a>
+
+## Minuteur et vGIC depuis hv_init
+
+Ce profil de laboratoire ajoute `OB_HV_TIMER=1` à la [variante IRQ](#hv-irq-build). Il utilise une copie distincte d’Unicorn dans `cache/uc-timer` et conserve les trois moteurs précédents.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --timer
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 \
+    sh scripts/reference.sh t6040-halt
+```
+
+Utiliser le dossier indiqué en première ligne par `reference.sh` comme référence pour [les cinq scénarios](TESTS.md#hv-timer). Deux constructions distinctes ont donné les mêmes [empreintes](audit/t6040-timer.sha256). Le test assemble la [sonde secondaire](port/timer_guest.S) avec Clang et extrait sa section de code avec le `llvm-objcopy` local du projet. Les piles, le contrôleur et les adresses de laboratoire ne conviennent pas au démarrage physique.

@@ -27,11 +27,22 @@ route = legacy.replace('== EXCP_DATA_ABORT)', '''== EXCP_DATA_ABORT ||
                         (env->cp15.hcr_el2 & HCR_TSC);
             if ((cpu->exception_index == EXCP_DATA_ABORT || smc0) &&
                 env->exception.target_el''')
+poll = ''
+loop = '    if (unlikely(cpu->interrupt_request)) {'
+if Path(sys.argv[1]).name == 'uc-timer':
+    poll = '''#if defined(TARGET_AARCH64)
+    CPUArchState *ob_env = cpu->env_ptr;
+    if (ob_env->ob_ticks && arm_current_el(ob_env) == 1) {
+        extern void ob_poll_timer(CPUArchState *);
+        ob_poll_timer(ob_env);
+    }
+#endif
+'''
 text = source.read_text()
-base = text.replace(route, '').replace(legacy, '')
+base = text.replace(poll+loop, loop).replace(route, '').replace(legacy, '')
 if hashlib.sha256(base.encode()).hexdigest() != original or base.count(marker) != 1:
     raise ValueError('boucle Unicorn inconnue')
-patched = base.replace(marker, route+marker)
+patched = base.replace(marker, route+marker).replace(loop, poll+loop)
 if text in (base, base.replace(marker, legacy+marker)):
     source.write_text(patched)
 elif text != patched:

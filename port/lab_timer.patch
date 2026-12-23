@@ -1,0 +1,98 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -375,5 +375,6 @@
+         printf("HV: No ECV supported\n");
+         // Enable physical timer for EL1
+-        msr(CNTHCTL_EL2, CNTHCTL_EL1PTEN | CNTHCTL_EL1PCTEN);
++        /* Profil de laboratoire sans VHE. Autoriser CNTPCT et CNTP depuis EL1. */
++        msr(CNTHCTL_EL2, CNTHCTL_EL1PTEN | CNTHCTL_EL1PCTEN | BIT(0) | BIT(1));
+
+     }
+@@ -516,5 +517,5 @@
+     ob_publish_adt(adt_base, (u64)adt, ALIGN_UP(cur_boot_args.devtree_size, SZ_16K));
+
+-    /* Profil de laboratoire à un CPU. Ne jamais lancer sans route. */
++    /* Route SPI du primaire. Le minuteur est local à chaque CPU. */
+     if (!ob_spi_bind(601, 89, 0, 0x80))
+         hv_panic("OB: lab IRQ binding failed\n");
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -2379,4 +2379,6 @@
+ {
+     hv_exit_count(XC_FIQ);
++    if (ob_timer_fiq())
++        return;
+     bool tick = false;
+
+--- a/src/lab_gicc.c
++++ b/src/lab_gicc.c
+@@ -1,11 +1,11 @@
+-/* Interface CPU GICv2 minimale du FD de laboratoire, sur le CPU de démarrage.
++/* Interface CPU GICv2 minimale du FD de laboratoire, par CPU.
+  * L'IPA de cette page n'a pas de traduction de second niveau. */
+ #define OB_GICC_IPA 0xf30000000ULL
+
+-static u32 ob_ctlr, ob_pmr, ob_bpr;
++#include "lab_timer.h"
+
+-static void ob_gicc_mask(void)
++static void ob_gicc_mask(struct ob_gicc *bank)
+ {
+-    u32 priority = (ob_ctlr & 1) ? ob_pmr : 0;
++    u32 priority = (bank->ctlr & 1) ? bank->pmr : 0;
+     u64 vmcr = mrs(ICH_VMCR_EL2);
+     msr(ICH_VMCR_EL2, (vmcr & ~(0xffULL << 24)) | ((u64)priority << 24));
+@@ -21,8 +21,9 @@
+         (esr & (ESR_ISS_DABORT_FnV | ESR_ISS_DABORT_S1PTR | ESR_ISS_DABORT_CM |
+                 ESR_ISS_DABORT_SSE | ESR_ISS_DABORT_SF)) ||
+-        fault < 4 || fault > 7 || smp_id() != boot_cpu_idx ||
++        fault < 4 || fault > 7 || ob_vcpu(smp_id()) < 0 ||
+         ((mrs(HPFAR_EL2) >> 4) & 0xffffffffffULL) != (OB_GICC_IPA >> 12))
+         return false;
+
++    struct ob_gicc *bank = &ob_banks[smp_id()];
+     unsigned rt = FIELD_GET(ESR_ISS_DABORT_SRT, esr);
+     bool write = esr & ESR_ISS_DABORT_WnR;
+@@ -31,31 +32,32 @@
+         case 0x00:
+             if (write) {
+-                ob_ctlr = data & 1;
+-                ob_gicc_mask();
++                bank->ctlr = data & 1;
++                ob_gicc_mask(bank);
+             } else
+-                data = ob_ctlr;
++                data = bank->ctlr;
+             break;
+         case 0x04:
+             if (write) {
+-                ob_pmr = data & 0xff;
+-                ob_gicc_mask();
++                bank->pmr = data & 0xff;
++                ob_gicc_mask(bank);
+             } else
+-                data = ob_pmr;
++                data = bank->pmr;
+             break;
+         case 0x08:
+             if (write)
+-                ob_bpr = data & 7;
++                bank->bpr = data & 7;
+             else
+-                data = ob_bpr;
++                data = bank->bpr;
+             break;
+         case 0x0c:
+             if (write)
+                 return false;
+-            data = (ob_ctlr & 1) ? hv_vgic3_do_iar1() : 1023;
++            data = (bank->ctlr & 1) ? hv_vgic3_do_iar1() : 1023;
+             break;
+         case 0x10:
+-            if (!write || data != 89)
++            if (!write || (data != OB_TIMER_PPI && (data != 89 || smp_id() != boot_cpu_idx)))
+                 return false;
+             hv_vgic3_do_eoir1(data);
++            ob_timer_drain(bank);
+             break;
+         default:

@@ -102,3 +102,30 @@ L’essai ne valide ni hv_init dans cette même exécution, ni le minuteur de sa
 Les douze références amont sont stables. Comparaison de [m1n1 57541fa9 avec 896c1cba](https://github.com/paulsmir/m1n1_windows/compare/57541fa9930776f68beefdf5470b7ac2a25faf73...896c1cba5723694f5f20952a03e8a2bed79a55ca). Le vecteur assembleur reste inchangé. La construction garde la révision épinglée, les gitlinks artwork 80d14f8b et rust-fatfs 4eccb50d et les licences du relais précédent. Le pilote GicV2 de Mu 4ce521db (BSD-2-Clause-Patent) confirme l’ordre des accès et le seuil 0xff.
 
 La [variante locale](../scripts/uc_irq.py) étend les sources de [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4/qemu/target/arm) issues de l’archive vérifiée. Le code QEMU sous GPLv2 reste dans le cache de compilation. La comparaison avec [QEMU ARM](https://github.com/qemu/qemu/blob/master/target/arm/cpu.c) conduit à conserver l’arbitrage existant des lignes physique et virtuelle. L’extension ajoute une entrée IRQ et le stockage par CPU de huit LR, VMCR et ICH_HCR avec lecture de VTR et ELRSR. Elle ne modifie pas la décision de livraison de VI. Aucun binaire tiers publié.
+
+<a name="hv-timer"></a>
+
+## Du minuteur au vGIC depuis hv_init · 23 décembre 2026
+
+Le [profil facultatif](../port/lab_timer.patch) exécute hv_init avant la préparation de la mémoire invitée. Le code de m1n1 règle CNTHCTL_EL2 à 0xc03 sur le chemin sans VHE du banc. Le [test](../tests/test_hv_timer.py) vérifie la valeur, l’ordre des vingt points de contrôle de hv_init, la topologie PSCI, les tables et les délais. Le même moteur exécute ensuite hv_start, Mu, le gestionnaire EFI et le retour au shell.
+
+### Chemin du minuteur
+
+1. Le [moteur ARM64](../scripts/uc_irq.py) conserve les écritures CNTP_CTL et CNTP_CVAL du pilote. Lorsque la fenêtre d’essai est ouverte, il compare le compteur et l’échéance aux frontières de blocs EL1. Une échéance activée et non masquée positionne ISTATUS et la ligne FIQ. Un budget par cœur borne les événements.
+2. Dans hv_exc_fiq, [le relais local](../port/lab_timer.h) masque CNTP en conservant ISTATUS. Il vérifie l’admission du cœur et la quarantaine. Il place le PPI 17 de priorité 0x80 dans un registre de liste libre du cœur courant. Une demande en attente reste mémorisée si la liste est pleine ou si le même PPI y figure déjà. Le prochain EOIR traité par le GICC retente la livraison.
+3. Le vGIC calcule VI. Le GICC minimal mémorise CTLR, PMR, BPR et la demande de minuteur par emplacement hôte. Mu lit IAR, écrit EOIR, vérifie ISTATUS et réarme le minuteur. Le banc observe les échéances successives. Il ne choisit pas le vecteur de reprise d’une interruption et ne fournit pas la réponse IAR.
+4. Le test ConIn dépose la commande et le retour chariot dans l’UART à la première invite. Les interruptions du minuteur permettent à Mu de lire les 26 octets, d’exécuter la sonde ACPI puis de revenir au shell. Le nombre de périodes varie avec l’exécution.
+
+### Simultanéité et limites
+
+Dans les deux scénarios concurrents, le banc ouvre une fenêtre d’une échéance par cœur lors de l’activation du SPI 89. Onze fils exécutent la [sonde EL1h](../port/timer_guest.S) avec des seuils PMR distincts. Ils partagent l’image de m1n1, la mémoire principale et les tables de traduction avec le CPU 0. Chacun a sa page de sonde, sa pile EL2 et ses registres. Les emplacements hôtes sont 0 à 7 et 10 à 13. Le banc prépare les secondaires à l’état déjà admis et les lance par ERET. Il ne rejoue pas CPU_ON dans ces deux essais.
+
+Chaque fil et le primaire attendent au début du premier IAR après vérification des registres de liste locaux. Les douze PPI et le SPI du primaire sont donc simultanément en attente avant tout acquittement. Cette barrière mesure un recouvrement, sans garantir une arrivée au même cycle. Les retours de fin d’essai vérifient les identifiants, les seuils privés, la désactivation de VI et la libération des registres de liste.
+
+Le modèle reste borné. Il conserve les adaptations des registres Apple, de deux lectures ID, du vecteur EL2 et de la programmation initiale du minuteur de surveillance. Le distributeur du FD J313 reste simulé. Le PPI 17 et la route 601 vers 89 appartiennent à ce banc. Il reste à tester le retrait en cours de livraison, la saturation du minuteur, le routage AICv3 et l’exécution continue avec les onze démarrages PSCI.
+
+### Sources et reproductibilité
+
+Les douze références amont ont été revérifiées. La [comparaison m1n1](https://github.com/paulsmir/m1n1_windows/compare/57541fa9930776f68beefdf5470b7ac2a25faf73...896c1cba5723694f5f20952a03e8a2bed79a55ca) conserve le vecteur assembleur et les gitlinks artwork 80d14f8b et rust-fatfs 4eccb50d. Le banc garde m1n1 57541fa9 (MIT, vGIC sous BSD-2-Clause-Patent ou MIT) et [Mu 4ce521db](https://github.com/paulsmir/apple_silicon_platforms_mu/tree/4ce521db34e2af49f22d3a2dd0e0004a40fad680). Le [pilote TimerDxe bd785032](https://github.com/microsoft/mu_silicon_arm_tiano/blob/bd7850321a762c1eb2f0a3b11bcac0265c863741/ArmPkg/Drivers/TimerDxe/TimerDxe.c) sous BSD-2-Clause-Patent explique l’ordre EOIR puis vérification du statut. Le [protocole EFI](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Timer.h) définit l’interface de notification.
+
+Les écritures génériques de [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/helper.c) sont partiellement désactivées. Le [modèle QEMU HVF](https://github.com/qemu/qemu/blob/master/target/arm/hvf/hvf.c) dépend de l’hyperviseur de l’hôte. Le banc conserve l’arbitrage d’Unicorn et ajoute la comparaison de CNTP dans la [boucle TCG](../scripts/uc_el2.py) de la copie locale. Les sources QEMU sous GPLv2 et les binaires restent sur le volume de travail.

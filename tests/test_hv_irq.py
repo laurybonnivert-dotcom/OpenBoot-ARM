@@ -6,7 +6,7 @@ import struct
 import sys
 
 sys.path.insert(0, 'scripts')
-if os.environ.get('OB_UC_EL2') != 'irq':
+if os.environ.get('OB_UC_EL2') not in ('irq', 'timer'):
     raise SystemExit('Utiliser OB_UC_EL2=irq et scripts/build-emulator.sh --irq')
 from mu_layout import use_rendezvous
 use_rendezvous(mixed=True)
@@ -34,6 +34,8 @@ class Native(Start):
                       0x65268, 0x6c514, 0x612d0, 0x47d84)
     pt_init, map_hw, get_leaf, translate = 0x1ccd0, 0x1d198, 0x1d7b8, 0x1d888
     map_gicc = False
+    trace_points = (START, BIND, ENTER, 0x7480, IRQ, IAR, EOI, 0x1fe58, 0x784c,
+                    0x3d0b8, 0x18dec, 0x1db00)
     guest_hcr = Start.guest_hcr | (1 << 4)  # IMO
 
     def service(self, vm, pc, size, data):
@@ -54,6 +56,10 @@ class Native(Start):
         interval = call(vm, 0x44f38, hz, call(vm, 0x44f10))
         require(interval == hz//5000, 'fréquence hv_start')
         vm.mem_write(TICK, struct.pack('<Q', interval))
+        self.configure_irq()
+
+    def configure_irq(self):
+        vm = self.vm
         vm.mem_write(HOST+0x100000, struct.pack('<Q', AIC))
         vm.mem_write(AIC, struct.pack('<Q5I', MMIO, 3, 1024, 1, 1024, 1))
         vm.mem_write(AIC+56, struct.pack('<Q', 0x100))
@@ -72,8 +78,7 @@ class Native(Start):
             if off < 0x19000:
                 require(struct.unpack_from('<I', self.text, off)[0] == op, 'instruction Apple')
                 self.listen(off, self.start_register, op)
-        for off in (START, BIND, ENTER, 0x7480, IRQ, IAR, EOI, 0x1fe58, 0x784c,
-                    0x3d0b8, 0x18dec, 0x1db00):
+        for off in self.trace_points:
             self.listen(off, self.trace)
         vm.reg_write(X0, BASE)
         vm.reg_write(X1, REGS)
@@ -177,9 +182,7 @@ class Shell:
         require(reg in (0x200, 0x400) and size == 4 and value == 1 << (HW % 32), 'masque AIC')
         self.masks.append(reg == 0x200)
 
-    def run(self, entry):
-        # Le shell exécute la sonde sans minuterie ConIn ni reprise par le banc.
-        self.vm.emu_start(entry, 0, timeout=45000000)
+    def verify_probe(self):
         require(self.tx.endswith(PROMPT) and self.tx.count(READY) == 1, 'sonde ou shell absent')
         require(self.enables == [True, False], 'activation du SPI')
         require(self.acks == int(self.deliver), 'lecture AIC')
@@ -190,6 +193,11 @@ class Shell:
         result = self.tx.split(PASS, 1)[1]
         require(result.count(b'start failed: Time out') == int(not self.deliver) and
                 result.count(b'start failed:') == int(not self.deliver), 'retour EFI')
+
+    def run(self, entry):
+        # Le shell exécute la sonde sans minuterie ConIn ni reprise par le banc.
+        self.vm.emu_start(entry, 0, timeout=45000000)
+        self.verify_probe()
         accesses = [8, 4, 0]
         if self.mode == 'delay':
             accesses += [4, 4, 4]  # lecture, fermeture puis restauration de PMR

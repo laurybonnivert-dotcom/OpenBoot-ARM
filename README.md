@@ -2,7 +2,7 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [120 contrôles ciblés réussis, dont 3 nouveaux démarrages](TESTS.md#hv-irq)**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [125 contrôles ciblés réussis, dont 5 nouveaux démarrages](TESTS.md#hv-timer)**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -16,7 +16,9 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 **Trois blocages après 180,15 secondes de calcul.** Le [banc de charge](audit/rv-mixed.md) a suspendu les CPU 9, 10 et 11 alors que les neuf autres progressaient. Seuls les CPU 9 et 11 avaient ensuite une demande d’arrêt. m1n1 a isolé l’invité et conservé les douze pages pendant les retours tardifs. Cette quarantaine est terminale.
 
-**Une seule machine émulée de `hv_start` au retour au shell.** m1n1 configure le [relais du SPI 89](audit/interrupts.md#hv-irq) avant de lancer Mu. Le processeur émulé entre lui-même dans le vecteur d’interruption de Mu. Le gestionnaire EFI intervient une fois, immédiatement ou après réouverture du masque de priorité. Sans événement, la sonde expire et rend la main. Le banc simule la source AIC 601 sur le CPU 0. Le minuteur et les interruptions concurrentes restent à intégrer.
+**Douze interruptions de minuteur et un SPI en attente ensemble.** Depuis `hv_init`, m1n1 transmet le [minuteur au vGIC](audit/interrupts.md#hv-timer). Chaque cœur émulé acquitte une fois son interruption locale. Le CPU 0 traite aussi le SPI 89. Le résultat est identique après fermeture puis réouverture du masque de priorité par Mu. Le CPU 0 exécute Mu, les onze secondaires déjà admis exécutent une sonde EL1 minimale.
+
+**La console UEFI fonctionne avec ce minuteur.** Mu a lu une commande sur l’UART émulé, exécuté la sonde ACPI et retrouvé le shell. Le banc limite le nombre d’échéances. Le processeur émulé prend les interruptions sans passage manuel au gestionnaire.
 
 ## État actuel
 
@@ -29,8 +31,8 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
 | [Restauration et reprise](audit/mu-stop.md#restauration-sous-verrou) | Après une erreur de pagination, m1n1 rétablit les entrées ADT et `boot_args` sous verrou. Le mode 2 autorise une seule nouvelle tentative. | Le défaut est injecté. Le test suppose des tables préparées et un seul CPU. |
 | [Changement de page à chaud](audit/mu-remap.md) | Après invalidation du cache de traduction (TLB), Mu relit ses paramètres sur la nouvelle page. Sans invalidation, le témoin lit l’ancienne adresse vidéo. | La cohérence entre cœurs reste à vérifier. |
-| [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Les interruptions du minuteur sont injectées par le banc. Le firmware propre au T6040 reste à construire. |
-| [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et les IRQ concurrentes restent à valider. |
+| [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Le nouveau profil utilise un minuteur émulé à durée bornée. Le firmware propre au T6040 reste à construire. |
+| [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et le retrait d’un cœur pendant une IRQ restent à valider. |
 
 **23 décembre · [Rendez-vous EL2 avec Mu complet](audit/hv-rendezvous.md).** Si le CPU 11 reste muet, m1n1 peut refuser la commutation du débogueur après une relance. Mu retrouve alors le shell. Pour un rendez-vous obligatoire, une seconde variante expérimentale place les onze répondants en attente et garde les ressources du CPU absent réservées. Cette quarantaine arrête l’invité. Les deux options restent désactivées par défaut.
 
@@ -61,7 +63,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Étendre l’interface CPU de laboratoire au distributeur, puis unifier les adresses et les priorités. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
-| [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
+| [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. Deux lectures d’identifiants restent assistées. | Traiter les lectures dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
 | [Indexation des CPU](audit/topology.md) | Les identifiants matériels passent de 7 à 10. L’indexation directe produit quatre erreurs sur douze. Une affinité inconnue peut être confondue avec le cœur 0. | La conversion est intégrée pour GICR_TYPER. Vérifier les MPIDR réels et le routage inverse. |
@@ -71,7 +73,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 1. **Tester les pannes pendant la charge.** Déplacer la détection des trois blocages du banc vers Mu pendant le calcul. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
-3. **Étendre la livraison autonome.** Reprendre les trois essais depuis `hv_init` et relier le minuteur de la console au vGIC. Tester deux sources simultanées et le changement de cible pendant une livraison.
+3. **Étendre la livraison autonome.** Réunir le démarrage PSCI des onze secondaires et les interruptions périodiques dans un même essai. Saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles
