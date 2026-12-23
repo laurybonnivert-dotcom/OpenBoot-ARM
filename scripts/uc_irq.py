@@ -16,6 +16,17 @@ void uc_ob_irq(struct uc_struct *uc, int level)
         cpu_reset_interrupt(uc->cpu, CPU_INTERRUPT_HARD);
 }
 """
+timer = Path(sys.argv[1]).name == 'uc-timer'
+if timer:
+    extension += """
+/* Budget du banc. Le compteur, le seuil et les masques décident du moment. */
+UNICORN_EXPORT
+void uc_ob_ticks(struct uc_struct *uc, unsigned budget)
+{
+    CPUARMState *env = uc->cpu->env_ptr;
+    env->ob_ticks = budget;
+}
+"""
 text = source.read_text()
 base = text.removesuffix(extension)
 if hashlib.sha256(base.encode()).hexdigest() != digest:
@@ -39,7 +50,8 @@ def replace(name, digest, marker, replacement):
 # propres au CPU et ne pilotent jamais directement VI, qui dépend de HCR_EL2.
 line = '    uint32_t irq_line_state;'
 replace('cpu.h', '06adbe85ff2f82ccb81043c7b4c02ace765fa7b02b155114610532bc7b67508e',
-        line, '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n'+line)
+        line, '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n' +
+        ('    unsigned ob_ticks;\n' if timer else '') + line)
 
 registers = """
 static uint64_t ob_elrsr(CPUARMState *env, const ARMCPRegInfo *ri)
@@ -69,5 +81,65 @@ for name, crm, op2, field in [
       .opc0 = 3, .opc1 = 4, .crn = 12, .crm = {crm}, .opc2 = {op2},
       {access} }},
 '''
-replace('helper.c', '32a143847f3ced51dbe88533910b3fcddbcbd5919a5a28e26a323d30e4f339c0',
-        marker, registers)
+
+if timer:
+    # Unicorn 2.1.4 désactive les écritures CTL et CVAL dans gt_*_write.
+    # Contrôler à chaque frontière de bloc pendant la fenêtre d'essai.
+    insertions = {
+        marker: registers,
+        'static void gt_recalc_timer(ARMCPU *cpu, int timeridx)\n': '''
+void ob_poll_timer(CPUARMState *env)
+{
+    ARMGenericTimer *gt = &env->cp15.c14_timer[GTIMER_PHYS];
+    if ((gt->ctl & 7) == 1 && gt_get_countervalue(env) >= gt->cval) {
+        gt->ctl |= 4;
+        env->ob_ticks--;
+        cpu_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
+    }
+}
+
+static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
+''',
+        '#if 0\n    trace_arm_gt_cval_write(timeridx, value);': '''    if (timeridx == GTIMER_PHYS) {
+        env->cp15.c14_timer[timeridx].cval = value;
+        env->cp15.c14_timer[timeridx].ctl &= ~4ULL;
+        cpu_reset_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
+    }
+#if 0
+    trace_arm_gt_cval_write(timeridx, value);''',
+        '    gt_recalc_timer(env_archcpu(env), timeridx);\n}\n\nstatic void gt_ctl_write': '''    if (timeridx == GTIMER_PHYS) {
+        env->cp15.c14_timer[timeridx].ctl &= ~4ULL;
+        cpu_reset_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
+    }
+    gt_recalc_timer(env_archcpu(env), timeridx);
+}
+
+static void gt_ctl_write''',
+        '#if 0\n    ARMCPU *cpu = env_archcpu(env);\n    uint32_t oldval': '''    if (timeridx == GTIMER_PHYS) {
+        ARMGenericTimer *gt = &env->cp15.c14_timer[timeridx];
+        gt->ctl = (value & 3) | ((value & 1) ? (gt->ctl & 4) : 0);
+        if ((value & 3) != 1)
+            cpu_reset_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
+    }
+#if 0
+    ARMCPU *cpu = env_archcpu(env);
+    uint32_t oldval''',
+    }
+else:
+    insertions = {marker: registers}
+
+helper = source.with_name('helper.c')
+current = original = helper.read_text()
+for old, new in insertions.items():
+    original = original.replace(new, old, 1)
+if hashlib.sha256(original.encode()).hexdigest() != '32a143847f3ced51dbe88533910b3fcddbcbd5919a5a28e26a323d30e4f339c0':
+    raise ValueError('helper.c Unicorn inconnu')
+patched = original
+for old, new in insertions.items():
+    if patched.count(old) != 1:
+        raise ValueError('point de modification Unicorn inconnu')
+    patched = patched.replace(old, new)
+if original == current:
+    helper.write_text(patched)
+elif current != patched:
+    raise ValueError('modification Unicorn partielle')

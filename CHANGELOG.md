@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · minuteur local et interruptions concurrentes
+
+Ajout du profil facultatif `OB_HV_TIMER` et du moteur `--timer`. hv_init autorise le compteur et le minuteur hors VHE. Le vGIC reçoit le PPI 17 sur chaque cœur admissible. L’interface GICC conserve un seuil de priorité propre à chaque cœur. Cinq nouveaux démarrages couvrent la saisie série, le réarmement, la livraison simultanée immédiate ou différée et le témoin sans événement. [125 contrôles ciblés](TESTS.md#hv-timer) réussis en émulation. Les deux constructions m1n1 sont identiques.
+
 ## 23 décembre · livraison autonome depuis hv_start
 
 Le profil OB_HV_IRQ associe la source fictive 601 au SPI 89 dans m1n1 et traite les accès GICC de Mu en EL2. La variante Unicorn --irq fournit la ligne IRQ et huit registres de liste au CPU. Ajout de trois démarrages sur une machine unique avec livraison immédiate, livraison retardée par Mu et expiration sans source. [120 contrôles ciblés](TESTS.md#hv-irq) réussis. Les deux constructions m1n1 sont identiques. Aucun essai physique.

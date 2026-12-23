@@ -2,6 +2,29 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="hv-timer"></a>
+
+## Minuteur autonome depuis hv_init · 23 décembre 2026
+
+**125 contrôles ciblés réussis.** La campagne reprend les [120 contrôles précédents](#hv-irq) et ajoute cinq démarrages avec [le profil minuteur](BUILD.md#hv-timer-build). Les répétitions ne sont pas cumulées.
+
+| Scénario | Résultat vérifié |
+|---|---|
+| ConIn | Mu lit les 26 octets sur l’UART, exécute OBPROBE.EFI et revient au shell. Chaque échéance donne un seul couple IAR et EOIR. |
+| Deux échéances | Le moteur suit le compteur dès hv_start. Mu reçoit deux PPI 17 successifs et avance chaque échéance. Le SPI absent expire comme prévu. |
+| Douze cœurs | Chaque cœur attend avec le PPI 17 dans sa liste. Le primaire attend aussi avec le SPI 89. Après libération de la barrière, douze PPI et un SPI sont acquittés. |
+| Douze cœurs avec délai | Mu fixe le seuil à 0x80. Le primaire ne reçoit rien avant le retour à 0xff. Les treize acquittements sont ensuite observés et les onze seuils secondaires restent indépendants. |
+| Aucun événement | Aucune FIQ, IRQ, lecture AIC ou lecture IAR. La sonde signale le délai expiré puis revient au shell. |
+
+Le [test](tests/test_hv_timer.py) vérifie ACPI, les douze piles, les registres de liste et le retour de Mu. La barrière expire après cinq secondes et chaque démarrage est borné à une minute. Les [limites du banc](audit/interrupts.md#hv-timer) incluent des secondaires déjà admis. Ces essais ne mesurent ni la latence matérielle ni l’endurance.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=timer python3 -B tests/test_hv_timer.py "$ref" "$mu" "$fd" "$acpi"
+```
+
+Utiliser la référence m1n1 construite avec `OB_HV_TIMER=1`, l’arbre Mu assemblé, le FD UART et le dossier ACPI t6040-lab. Dans `scripts/test-lab.sh`, fournir cette référence via `OB_MU_HV_TIMER` et le FD via `OB_MU_UART`.
+
 <a name="hv-irq"></a>
 
 ## Livraison autonome depuis hv_start · 23 décembre 2026

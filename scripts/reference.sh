@@ -87,6 +87,12 @@ if [ "${OB_HV_IRQ:-0}" = 1 ]; then
     cp port/lab_gicc.c "$out/m1n1_windows/src/"
     tag="$tag-gicc"
 fi
+if [ "${OB_HV_TIMER:-0}" = 1 ]; then
+    test "${OB_HV_IRQ:-0}" = 1 || { echo "OB_HV_TIMER exige OB_HV_IRQ=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/lab_timer.patch
+    cp port/lab_timer.h "$out/m1n1_windows/src/"
+    tag="$tag-timer"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

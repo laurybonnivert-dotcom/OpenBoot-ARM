@@ -29,6 +29,8 @@ ORDER = (HV_INIT, PCIE, USB, SMP, WFE, WDT, INIT, ROUTES, INPUT, WRITE_HCR,
 class Init(Start):
     trace_prefix = 'init.'
     translation_ready = True
+    initial_cnthctl = 0xc00
+    init_sites = ORDER
     guest_hcr = 0x300800c2039  # TEA (bit 37) ignoré par le modèle du banc
 
     def initialize(self):
@@ -37,7 +39,8 @@ class Init(Start):
 
     def platform(self, vm, pc, size, data):
         require(vm.reg_read(PS) & 31 == 9, 'hv_init hors EL2h')
-        off = pc-HOST
+        # Les points d’arrêt peuvent être déplacés dans une autre édition de liens.
+        off = data if data is not None else pc-HOST
         self.visits.append(off)
         if off == MALLOC:
             require(vm.reg_read(X0) == 64, 'taille des verrous PSCI')
@@ -66,8 +69,8 @@ class Init(Start):
         self.visits = []
         for off, op in OPCODES.items():
             require(vm.mem_read(HOST+off, 4) == struct.pack('<I', op), 'opcode de hv_init')
-        hooks = [vm.hook_add(uni.UC_HOOK_CODE, self.platform, begin=HOST+off, end=HOST+off)
-                 for off in ORDER]
+        hooks = [vm.hook_add(uni.UC_HOOK_CODE, self.platform, event, begin=HOST+off, end=HOST+off)
+                 for off, event in zip(self.init_sites, ORDER, strict=True)]
         try:
             require(call(vm, HV_INIT, limit=2000000) == 1, 'hv_init refusé')
         finally:
@@ -102,12 +105,15 @@ class Init(Start):
         require(0 < self.interval == hz//5000 and
                 struct.unpack('<5Q', vm.mem_read(TICK, 40)) ==
                 (self.interval, self.interval, 0, 0, hz//100), 'minuteurs de hv_init')
-        require(vm.cpr_read(*CNTHCTL) == 0xc00, 'CNTHCTL_EL2')
+        require(vm.cpr_read(*CNTHCTL) == self.initial_cnthctl, 'CNTHCTL_EL2')
 
     def enable(self):
         super().enable()
         # Hors VHE, le modèle utilise les bits 0 et 1 pour le compteur et le minuteur.
         self.vm.cpr_write(*CNTHCTL, 0xc03)
+        self.watch_ids()
+
+    def watch_ids(self):
         self.id_reads = set()
         for pc, info in ID_READS.items():
             self.init_hooks.append(self.vm.hook_add(uni.UC_HOOK_CODE, self.read_id, info,

@@ -33,4 +33,4 @@ Le [profil de contrôle des commandes en cours](audit/psci-inflight.md) couvre l
 
 Le [rendez-vous pendant la charge](audit/rv-mixed.md) couvre trois absents dans deux états différents après 180 secondes de calcul. Le [relais intégré à m1n1](audit/interrupts.md#mu-relay) atteint le gestionnaire EFI de Mu via deux machines émulées. Le témoin sans événement expire comme prévu.
 
-Le [profil à un seul moteur](audit/interrupts.md#hv-irq) valide la livraison du SPI 89 depuis hv_start, y compris après un changement de priorité par Mu. Les jalons 0.3 et 0.5 restent partiels. Il faut relier cette voie à hv_init et au minuteur, puis valider le distributeur, les IRQ multicœurs et la cohérence mémoire.
+Le [profil à un seul moteur](audit/interrupts.md#hv-irq) valide la livraison du SPI 89 depuis hv_start, y compris après un changement de priorité par Mu. Les jalons 0.3 et 0.5 restent partiels. Le [profil depuis hv_init](audit/interrupts.md#hv-timer) relie le minuteur au vGIC et valide les interruptions simultanées sur douze cœurs émulés. Il reste à réunir le démarrage PSCI des secondaires, le distributeur et les interruptions en charge, puis à vérifier la cohérence mémoire.

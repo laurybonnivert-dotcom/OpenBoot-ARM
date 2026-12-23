@@ -177,3 +177,7 @@ if [ -n "${OB_MU_HV_IRQ:-}" ]; then
     OB_UC_EL2=irq python3 -B tests/test_hv_irq.py "$OB_MU_HV_IRQ" "$tree" \
         "${OB_MU_UART:?OB_MU_HV_IRQ exige le FD UART}" "$out"
 fi
+if [ -n "${OB_MU_HV_TIMER:-}" ]; then
+    OB_UC_EL2=timer python3 -B tests/test_hv_timer.py "$OB_MU_HV_TIMER" "$tree" \
+        "${OB_MU_UART:?OB_MU_HV_TIMER exige le FD UART}" "$out"
+fi

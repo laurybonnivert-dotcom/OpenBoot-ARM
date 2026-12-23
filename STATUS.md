@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · minuteur et douze cœurs depuis hv_init
+
+[125 contrôles ciblés](TESTS.md#hv-timer) réussis. Le [profil minuteur](audit/interrupts.md#hv-timer) atteint le shell de Mu, lit une commande par ConIn et réarme CNTP. Deux essais à douze cœurs confirment la présence simultanée de douze PPI 17 et du SPI 89 avant leur acquittement. Le CPU 0 exécute Mu. Les onze sondes secondaires démarrent dans un état préparé par le banc. Le démarrage PSCI et la charge prolongée restent des campagnes distinctes.
+
 ## 23 décembre · IRQ depuis hv_start sur une machine unique
 
-[120 contrôles ciblés](TESTS.md#hv-irq) réussis. Une seule instance Unicorn exécute m1n1 et Mu. Dans les deux essais avec événement, le CPU 0 reçoit exactement une interruption. La sonde rétablit elle-même le seuil de priorité dans le cas différé. Le témoin sans événement expire. Les trois parcours reviennent au shell. Le [profil facultatif](audit/interrupts.md#hv-irq) suppose une plateforme préparée pour hv_start et une source AIC simulée. L’essai depuis hv_init et les essais à douze CPU restent distincts.
+[120 contrôles ciblés](TESTS.md#hv-irq) réussis. Une seule instance Unicorn exécute m1n1 et Mu. Dans les deux essais avec événement, le CPU 0 reçoit exactement une interruption. La sonde rétablit elle-même le seuil de priorité dans le cas différé. Le témoin sans événement expire. Les trois parcours reviennent au shell. Le [profil facultatif](audit/interrupts.md#hv-irq) suppose une plateforme préparée pour hv_start et une source AIC simulée. Ce témoin reste disponible avec son profil à un seul CPU.
 
 ## 23 décembre · réception du SPI 89 dans Mu
 
