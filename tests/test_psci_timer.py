@@ -187,27 +187,39 @@ class TimedLoad(Load):
 
     def check_sample(self, current):
         require(self.vm.reg_read(PS) & 31 == 9, 'mesure hors EOIR')
+        self.check_ticks()
+
+    def check_ticks(self):
         ticks = [self.counter.total, *(u64(self.vm, page+176) for page in self.pages[1:])]
         if hasattr(self, 'previous_ticks'):
             for cpu, (old, new) in enumerate(zip(self.previous_ticks, ticks)):
                 require(new > old or not self.expect_tick(cpu), f'minuteur CPU {cpu} sans progression')
         self.previous_ticks = ticks
 
+    def execute_guest(self, entry):
+        self.vm.emu_start(entry, 0, timeout=(self.seconds+50)*1000000)
+
+    def verify_return(self):
+        require(self.tx.endswith(PROMPT) and self.tx.count(PASS) == 1 and self.elapsed,
+                'retour de Mu')
+        before, after = self.tx.split(PASS, 1)
+        # Le FD de référence signale déjà cette image DXE avant la sonde.
+        known = b'Image at 009FD50C000 start failed: 00000001'
+        require(before.count(b'start failed:') == before.count(known) <= 1 and
+                after.count(b'start failed:') == after.count(b'start failed: Time out') ==
+                int(self.expect_timeout), 'échec EFI inattendu')
+
     def run_guest(self, entry):
         try:
-            self.vm.emu_start(entry, 0, timeout=(self.seconds+50)*1000000)
-            require(self.tx.endswith(PROMPT) and self.tx.count(PASS) == 1 and self.elapsed,
-                    'retour de Mu')
-            before, after = self.tx.split(PASS, 1)
-            # Le FD de référence signale déjà cette image DXE avant la sonde.
-            known = b'Image at 009FD50C000 start failed: 00000001'
-            require(before.count(b'start failed:') == before.count(known) <= 1 and
-                    after.count(b'start failed:') == after.count(b'start failed: Time out') ==
-                    int(self.expect_timeout), 'échec EFI inattendu')
+            self.execute_guest(entry)
+            self.verify_return()
         except BaseException:
             self.abort.set()
             print(f'Arrêt à {self.vm.reg_read(PC):#x}, {len(self.calls)} SMC, '
                   f'{self.samples} intervalles, trajet {self.stage.steps[-8:]}')
+            print('Délai Unicorn dépassé', bool(self.vm.query(uni.UC_QUERY_TIMEOUT)),
+                  'étapes SMC en cours', len(self.path), 'moteurs secondaires', len(self.cores),
+                  'ON_PENDING observés', len(self.pending_seen), 'tours du primaire', self.pulses)
             for job in self.jobs:
                 if job.done():
                     job.result()

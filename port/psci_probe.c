@@ -40,7 +40,7 @@ extern UINT8 ObTimerStart[], ObTimerEnd[];
 // Les durées sont en ticks CNTPCT. Un délai dépassé reste visible après OFF.
 #define WATCH_LOG 3072
 typedef struct {
-    UINT64 silent, expired, confirmed;
+    UINT64 silent, expired, confirmed, blocked;
 } TIMER_REPORT;
 _Static_assert(WATCH_LOG + 11 * sizeof(TIMER_REPORT) <= 4096, "journal hors page");
 
@@ -49,12 +49,13 @@ static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
 {
     volatile TIMER_REPORT *report = (volatile TIMER_REPORT *)(primary + WATCH_LOG);
     UINT64 ticks[11], last[11], batches[11], request[11], poll[11], hz, now;
+    UINT64 progress[11];
     UINTN requested = 0;
     __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(hz));
     if (hz < 10) return EFI_DEVICE_ERROR;
     for (UINTN i = 0; i < 11; ++i) {
         ticks[i] = last[i] = batches[i] = 0;
-        request[i] = poll[i] = 0;
+        progress[i] = request[i] = poll[i] = 0;
     }
 
     FIELD(primary, 128) = primary;
@@ -91,12 +92,18 @@ static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
                 ticks[i] = count;
                 last[i] = now;
             }
-            // Un lot doit encore progresser au moment du diagnostic.
             BOOLEAN advancing = work > batches[i];
+            if (advancing) progress[i] = now;
             batches[i] = work;
-            if (count < 2 || now - last[i] < 2 * hz || !advancing) continue;
+            if (count < 2 || !work || now - last[i] < 2 * hz) continue;
+            // Une tranche au repos ne suffit pas à conclure au blocage.
+            if (!advancing && now - progress[i] < 2 * hz) continue;
             __asm__ volatile ("dmb ishld" ::: "memory");
             if (FIELD(pages[i], 176) != count) continue;
+            if (!advancing) {
+                if (FIELD(pages[i], 136) != work) continue;
+                report[i].blocked = now - progress[i];
+            }
             report[i].silent = now - last[i];
             if (psci(0xc200ff01U, ids[i], 0, 0)) return EFI_DEVICE_ERROR;
             requested |= bit;
@@ -140,7 +147,9 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     *(volatile UINT64 *)(UINTN)(page+176) = 0;
 #ifdef OB_TIMER_WATCH
     if (bytes > WATCH_LOG - 256) return EFI_BAD_BUFFER_SIZE;
-    FIELD(page, 184) = FIELD(page, 192) = 0;
+    // Commande de panne, dernier EOIR et suivi du CPU 0 par chaque secondaire.
+    for (UINTN i = 184; i <= 224; i += 8)
+        FIELD(page, i) = 0;
     for (UINTN i = 0; i < 11 * sizeof(TIMER_REPORT); i += 8)
         FIELD(page, WATCH_LOG + i) = 0;
 #endif
@@ -187,7 +196,12 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     EFI_STATUS alloc = reserve_entry(system, &primary);
     if (EFI_ERROR(alloc)) return alloc;
     *(volatile UINT64 *)(UINTN)(primary+152) = 1;
+#ifdef OB_TIMER_WATCH
+    for (UINTN i = 0; i < 11; ++i)
+        FIELD(pages[i], 168) = primary;
+#else
     *(volatile UINT64 *)(UINTN)(pages[0]+168) = primary;
+#endif
 #endif
     volatile UINT64 *progress = (volatile UINT64 *)(UINTN)(pages[0] + 24);
     for (UINTN round = 1; round <= 8192; ++round) {

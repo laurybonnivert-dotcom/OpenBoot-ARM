@@ -37,7 +37,7 @@ ObLoadEnd:
 
 #ifdef OB_TIMER_LOAD
 /* Section copiée à page+256. X0 reste la base de la page pendant le calcul.
- * X9 à X14 sont réservés au minuteur, sans pile et sans appel externe. */
+ * X9 à X17 sont réservés au minuteur, sans pile et sans appel externe. */
 .globl ObTimerStart
 .globl ObTimerEnd
 ObTimerStart:
@@ -72,6 +72,37 @@ ObTimerStart:
     str x14, [x0, #192]
     eret
 4:
+    // Surveillance locale du primaire. N'écrire que dans notre propre page.
+    ldr x15, [x0, #168]
+    cbz x15, 7f
+    add x15, x15, #136
+    ldar x16, [x15]
+    cbz x16, 7f
+    mrs x17, cntpct_el0
+    ldr x13, [x0, #200]
+    cmp x16, x13
+    b.eq 5f
+    str x16, [x0, #200]
+    str x17, [x0, #208]
+    ldr x13, [x0, #216]
+    cbz x13, 7f
+    ldr x13, [x0, #224]
+    cbnz x13, 7f
+    str x16, [x0, #224]
+    b 7f
+5:
+    ldr x13, [x0, #216]
+    cbnz x13, 7f
+    ldr x13, [x0, #208]
+    sub x17, x17, x13
+    mrs x13, cntfrq_el0
+    cmp x17, x13, lsl #1
+    b.lo 7f
+    ldar x13, [x15]
+    cmp x13, x16
+    b.ne 7f
+    str x17, [x0, #216]
+7:
 #endif
     msr cntp_tval_el0, x12
     msr cntp_ctl_el0, x11

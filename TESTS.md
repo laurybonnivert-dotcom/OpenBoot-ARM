@@ -2,6 +2,35 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="watch-primary"></a>
+
+## Pannes successives, gel complet et surveillance du primaire · 23 décembre 2026
+
+**60 contrôles ciblés réussis après relance.** Le bilan comprend 46 contrôles locaux et EL2 (9 locaux, 6 initialisations, 10 entrées secondaires, 14 contrôles PSCI et 7 retraits), sept scénarios Mu existants et les sept ci-dessous. Sur les quatorze essais Mu, treize retrouvent le shell. Le gel persistant du primaire se termine volontairement sans shell. Un [arrêt au démarrage PSCI](audit/watch-primary.md#limites-et-diagnostic) a nécessité une relance. Le scénario concerné et la série de régression sont ensuite passés. Les répétitions ne sont pas cumulées.
+
+Utiliser la [construction du profil minuteur](BUILD.md#surveillance-du-cpu-0-et-gel-complet) avec les mêmes quatre paramètres que pour les [retraits simultanés](#timer-multi). Lancer les essais séparément des autres charges.
+
+~~~sh
+. scripts/env.sh
+export OB_UC_EL2=timer OB_LOAD_REST_MS=250
+python3 -u -B tests/test_timer_watch.py sequence 11,2,5 18 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py freeze 5 11 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py thaw 11 13 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_timer_watch.py overlap 11,2,5 16 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_primary_watch.py brief 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_primary_watch.py resume 12 "$ref" "$mu" "$fd" "$acpi"
+python3 -u -B tests/test_primary_watch.py absent 20 "$ref" "$mu" "$fd" "$acpi"
+~~~
+
+Le [test des secondaires](tests/test_timer_watch.py) distingue quatre nouveaux parcours.
+
+- `sequence` attend la confirmation OFF avant de provoquer la panne suivante. Prévoir au minimum 6 s plus 4 s par cible, avec au moins deux cibles.
+- `freeze` immobilise une cible unique en EL1. Sa page doit rester intacte et son affinité ON. Mu doit signaler le retrait non confirmé.
+- `thaw` laisse cette cible revenir en EL2 après expiration. Aucun nouveau calcul ni acquittement invité ne doit avoir lieu sur la cible. Durée minimale de 12 s.
+- `overlap` attend l’expiration de la première demande avant de couper le réarmement des autres cibles. Le premier cœur ne revient qu’après confirmation de tous les autres retraits. Durée minimale de 16 s.
+
+Le [test du primaire](tests/test_primary_watch.py) accepte de 11 à 600 s de charge. La suspension de 0,6 s en mode `brief` doit rester sans alerte. Celle de 5 s en mode `resume` doit produire onze alertes puis onze observations de reprise. Le mode `absent` conserve le gel jusqu’au terme de la charge. Le banc exige onze sommes finales exactes, la progression des PPI 17, une page primaire intacte et l’absence de retour au shell. Le [rapport de mesures](audit/watch-primary.md) distingue la durée de charge de la durée réelle du gel.
+
 <a name="timer-multi"></a>
 
 ## Retraits simultanés et retour tardif en EL2 · 23 décembre 2026
