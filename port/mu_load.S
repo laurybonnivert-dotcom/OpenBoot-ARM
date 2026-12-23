@@ -98,8 +98,17 @@ ObTimerStart:
     cbz x15, 7f
 #ifdef OB_FAILOVER
     // Le compteur de calcul cesse volontairement au retour dans Mu.
+#ifdef OB_COMMAND
+    add x16, x0, #232
+    ldar x16, [x16]
+    cmp x16, #4
+    b.eq .Lreader
+#endif
     add x16, x15, #144
     ldar x16, [x16]
+#ifdef OB_COMMAND
+    tbnz x16, #4, .Lwatch_claim
+#endif
     cbnz x16, 9f
 #endif
     add x15, x15, #136

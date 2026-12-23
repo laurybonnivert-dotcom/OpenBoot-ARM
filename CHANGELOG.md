@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · reprise après attribution de la pile
+
+La [commande de calcul](audit/lock-recovery.md) distingue réservation et validation finale. Le CPU 3 peut remplacer un propriétaire bloqué pendant la restauration. Le CPU 4 vérifie le résultat sous le même verrou que la commande. Cinq nouveaux essais couvrent la perte durable, le retour tardif, la concurrence entre validation et révocation et une pause après validation. Les [67 contrôles ciblés](TESTS.md#command-recovery) ont réussi.
+
 ## 23 décembre · relève sans arbitre fixe
 
 La commande de laboratoire [réserve la pile par comparaison et échange](audit/arbiter.md). Le CPU 0 termine de façon autonome. Les CPU 1 à 3 peuvent prendre la relève après 2, 3 et 4 secondes sans progression. Cinq essais couvrent la perte du CPU 2, le triple gel, les deux côtés de la réservation et la restauration du pointeur de pile.

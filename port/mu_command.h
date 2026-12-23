@@ -31,12 +31,30 @@ static EFI_STATUS run_command(EFI_SERIAL_IO_PROTOCOL *serial, UINTN primary,
     EFI_STATUS rc = serial->Write(serial, &len, start);
     if (EFI_ERROR(rc) || len != sizeof(start)-1) return EFI_DEVICE_ERROR;
 
+    // Verrou privé du résultat dans la page réservée du lecteur CPU 4.
+    // 0 = libre, 1..5 = CPU + 1. Aucun service Mu dans la section critique.
+    UINTN record = pages[3];
+    UINT64 expected = 0;
+    if (!__atomic_compare_exchange_n(&FIELD(record, 3104), &expected, 1, FALSE,
+                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        return EFI_ACCESS_DENIED;
+    FIELD(record, 3112) = ~(UINT64)0;
+    FIELD(record, 3120) = 0;
+    __atomic_store_n(&FIELD(record, 232), 4, __ATOMIC_RELEASE);
     FIELD(primary, 240) = batches;
     for (UINTN i = 0; i < 3; ++i)
         __atomic_store_n(&FIELD(pages[i], 232), i+1, __ATOMIC_RELEASE);
     UINTN owner = ObCheckpoint(primary);
     if (owner < 1 || owner > 4 || FIELD(primary, 144) != owner)
         return EFI_DEVICE_ERROR;
+
+    // Le seul retour autorisé sur la pile peut hériter du verrou.
+    // Conserver le verrou en cas d’incohérence pour isoler le résultat.
+    expected = 1;
+    if (!__atomic_compare_exchange_n(&FIELD(record, 3104), &expected, owner, FALSE,
+                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) ||
+        FIELD(record, 3112) != ~(UINT64)0 || FIELD(record, 3120))
+        return EFI_COMPROMISED_DATA;
 
     // Les deux cases alternent. La publication du numéro de lot suit la somme.
     UINT64 done = __atomic_load_n(&FIELD(primary, 136), __ATOMIC_ACQUIRE);
@@ -51,6 +69,10 @@ static EFI_STATUS run_command(EFI_SERIAL_IO_PROTOCOL *serial, UINTN primary,
     while (n < end)
         value += ++n;
     if (value != end * (end + 1) / 2) return EFI_COMPROMISED_DATA;
+
+    FIELD(record, 3112) = value;
+    FIELD(record, 3120) = owner;
+    __atomic_store_n(&FIELD(record, 3104), 0, __ATOMIC_RELEASE);
 
     CHAR8 result[] = "OB_SUM_END CPU0 0000 0000000000000000\r\n";
     result[14] = '0' + owner - 1;

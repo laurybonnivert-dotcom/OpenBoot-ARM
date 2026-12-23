@@ -308,4 +308,4 @@ sh scripts/mu_probe.sh "$mu" --command
 
 Le [banc de reprise](TESTS.md#command-recovery) fabrique son disque en mémoire avec cette variante d’OBPROBE.EFI. La commande `fs2:\EFI\BOOT\OBPROBE.EFI sum 256` est saisie par le banc après la première invite. L’argument de `sum` est un nombre de lots de 65 536 entiers, compris entre 1 et 1 024. La campagne utilise 256 lots. Ne pas substituer l’image de la sonde `--failover`.
 
-La sonde `--command` utilise désormais `CASAL` et nécessite le profil ARM64 avec LSE. Pour activer les dix scénarios dans `scripts/test-lab.sh`, définir `OB_MU_COMMAND="$park"` avec le dossier m1n1 vérifié, en conservant les paramètres habituels de Mu et de l’UART.
+La sonde `--command` utilise désormais `CASAL` et nécessite le profil ARM64 avec LSE. Son verrou privé se trouve dans la page réservée du CPU 4. Pour activer les quinze scénarios dans `scripts/test-lab.sh`, définir `OB_MU_COMMAND="$park"` avec le dossier m1n1 vérifié, en conservant les paramètres habituels de Mu et de l’UART.
