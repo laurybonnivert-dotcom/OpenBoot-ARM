@@ -2,6 +2,33 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="psci-parallel"></a>
+
+## Appels PSCI simultanés et IPI retardées · 23 décembre 2026
+
+La nouvelle campagne ciblée compte **81 contrôles réussis**, dont **17 nouveaux**. Elle couvre 62 tests existants, les deux démarrages de contrôle `switch` et `quarantine`, puis les 17 cas ci-dessous. La suite intégrale précédente n’a pas été relancée. Les répétitions ne sont pas cumulées.
+
+| Contrôles nouveaux | Vérification |
+|---|---|
+| 1 test C natif | 32 séries de 11 demandeurs sur la même cible. Un succès, dix ON_PENDING et aucune réécriture du contexte à chaque série. |
+| 6 essais EL2 de réservation | Lecture OFF périmée, phase PREPARE, expiration avant reprise, adresse invalide, même cible et cibles distinctes. |
+| 4 essais EL2 de quarantaine | Interruption après la réservation et pendant les trois étapes de lancement. Aucune commande suivante envoyée après détection. |
+| 5 essais EL2 de réception tardive | Retard avant acquittement de la MMU, de l’initialisation ou de l’entrée. Retard après acquittement de la MMU ou de l’initialisation. |
+| 1 démarrage Mu | 55 SMC de la sonde, puis 10 SMC concurrents injectés par le banc via EL1. Le CPU 11 rejoint WFE après la FIQ retardée. |
+
+Après [compilation](BUILD.md), adapter les chemins locaux. Pour étendre la suite générale, ajouter `OB_MU_PSCI_PARALLEL` avec le dossier de référence et conserver `OB_MU_HALT` pour le démarrage complet. Les [limites du modèle](audit/psci-parallel.md) précisent les synchronisations et les interruptions simulées.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    ref=build/ref.UQFPH7
+    python3 -B tests/psci_overlap.py "$ref" -v
+    python3 -B tests/test_mu_combined.py parallel "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.MUc8Xk
+)
+```
+
 <a name="mu-rendezvous"></a>
 
 ## Démarrages de Mu et quarantaine · 23 décembre 2026

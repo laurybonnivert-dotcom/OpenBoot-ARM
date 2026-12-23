@@ -25,6 +25,7 @@ def enter(vm, slot):
 
 class Isolate(Stop):
     testing = False
+    send, log = q.SEND, q.LOG
 
     def __init__(self, stage, ref, image, mode):
         super().__init__(stage, ref, image, 'unconfirmed')
@@ -58,8 +59,8 @@ class Isolate(Stop):
         check_lock(vm, False, self.mask)
         enter(vm, 0)
         vm.mem_write(q.MASK, struct.pack('<Q', self.mask & ~1))
-        hook(vm, self.ipi, HOST+q.SEND)
-        hook(vm, lambda cpu, *_: cpu.emu_stop(), HOST+q.PARK, HOST+q.PANIC, HOST+q.LOG)
+        hook(vm, self.ipi, HOST+self.send)
+        hook(vm, lambda cpu, *_: cpu.emu_stop(), HOST+q.PARK, HOST+q.PANIC, HOST+self.log)
         vm.ctl_flush_tb()
         call(vm, q.LOCK)
         vm.reg_write(q.LR, STOP)

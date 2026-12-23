@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · appels PSCI simultanés et IPI retardées
+
+Le [profil facultatif](audit/psci-parallel.md) corrige une réponse DENIED erronée pendant un démarrage concurrent. Deux constructions identiques, 81 contrôles ciblés réussis dont 17 nouveaux. Après le démarrage de Mu, dix moteurs émettent des SMC et le CPU 11 reçoit une FIQ après la quarantaine. Le banc observe les douze moteurs en attente. L’invité reste arrêté. La livraison des interruptions est simulée.
+
 ## 23 décembre · rendez-vous sur le binaire ARM64
 
 Le [profil expérimental](audit/hv-rendezvous.md) a passé cinq démarrages de Mu, dont le refus de commutation avec le CPU 11 absent. Une autre variante, compilée deux fois à l’identique, a passé neuf essais directs EL2 et un démarrage de Mu suivi d’une quarantaine. Le primaire et dix secondaires rejoignent WFE. Le CPU 11 reste réservé. Le banc simule les IPI et les réponses initiales. Aucun essai de reprise après quarantaine. Les deux variantes restent facultatives.

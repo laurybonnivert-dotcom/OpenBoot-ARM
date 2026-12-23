@@ -182,3 +182,14 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 sh scripts/reference.sh t6040-halt
 ```
 
 Deux constructions indépendantes, `build/ref.KOyU1g` et `build/ref.cg6txY`, concordent avec les [empreintes de contrôle](audit/t6040-quarantine.sha256). Le binaire de cette variante doit rester dans le banc d’émulation.
+
+## Profil PSCI parallèle et interruptions retardées
+
+Après les correctifs de rendez-vous et de quarantaine, ajouter la troisième option pour produire le [profil de concurrence](audit/psci-parallel.md). Les trois options restent désactivées par défaut. Les répertoires locaux `build/ref.UQFPH7` et `build/ref.nSSNdj` ont donné les mêmes [empreintes](audit/t6040-parallel.sha256).
+
+```sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 sh scripts/reference.sh t6040-halt
+```
+
+Conserver le chemin de la première ligne pour [les tests](TESTS.md#psci-parallel). Garder également les sources de cette construction pour le test natif.

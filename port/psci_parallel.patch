@@ -1,0 +1,171 @@
+--- a/src/smp_start.h
++++ b/src/smp_start.h
+@@ -10,19 +10,24 @@
+ #include "smp_active.h"
+
+-OB_CODE bool ob_available(int cpu)
++/* Une seule réservation par CPU, sans attente sur un appelant suspendu. */
++OB_CODE bool ob_reserve(int cpu)
+ {
+     return cpu >= 0 && cpu < MAX_CPUS && cpu != boot_cpu_idx &&
+-           __atomic_load_n(&ob_gates[cpu], __ATOMIC_ACQUIRE) == OB_FREE && smp_is_alive(cpu);
++           !__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE) &&
++           smp_is_alive(cpu) && ob_move(&ob_gates[cpu], OB_FREE, OB_PREPARE);
++}
++
++OB_CODE bool ob_preparing(int cpu)
++{
++    return cpu >= 0 && cpu < MAX_CPUS &&
++           __atomic_load_n(&ob_gates[cpu], __ATOMIC_ACQUIRE) == OB_PREPARE;
+ }
+
+ OB_CODE int ob_start_checked(int cpu, void *entry, u64 regs[4])
+ {
+-    /* L'appelant a déjà validé la topologie et réservé le domaine PSCI. */
++    /* Seul le gagnant de ob_reserve peut écrire ce contexte. */
+     unsigned *gate = &ob_gates[cpu];
+-    if ((u64)entry >= BIT(44)) {
+-        ob_psci_offline(cpu);
+-        return PSCI_STATUS_INVALID_ADDRESS;
+-    }
+-    if (!ob_move(gate, OB_FREE, OB_PREPARE)) {
++    if (__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE)) {
++        ob_cancel(gate, OB_MMU_ACK);
+         ob_psci_offline(cpu);
+         return PSCI_STATUS_OPERATION_DENIED;
+@@ -40,4 +45,6 @@
+         failure = ob_send(cpu, hv_enter_secondary, (u64)launch, OB_ENTER_ACK);
+     }
++    if (!failure && __atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        failure = OB_ENTER_ACK;
+     if (!failure)
+         ob_arm_entry(cpu);
+@@ -52,5 +59,6 @@
+ {
+     int cpu = smp_id();
+-    if (cpu < 0 || cpu >= MAX_CPUS || !ob_commit(cpu))
++    if (cpu < 0 || cpu >= MAX_CPUS ||
++        __atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE) || !ob_commit(cpu))
+         return false;
+     __atomic_store_n(&hv_started_cpus[cpu], true, __ATOMIC_RELEASE);
+@@ -62,2 +70,17 @@
+     return true;
+ }
++
++/* Après acquittement de l'IPI, avant l'appel de la fonction de la boîte SMP. */
++OB_CODE void ob_check_delivery(void)
++{
++    int cpu = smp_id();
++    if (chip_id != T6040 || cpu < 0 || cpu >= MAX_CPUS || cpu == boot_cpu_idx)
++        return;
++    unsigned phase = __atomic_load_n(&ob_gates[cpu], __ATOMIC_ACQUIRE);
++    if (phase == OB_FREE)
++        return;
++    if (__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE) ||
++        (phase >= OB_MMU_ACK && phase <= OB_ENTER_ACK) ||
++        phase == OB_EXPIRED || phase == OB_ADMISSION_EXPIRED)
++        hv_quarantine_park();
++}
+--- a/src/psci_t6040.h
++++ b/src/psci_t6040.h
+@@ -2,5 +2,6 @@
+ #include "topology.h"
+
+-bool ob_available(int cpu);
++bool ob_reserve(int cpu);
++bool ob_preparing(int cpu);
+ int ob_start_checked(int cpu, void *entry, u64 regs[4]);
+
+@@ -117,4 +118,12 @@
+ }
+
++/* Entre la réservation et la publication du statut, la cible est déjà prise. */
++static affinity_info_state_t ob_read_affinity(affinity_info_state_t *status, int slot)
++{
++    if (ob_preparing(slot))
++        return AFFINITY_STATE_ON_PENDING;
++    return __atomic_load_n(status, __ATOMIC_ACQUIRE);
++}
++
+ /* Les appels de gestion physique (arrêt, reset, veille) restent hors profil. */
+ static int ob_psci_request(const u64 *regs)
+@@ -133,5 +142,6 @@
+         return PSCI_STATUS_INVALID_PARAMETERS;
+     affinity_info_state_t *status = &psci_cpu_data_array[cpu].affinity_state;
+-    affinity_info_state_t state = __atomic_load_n(status, __ATOMIC_ACQUIRE);
++    int slot = ob_host_cpu(cpu);
++    affinity_info_state_t state = ob_read_affinity(status, slot);
+     u64 arg = regs[2] & mask;
+     if (id == PSCI_AFFINITY_INFO_ARM32_FUNCTION_ID || id == PSCI_AFFINITY_INFO_ARM64_FUNCTION_ID)
+@@ -141,13 +151,16 @@
+     if (state == AFFINITY_STATE_ON_PENDING)
+         return PSCI_STATUS_ON_PENDING;
+-    if (!arg || (arg & 3))
++    if (!arg || (arg & 3) || arg >= BIT(44))
+         return PSCI_STATUS_INVALID_ADDRESS;
+-    int slot = ob_host_cpu(cpu);
+-    if (slot < 0 || !ob_available(slot))
++    if (!ob_reserve(slot)) {
++        state = ob_read_affinity(status, slot);
++        if (state == AFFINITY_STATE_ON)
++            return PSCI_STATUS_ALREADY_ON;
++        if (state == AFFINITY_STATE_ON_PENDING)
++            return PSCI_STATUS_ON_PENDING;
+         return PSCI_STATUS_OPERATION_DENIED;
++    }
++    __atomic_store_n(status, AFFINITY_STATE_ON_PENDING, __ATOMIC_RELEASE);
+     u64 args[4] = {regs[3] & mask, 0, 0, 0};
+-    if (!__atomic_compare_exchange_n(status, &state, AFFINITY_STATE_ON_PENDING,
+-                                     false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+-        return state == AFFINITY_STATE_ON ? PSCI_STATUS_ALREADY_ON : PSCI_STATUS_ON_PENDING;
+     return ob_start_checked(slot, (void *)arg, args);
+ }
+--- a/src/smp_send.h
++++ b/src/smp_send.h
+@@ -8,4 +8,8 @@
+ unsigned ob_send(int cpu, void *callback, u64 arg, unsigned phase)
+ {
++    /* Une réponse tardive ne doit pas déclencher la commande suivante. */
++    extern u32 hv_guest_quarantine_active;
++    if (__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        return phase;
+     struct spin_table *box = &spin_table[cpu];
+     u64 flag = __atomic_load_n(&box->flag, __ATOMIC_ACQUIRE);
+--- a/src/smp.c
++++ b/src/smp.c
+@@ -69,5 +69,5 @@
+
+     sysop("dmb sy");
+-    me->flag = 1;
++    __atomic_store_n(&me->flag, 1, __ATOMIC_RELEASE);
+     sysop("dmb sy");
+     u64 target;
+@@ -76,5 +76,5 @@
+
+     while (1) {
+-        while (!(target = me->target)) {
++        while (!(target = __atomic_load_n(&me->target, __ATOMIC_ACQUIRE))) {
+             if (wfe_mode) {
+                 sysop("wfe");
+@@ -98,10 +98,13 @@
+         sysop("isb");
+         sysop("dmb sy");
+-        me->flag++;
++        u64 next = __atomic_load_n(&me->flag, __ATOMIC_RELAXED) + 1;
++        __atomic_store_n(&me->flag, next, __ATOMIC_RELEASE);
+         sysop("dmb sy");
++        extern void ob_check_delivery(void);
++        ob_check_delivery();
+         me->retval = ((u64(*)(u64 a, u64 b, u64 c, u64 d))target)(me->args[0], me->args[1],
+                                                                   me->args[2], me->args[3]);
+         sysop("dmb sy");
+-        me->target = 0;
++        __atomic_store_n(&me->target, 0, __ATOMIC_RELEASE);
+         sysop("dmb sy");
+     }
+@@ -498,4 +501,4 @@
+         return false;
+
+-    return spin_table[cpu].flag;
++    return __atomic_load_n(&spin_table[cpu].flag, __ATOMIC_ACQUIRE);
+ }

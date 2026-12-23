@@ -6,8 +6,9 @@ import sys
 def run(mode):
     sys.path.insert(0, 'scripts')
     from mu_layout import use_rendezvous
-    quarantine = mode == 'quarantine'
-    use_rendezvous(quarantine=quarantine)
+    parallel = mode == 'parallel'
+    quarantine = mode in ('quarantine', 'parallel')
+    use_rendezvous(quarantine=quarantine, parallel=parallel)
     from test_mu_halt import Halt, Stop, Eleven, Shared, main
 
     class Combined(Halt):
@@ -15,7 +16,13 @@ def run(mode):
         profile = replace(Halt.profile, manifest='audit/t6040-rendezvous.sha256',
                           begin=0x8fae0, end=0x95030)
 
-    if quarantine:
+    stage = Combined
+    if parallel:
+        from parallel_profile import Parallel
+        from mu_psci_parallel import Simultaneous
+        stage = Parallel
+        flag, client = '--halt', Simultaneous
+    elif quarantine:
         from mu_isolate import Isolate
         from test_rv_quarantine import IMAGE
         Combined.profile = replace(Halt.profile, manifest=IMAGE.manifest,
@@ -29,8 +36,8 @@ def run(mode):
     elif mode in ('publishing', 'silent', 'unconfirmed'):
         flag, client = '--halt', Stop
     else:
-        raise SystemExit('Mode attendu parmi normal, publishing, silent, unconfirmed, switch, quarantine')
-    console = main(stage2=Combined, probe_args=(flag,), shared=Shared(),
+        raise SystemExit('Mode attendu parmi normal, publishing, silent, unconfirmed, switch, quarantine, parallel')
+    console = main(stage2=stage, probe_args=(flag,), shared=Shared(),
                    console_factory=lambda *args: client(*args, mode))
     if quarantine:
         console.isolate()
