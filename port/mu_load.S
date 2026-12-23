@@ -100,11 +100,7 @@ ObTimerStart:
     // Le compteur de calcul cesse volontairement au retour dans Mu.
     add x16, x15, #144
     ldar x16, [x16]
-#ifdef OB_COMMAND
-    cbnz x16, .Ldecided
-#else
     cbnz x16, 9f
-#endif
 #endif
     add x15, x15, #136
     ldar x16, [x15]

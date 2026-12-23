@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · relève sans arbitre fixe
+
+La commande de laboratoire [réserve la pile par comparaison et échange](audit/arbiter.md). Le CPU 0 termine de façon autonome. Les CPU 1 à 3 peuvent prendre la relève après 2, 3 et 4 secondes sans progression. Cinq essais couvrent la perte du CPU 2, le triple gel, les deux côtés de la réservation et la restauration du pointeur de pile.
+
 ## 23 décembre · commande UEFI et perte des deux premiers CPU
 
 La [variante `--command`](BUILD.md#build-command) ajoute une commande de calcul avec reprise par lots. Le CPU 2 attribue la console au CPU 0, au CPU 1 ou à lui-même. Les [cinq essais](audit/command-recovery.md) couvrent la fin normale, un gel simple, un double gel, les retours tardifs et la perte du minuteur du premier remplaçant. La variante `--failover` reste disponible. Les [58 contrôles ciblés](TESTS.md#command-recovery) ont réussi.

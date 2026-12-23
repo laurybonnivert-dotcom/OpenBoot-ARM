@@ -42,72 +42,54 @@
 .Lleave:
     br x8
 
-/* Seul le CPU 2 publie la décision. Le CPU 1 reste prioritaire s’il
- * a lui-même détecté la panne. La valeur publiée est le numéro CPU + 1. */
+/* Chaque candidat décide depuis sa propre interruption, après EOIR.
+ * Le primaire peut terminer même si tous les remplaçants sont absents.
+ * Les secondaires attendent respectivement 2, 3 et 4 secondes sans lot.
+ * Aucune donnée de pile n’est utilisée avant la réservation définitive. */
 .Lelect:
+    ldr x15, [x0, #168]
+    cbnz x15, .Lbackup
+    ldr x13, [x0, #152]
+    cbz x13, 9f
+    mov x15, x0
+    ldr x14, [x0, #240]
+    ldr x16, [x0, #136]
+    cmp x16, x14
+    b.ne 9f
+    mov x13, #1
+    b .Lclaim
+.Lbackup:
     add x13, x0, #232
     ldar x13, [x13]
-    cmp x13, #2
-    b.ne 9f
-    ldr x15, [x0, #168]
-    cbz x15, 9f
-    add x16, x15, #144
-    ldar x13, [x16]
-    cbnz x13, 9f
-    ldr x14, [x15, #240]
-    cbz x14, 9f
-    add x13, x15, #136
-    ldar x13, [x13]
-    cmp x13, x14
-    b.eq .Lnormal
-    ldr x14, [x0, #240]
-    cbz x14, 9f
-    // Le CPU 1 ne peut reprendre la pile que depuis son interruption.
-    // Son calcul peut continuer alors que son minuteur est muet.
-    add x13, x14, #176
-    ldar x13, [x13]
-    ldr x17, [x0, #3072]
-    cmp x13, x17
-    b.ne .Lseen
-    ldr x17, [x0, #3080]
-    cbnz x17, .Lcheck
-.Lseen:
-    str x13, [x0, #3072]
-    mrs x17, cntpct_el0
-    str x17, [x0, #3080]
-.Lcheck:
-    ldr x17, [x0, #216]
-    cbz x17, 9f
-    ldr x17, [x0, #3080]
-    cbz x17, 9f
-    mrs x13, cntpct_el0
-    sub x13, x13, x17
-    mrs x17, cntfrq_el0
-    cmp x13, x17, lsl #1
-    b.hs .Ldouble
-    ldr x13, [x14, #216]
     cbz x13, 9f
-    mov x13, #2
-    stlr x13, [x16]
-    b 9f
-.Lnormal:
-    stlr x11, [x16]
-    b 9f
-.Ldouble:
-    ldr x13, [x14, #176]
-    ldr x17, [x0, #3072]
-    cmp x13, x17
+    ldr x14, [x0, #216]
+    cbz x14, 9f
+    add x13, x13, #1
+    mrs x14, cntfrq_el0
+    mul x14, x14, x13
+    ldr x16, [x0, #208]
+    mrs x17, cntpct_el0
+    sub x17, x17, x16
+    cmp x17, x14
+    b.lo 9f
+    // Revalider le dernier lot même si une ancienne alerte est mémorisée.
+    add x16, x15, #136
+    ldar x16, [x16]
+    ldr x14, [x0, #200]
+    cmp x16, x14
     b.ne 9f
-    mov x7, #3
-    stlr x7, [x16]
-    b .Lrestore
-.Ldecided:
-    cmp x16, #2
-    b.ne 9f
-    ldr x13, [x0, #232]
+.Lclaim:
+    add x16, x15, #144
+    mov x17, #0
+    b .Latomic
+    .space 1536-256-(.-ObTimerStart)
+.Latomic:
+    .arch_extension lse
+    casal x17, x13, [x16]
+    cbnz x17, 9f
     cmp x13, #1
-    b.ne 9f
-    mov x7, #2
+    b.eq 9f                         // CPU 0 retrouve .Lleave après ERET.
+    mov x7, x13
 .Lrestore:
     mov x0, x15
     add x8, x0, #512

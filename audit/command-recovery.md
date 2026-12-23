@@ -1,5 +1,7 @@
 # Reprise d’une commande Mu après une double panne
 
+Ce rapport décrit la [version avec arbitre fixe](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/7b568934d88e723122df55db01bed85a1c1765c9). La [version suivante](arbiter.md) supprime cette dépendance au CPU 2 et modifie les délais de relève.
+
 Le 23 décembre 2026, le CPU 2 a terminé la commande `fs2:\EFI\BOOT\OBPROBE.EFI sum 256` pendant un gel simultané des CPU 0 et 1. Le shell de Mu a répondu à `echo OB_REPRISE_OK` pendant que les deux CPU étaient toujours immobilisés. Les neuf autres cœurs ont continué à travailler.
 
 ## Mesures en émulation

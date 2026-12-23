@@ -32,12 +32,10 @@ static EFI_STATUS run_command(EFI_SERIAL_IO_PROTOCOL *serial, UINTN primary,
     if (EFI_ERROR(rc) || len != sizeof(start)-1) return EFI_DEVICE_ERROR;
 
     FIELD(primary, 240) = batches;
-    FIELD(pages[1], 240) = pages[0];
-    FIELD(pages[0], 232) = 1;
-    __asm__ volatile ("dmb ishst" ::: "memory");
-    FIELD(pages[1], 232) = 2;
+    for (UINTN i = 0; i < 3; ++i)
+        __atomic_store_n(&FIELD(pages[i], 232), i+1, __ATOMIC_RELEASE);
     UINTN owner = ObCheckpoint(primary);
-    if (owner < 1 || owner > 3 || FIELD(primary, 144) != owner)
+    if (owner < 1 || owner > 4 || FIELD(primary, 144) != owner)
         return EFI_DEVICE_ERROR;
 
     // Les deux cases alternent. La publication du numéro de lot suit la somme.

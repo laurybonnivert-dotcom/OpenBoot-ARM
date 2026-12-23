@@ -147,8 +147,11 @@ class Failover(Primary):
             self.pending.extend(COMMAND if self.prompts == 1 else self.after_command)
             vm.mem_write(UART+16, b'\x07')
 
+    def workers(self):
+        return range(self.worker_first, 12)
+
     def work(self, vm):
-        return [(u64(vm, page+136), u64(vm, page+176)) for page in self.pages[self.worker_first:]]
+        return [(u64(vm, self.pages[i]+136), u64(vm, self.pages[i]+176)) for i in self.workers()]
 
     def participating(self, cpu):
         return not self.triggered or cpu >= (self.worker_first if self.owner else 1)
@@ -238,13 +241,14 @@ class Failover(Primary):
                 'le shell ne reçoit plus de PPI')
         intervals = list(zip(self.invites, self.invites[1:]))
         intervals.append((self.invites[-1], last))
-        if self.owner:
+        if self.owner or self.prefix:
             intervals.append((before, first))
+        if self.owner:
             intervals.extend(zip(self.proofs[:-2], self.proofs[1:-1]))
         for a, b in intervals:
             require(all(x < y and m < n for (x, m), (y, n) in zip(a, b)),
                     'interruption d’un travailleur')
-        gap = max(self.cores[i].counter.max_gap for i in range(self.worker_first, 12))
+        gap = max(self.cores[i].counter.max_gap for i in self.workers())
         require(gap < 1, 'retard du minuteur des autres CPU')
         print(f'Shell CPU {self.owner}, alerte {delay:.3f} s, {self.prompts-1} commande(s) confirmée(s), '
               f'ancien primaire en attente {self.stage.parked}')
@@ -252,7 +256,7 @@ class Failover(Primary):
               's, lots et PPI des travailleurs entre les deux invites',
               sum(b-a for (a, _), (b, _) in zip(first, second)),
               sum(b-a for (_, a), (_, b) in zip(first, second)))
-        print(f'Observateurs CPU {self.worker_first}–11, écart FIQ maximal', round(gap, 3),
+        print(f'Observateurs CPU {list(self.workers())}, écart FIQ maximal', round(gap, 3),
               's, lots et PPI du gel à la première invite',
               sum(b-a for (a, _), (b, _) in zip(before, first)),
               sum(b-a for (_, a), (_, b) in zip(before, first)))
