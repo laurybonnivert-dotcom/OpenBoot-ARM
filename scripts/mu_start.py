@@ -2,6 +2,7 @@
 import json
 import struct
 
+from mu_layout import site
 from mu_boot import ADT, BASE, adt, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import CALL, ENTER, HOST, REGS, STACK, STOP, call, main
@@ -12,13 +13,13 @@ from mu_sync import IN_GUEST, TIMER, check_lock, u64
 from topology import FIXTURE, validate
 
 # Offsets dans le profil t6040-stop contrôlé par empreinte.
-START, BOOT_CPU, CHIP = 0x18518, HOST+0xf8f40, HOST+0xf8b74
-TICK, SHOULD_EXIT, STARTED = HOST+0x109460, HOST+0x109488, HOST+0x1094a0
-SECONDARY, PINNED, LR_COUNT = HOST+0x1094b8, HOST+0x109538, HOST+0xbaa4ea
-TREE_PTR, TREE_SIZE = HOST+0xbb0d20, HOST+0xbb0d40+0x68
+START, BOOT_CPU, CHIP = 0x18518, HOST+site(0xf8f40), HOST+site(0xf8b74)
+TICK, SHOULD_EXIT, STARTED = HOST+site(0x109460), HOST+site(0x109488), HOST+site(0x1094a0)
+SECONDARY, PINNED, LR_COUNT = HOST+site(0x1094b8), HOST+site(0x109538), HOST+site(0xbaa4ea)
+TREE_PTR, TREE_SIZE = HOST+site(0xbb0d20), HOST+site(0xbb0d40)+0x68
 HOST_TREE, ALIAS = 0x844000000, 0x5300000000
-VGIC, QUEUES, HEAP = 0x41970, 0x1ebf8, HOST+0x17e6c
-VBASE, NCPU, MPIDR = HOST+0xbaa510, HOST+0xbaa4e8, HOST+0xbaf678
+VGIC, QUEUES, HEAP = site(0x41970), site(0x1ebf8), HOST+0x17e6c
+VBASE, NCPU, MPIDR = HOST+site(0xbaa510), HOST+site(0xbaa4e8), HOST+site(0xbaf678)
 GIC42 = (0x5000000000, 0x5100000000, 0x5200000000)
 SIZES = (0x57a0, 12*0x41d8, 0x1fff0)
 BLOCKS = (HOST+0xc00000, HOST+0xc10000, HOST+0xc50000)
@@ -26,11 +27,11 @@ X0, X1, X2 = arm.UC_ARM64_REG_X0, arm.UC_ARM64_REG_X1, arm.UC_ARM64_REG_X2
 # Registres Apple, GIC virtuel et minuteur de démarrage du CPU 0.
 READS = {0x18624: 0xd53c11e9, 0x18668: 0xd53cf4e8, 0x18670: 0xd53efe88,
          0x18678: 0xd53efea8, 0x18684: 0xd53efee8, 0x186ac: 0xd53efec8,
-         0x186d0: 0xd53ef108, 0x186d8: 0xd53ef148, 0x40acc: 0xd53ccb28}
-ELRSR = 0x40d20  # ICH_ELRSR_EL2 lu au retour de l’exception de PrePi
-WRITES = {0x186e0: 0xd51df16a, 0x40b50: 0xd51ccbe8, 0x40b54: 0xd51ccbe9,
-          0x40b58: 0xd51ccb0a, 0x18744: 0xd51be208, 0x18748: 0xd51be229,
-          **{0x40b1c+4*i: 0xd51ccc0a+32*i for i in range(8)}}
+         0x186d0: 0xd53ef108, 0x186d8: 0xd53ef148, site(0x40acc): 0xd53ccb28}
+ELRSR = site(0x40d20)  # ICH_ELRSR_EL2 lu au retour de l’exception de PrePi
+WRITES = {0x186e0: 0xd51df16a, site(0x40b50): 0xd51ccbe8, site(0x40b54): 0xd51ccbe9,
+          site(0x40b58): 0xd51ccb0a, 0x18744: 0xd51be208, 0x18748: 0xd51be229,
+          **{site(0x40b1c)+4*i: 0xd51ccc0a+32*i for i in range(8)}}
 
 
 class Start(Recover):
@@ -79,8 +80,8 @@ class Start(Recover):
         vm = self.vm
         require(vm.mem_read(NCPU, 2) == struct.pack('<H', 12), 'nombre de CPU du vGIC')
         require(struct.unpack('<3Q', vm.mem_read(VBASE, 24)) == GIC42, 'bases du vGIC')
-        require(vm.mem_read(HOST+0x11d840, 4) == struct.pack('<I', 12), 'nombre de CPU de l’ADT')
-        require(u64(vm, HOST+0xbaa4e0) == BLOCKS[1], 'base des redistributeurs')
+        require(vm.mem_read(HOST+site(0x11d840), 4) == struct.pack('<I', 12), 'nombre de CPU de l’ADT')
+        require(u64(vm, HOST+site(0xbaa4e0)) == BLOCKS[1], 'base des redistributeurs')
         for i, affinity in enumerate(self.affinities):
             expected = (affinity << 32) | (i << 8) | (0x39 if i == 11 else 0x29)
             require(u64(vm, BLOCKS[1]+0x41d8*i+8) == expected, 'affinité GICR_TYPER')
@@ -105,7 +106,7 @@ class Start(Recover):
         self.prepare_platform()
         vm = self.vm
         hz = vm.cpr_read(3, 3, 14, 0, 0)
-        self.interval = call(vm, 0x43ccc, hz, call(vm, 0x43ca4))
+        self.interval = call(vm, site(0x43ccc), hz, call(vm, site(0x43ca4)))
         require(0 < self.interval == hz//5000, 'intervalle de démarrage')
         vm.mem_write(TICK, struct.pack('<Q', self.interval))
 
@@ -138,7 +139,7 @@ class Start(Recover):
         reg = X0+(op & 31)
         if off in READS or off == ELRSR:
             self.init_reads.append(off)
-            vm.reg_write(reg, {0x18624: self.hacr, 0x40acc: 7, ELRSR: 0xff}.get(off, 0))
+            vm.reg_write(reg, {0x18624: self.hacr, site(0x40acc): 7, ELRSR: 0xff}.get(off, 0))
         else:
             value = vm.reg_read(reg)
             self.writes.append((off, value))
@@ -189,8 +190,8 @@ class Start(Recover):
             require(struct.unpack('<5Q', vm.mem_read(SECONDARY, 40)) ==
                     (self.guest_hcr, self.hacr, 0x4b594, POOL, 0), 'état EL2 sauvegardé')
             require(self.init_reads == list(READS), 'lectures système hv_start')
-            expected = [(0x186e0, 3), (0x40b50, 0), (0x40b54, 0xff000000), (0x40b58, 0x1405)]
-            expected.extend((0x40b1c+4*i, 0) for i in range(8))
+            expected = [(0x186e0, 3), (site(0x40b50), 0), (site(0x40b54), 0xff000000), (site(0x40b58), 0x1405)]
+            expected.extend((site(0x40b1c)+4*i, 0) for i in range(8))
             expected.extend([(0x18744, self.interval), (0x18748, 1)])
             require(self.writes == expected, 'initialisation vGIC et minuteur')
 

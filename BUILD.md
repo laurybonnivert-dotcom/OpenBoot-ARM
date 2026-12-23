@@ -171,3 +171,14 @@ Les [essais du profil](TESTS.md#halt-mu) construisent la sonde EFI avec `--halt`
 ## Variante de rendez-vous ciblé
 
 Après chargement de `. scripts/env.sh`, lancer `OB_RENDEZVOUS=1 sh scripts/reference.sh t6040-halt`. Conserver le répertoire de la première ligne et vérifier les [empreintes](audit/t6040-rendezvous.sha256). Les adresses utilisées par les [tests dédiés](tests/test_rendezvous_el2.py) diffèrent de celles de t6040-halt sans option. Utiliser uniquement le profil combiné pour ces tests.
+
+## Quarantaine après expiration d’un rendez-vous obligatoire
+
+La [variante de laboratoire](port/rendezvous_quarantine.patch) se construit dans une copie séparée, après les correctifs de retrait et de rendez-vous. Elle exige les deux options explicites. Depuis la racine du dépôt, exécuter les commandes suivantes puis reprendre le chemin affiché en première ligne pour [les tests](TESTS.md#mu-rendezvous).
+
+```sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 sh scripts/reference.sh t6040-halt
+```
+
+Deux constructions indépendantes, `build/ref.KOyU1g` et `build/ref.cg6txY`, concordent avec les [empreintes de contrôle](audit/t6040-quarantine.sha256). Le binaire de cette variante doit rester dans le banc d’émulation.

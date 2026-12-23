@@ -1,6 +1,40 @@
 # Tests d’OpenBoot ARM
 
-La [suite avec arrêt et charge](#halt-mu) compte 282 contrôles au 23 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
+
+<a name="mu-rendezvous"></a>
+
+## Démarrages de Mu et quarantaine · 23 décembre 2026
+
+La passe principale a couvert les 282 contrôles témoins, 15 essais C hôtes, 7 contrôles EL2 et 5 démarrages supplémentaires. Elle compte 266 tests unitaires ou d’intégration, 9 scénarios QEMU, 33 démarrages de Mu et un contre-test de blocage. Sur le témoin t6040-halt, les douze moteurs ont terminé 72 171 520 itérations en 5,28 s. Le contre-test a identifié le seul CPU 11 figé à 2,04 s. La charge longue n’a pas été relancée.
+
+| Profil et scénario | Résultat dans Unicorn |
+|---|---|
+| Rendez-vous, normal | 50 SMC. Onze secondaires démarrent et le primaire progresse. |
+| Rendez-vous, publishing et silent | 53 SMC par scénario. Le CPU 11 passe de ON_PENDING ou ON à OFF après son propre retrait. |
+| Rendez-vous, unconfirmed | 55 SMC. Quatre réponses ON et retour au shell sans confirmation d’arrêt. |
+| Rendez-vous, switch | 55 SMC. Commutation refusée après une seule relance du CPU 11. Le shell reprend. |
+| Quarantaine, neuf essais directs | Les deux appels obligatoires du proxy, deux absents, arrivée tardive à l’entrée et au retour, mélange d’états, verrou récursif, CPU épinglé et commutation facultative. |
+| Quarantaine après Mu | Le shell revient avant l’injection. Onze moteurs atteignent WFE et le bit du CPU 11 reste réservé. |
+
+Les [deux constructions](BUILD.md) ont des empreintes différentes. Trois contrôles négatifs hors décompte ont rejeté les mauvaises images avant création de la VM. Pour reproduire les essais ciblés dans des processus séparés, adapter les chemins au SSD local.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    set -- build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.MUc8Xk
+    for mode in normal publishing silent unconfirmed switch; do
+        python3 -B tests/test_mu_combined.py "$mode" build/ref.QiGqou "$@"
+        sleep 2
+    done
+    python3 -B tests/test_rv_quarantine.py build/ref.KOyU1g -v
+    python3 -B tests/test_mu_combined.py quarantine build/ref.KOyU1g "$@"
+)
+```
+
+Pour étendre la [suite témoin](#halt-mu), exporter `OB_MU_RENDEZVOUS=build/ref.QiGqou` et `OB_MU_QUARANTINE=build/ref.KOyU1g` avant son lancement. Le script ajoute les démarrages complets si `OB_MU_HALT` est également fourni. Le [rapport](audit/hv-rendezvous.md) distingue les événements injectés des instructions exécutées.
 
 ## Rendez-vous du débogueur · 23 décembre 2026
 

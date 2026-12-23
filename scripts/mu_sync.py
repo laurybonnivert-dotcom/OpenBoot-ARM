@@ -1,6 +1,7 @@
 """Faire passer la faute ADT de Mu par hv_exc_sync et hv_handle_dabort de m1n1."""
 import struct
 
+from mu_layout import site
 from mu_boot import arm, require, uni
 from mu_handoff import HOST, LAB, main
 from mu_remap import Remap
@@ -8,9 +9,9 @@ from mu_retry import (BRANCH, DISPATCH, FAULT_PC, HANDLER, RETURN, VECTOR,
                       bl, compile_handler, load_handler)
 
 # Décalages du binaire vérifié dans load_host. Les symboles ELF ont un biais de 0x4000.
-CALL_ABORT, ABORT = HOST+0x1ffb4, HOST+0x1d684
-PROXY, EXIT = HOST+0x1f06c, HOST+0x22d18
-BHL, IN_GUEST = HOST+0xf6e40, HOST+0x109540
+CALL_ABORT, ABORT = HOST+site(0x1ffb4), HOST+site(0x1d684)
+PROXY, EXIT = HOST+site(0x1f06c), HOST+site(0x22d18)
+BHL, IN_GUEST = HOST+site(0xf6e40), HOST+site(0x109540)
 UNLOCKED = (-1, 0)
 LOCKED = (0, 1)
 VPIDR = (3, 4, 0, 0, 0)
@@ -19,9 +20,10 @@ PMCR, TIMER = 0xd539f008, 0xd53df168
 SCTLR, PHYS, VIRT = 0xd53d1008, 0xd53de229, 0xd53de328
 READ_BIT = 1 << 21
 # Liste fermée des instructions système absentes du modèle MAX dans ce chemin.
-REGS = {0x1d108: SCTLR, 0x1d6c8: SCTLR, 0x1ff5c: PMCR, 0x1ff90: PMCR ^ READ_BIT,
+REG_SITES = {0x1d108: SCTLR, 0x1d6c8: SCTLR, 0x1ff5c: PMCR, 0x1ff90: PMCR ^ READ_BIT,
         0x205e8: PHYS, 0x20740: TIMER, 0x20748: TIMER ^ READ_BIT, 0x208fc: VIRT,
         0x20a6c: TIMER, 0x20a74: TIMER ^ READ_BIT, 0x22d38: PMCR, 0x22d60: PMCR ^ READ_BIT}
+REGS = {site(pc): op for pc, op in REG_SITES.items()}
 
 
 def u64(vm, addr):

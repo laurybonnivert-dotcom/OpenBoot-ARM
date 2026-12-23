@@ -1,11 +1,12 @@
 """Traduction de second niveau par m1n1 sur le banc Mu, en RAM émulée."""
 import struct
 
+from mu_layout import sites
 from mu_boot import ADT, END, GIC36, PCI, RAM, UART, arm, map_ram, require, uni
 from mu_handoff import HOST, LAB, RESULT, call, main
 
 # Offsets de la même image de laboratoire contrôlée par mu_handoff.load_host.
-INIT, MAP, LEAF, TRANSLATE = 0x1c854, 0x1cd1c, 0x1d33c, 0x1d40c
+INIT, MAP, LEAF, TRANSLATE = sites(0x1c854, 0x1cd1c, 0x1d33c, 0x1d40c)
 PAGE, BLOCK = 0x4000, 0x2000000
 POOL, LIMIT = HOST+0x1000000, HOST+0x1400000
 LOW, BACKING, LENGTH = 0x100000, 0x8a0100000, 0x3ff00000

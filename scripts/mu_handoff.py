@@ -9,6 +9,7 @@ import struct
 import subprocess
 import tempfile
 
+from mu_layout import site
 from mu_boot import (ADT, ARGS, BASE, END, FB, RAM, adt, arm, check_stacks, live_tables,
                      map_ram, platform_vm, require, resources, tables, uni)
 from mu_console import Console, FD_UART, PS, STARTUP
@@ -17,7 +18,7 @@ from mu_console import Console, FD_UART, PS, STARTUP
 HOST = 0x1000000
 RELA, RELA_START, RELA_END = 0x59b4c, 0x8ba70, 0x90f90
 COMPUTE, CALL, ENTER, ERET = 0x43380, 0x187f0, 0x7904, 0x7960
-QUARANTINE, PARK, SAVED_SP, STACK = 0x109458, 0x1b5ec, 0x109f50, 0xbe4000
+QUARANTINE, PARK, SAVED_SP, STACK = site(0x109458), 0x1b5ec, site(0x109f50), 0xbe4000
 STOP, RESULT, REGS = HOST+0xe00000, HOST+0xe01000, HOST+0xe02000
 VIRT = 0xfffffe0010000000 + (RAM & (0x2000000-1))
 
@@ -186,6 +187,7 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None):
     if stage2:
         translation.verify_guest()
     print('m1n1 EL2h → ERET → Mu EL1h → shell → sonde ACPI → shell OK')
+    return console
 
 
 if __name__ == '__main__':

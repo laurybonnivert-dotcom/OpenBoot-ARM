@@ -39,7 +39,7 @@ class RendezvousEL2(unittest.TestCase):
         call(vm, IMAGE.relocate, HOST, HOST+IMAGE.begin, HOST+IMAGE.end)
         self.assertEqual(u64(vm, HOST+0x7998), SAVED)
         self.assertEqual(vm.mem_read(PARK, 4), struct.pack('<I', 0xd503205f))
-        vm.mem_protect(HOST, 0x78000, uni.UC_PROT_READ | uni.UC_PROT_EXEC)
+        vm.mem_protect(HOST, 0x7c000, uni.UC_PROT_READ | uni.UC_PROT_EXEC)
         vm.mem_write(HOST+0xfcb74, struct.pack('<I', 0x6040))
         vm.mem_write(HOST+0xfcf40, bytes(4))
         vm.mem_write(WANT, struct.pack('<i', -1))

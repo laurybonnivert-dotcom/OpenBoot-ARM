@@ -10,6 +10,7 @@ import test_mu_psci as p
 import test_mu_secondary as smp
 import smp_recovery as r
 from test_mu_parallel import Batch, Clock, Core, Pending, Shared, ENTRY_WAIT
+from mu_layout import site
 from mu_boot import require, uni
 from mu_console import Console, PC, PS
 from mu_handoff import HOST, ENTER, ERET, main
@@ -19,7 +20,7 @@ from mu_start import STARTED, X0
 from mu_stop import ACTIVE, OBSERVED
 from mu_sync import check_lock, IN_GUEST, u64
 
-FINISH, LDSETAL, PARK = HOST+0xa2c, HOST+0x77c30, HOST+0x18e5c
+FINISH, LDSETAL, PARK = HOST+0xa2c, HOST+site(0x77c30), HOST+0x18e5c
 ADMITTED, COMMITTED, ADMISSION_EXPIRED = 3, 11, 12
 MARKERS = {'normal': b'OB_MU_ELEVEN_OK', 'race': b'OB_MU_ELEVEN_OK',
            'admitted': b'OB_MU_TEN_ONE_OFF',

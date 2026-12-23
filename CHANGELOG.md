@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · Mu complet et quarantaine EL2
+
+Ajout du [banc combiné](tests/test_mu_combined.py) et du [correctif optionnel](port/rendezvous_quarantine.patch). Les anciens profils gardent leurs adresses. L’attente facultative peut rendre la main au shell. En cas d’expiration obligatoire avec uniquement des secondaires en attente d’arrêt, la nouvelle variante isole l’invité. Les ressources du cœur absent restent réservées. Régression de 309 contrôles réussie et 10 essais de quarantaine réussis séparément. Aucun déploiement matériel.
+
 ## 23 décembre · essai de rendez-vous facultatif
 
 Le [correctif désactivé par défaut](audit/hv-rendezvous.md) retarde la publication de la cible du débogueur et revérifie le rendez-vous avant le retour rapide de FIQ. Ajout du banc C pour les refus, les réponses manquantes et les tentatives suivantes.

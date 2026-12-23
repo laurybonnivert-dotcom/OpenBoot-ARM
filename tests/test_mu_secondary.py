@@ -6,6 +6,7 @@ import sys
 import unittest
 
 import test_mu_psci as p
+from mu_layout import site, sites
 from mu_boot import BASE, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import ENTER, ERET, HOST, RESULT, SAVED_SP, STOP, call, prepare
@@ -19,17 +20,17 @@ from mu_sync import IN_GUEST, READ_BIT, u64
 LR, SP = arm.UC_ARM64_REG_LR, arm.UC_ARM64_REG_SP
 # Positions dans le binaire épinglé par load_host. Les sauts omettent seulement
 # la signalisation matérielle. Les deux côtés utilisent la même spin_table.
-SEND, POLL = 0x5a3ec, 0x5a434
-RECEIVE, ACK, ACCEPT, INVOKE, CLEAR, DONE = 0x597b0, 0x597cc, 0x59800, 0x59820, 0x5982c, 0x59834
+SEND, POLL = sites(0x5a3ec, 0x5a434)
+RECEIVE, ACK, ACCEPT, INVOKE, CLEAR, DONE = sites(0x597b0, 0x597cc, 0x59800, 0x59820, 0x5982c, 0x59834)
 WAIT_LOOP = p.WAIT+0x28
 VBAR = (3, 0, 12, 0, 0)
 # L'opérande Rt peut différer des lectures de hv_start.
 APPLE = [(READS[site] ^ READ_BIT) & ~31 for site in
          (0x18624, 0x18668, 0x18670, 0x18678, 0x18684, 0x186ac, 0x186d0, 0x186d8)]
 ROUTE, TVAL, CTL = (WRITES[site] & ~31 for site in (0x186e0, 0x18744, 0x18748))
-VTR = READS[0x40acc] & ~31
+VTR = READS[site(0x40acc)] & ~31
 GIC = [WRITES[site] & ~31 for site in
-       (0x40b50, 0x40b54, 0x40b58, *(0x40b1c+4*i for i in range(8)))]
+       (site(0x40b50), site(0x40b54), site(0x40b58), *(site(0x40b1c)+4*i for i in range(8)))]
 
 
 def gxf_entry(ref, image):
@@ -264,7 +265,7 @@ class Secondary(p.Machine):
         self.assertEqual(len(self.messages), 2)
         slot, entry, launch, *rest = self.messages[1]
         self.assertEqual((slot, entry, launch, rest),
-                         (self.slot, HOST+p.ENTER_SECONDARY, HOST+0x109548+40*self.slot, [0, 0, 0]))
+                         (self.slot, HOST+p.ENTER_SECONDARY, HOST+site(0x109548)+40*self.slot, [0, 0, 0]))
         self.assertEqual(u64(vm, IN_GUEST), self.mask if self.bounded else self.mask | 1 << slot)
         self.assertEqual(vm.mem_read(STARTED+slot, 1), bytes([not self.bounded]))
         self.assertEqual(vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))

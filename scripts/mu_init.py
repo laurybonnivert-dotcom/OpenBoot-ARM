@@ -1,6 +1,7 @@
 """Initialisation de l’hyperviseur compilé avant le lancement assisté de Mu."""
 import struct
 
+from mu_layout import site, sites
 from mu_boot import BASE, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import HOST, call, main
@@ -8,12 +9,12 @@ from mu_stage2 import INIT
 from mu_start import QUEUES, TICK, VGIC, X0, Start
 from mu_sync import u64
 
-HV_INIT, ROUTES, WRITE_HCR, INVALIDATE = 0x18068, 0x2b984, 0x18168, 0x182ec
-PCIE, USB, SMP, WFE, WDT, INPUT, PSCI = 0x54808, 0x5d064, 0x59848, 0x5a284, 0x3cf64, 0x2c3bc, 0x3db28
-MALLOC, DOMAINS, LIMITS = 0x690fc, 0x3e540, 0x3e700
+HV_INIT, ROUTES, WRITE_HCR, INVALIDATE = 0x18068, site(0x2b984), 0x18168, 0x182ec
+PCIE, USB, SMP, WFE, WDT, INPUT, PSCI = sites(0x54808, 0x5d064, 0x59848, 0x5a284, 0x3cf64, 0x2c3bc, 0x3db28)
+MALLOC, DOMAINS, LIMITS = sites(0x690fc, 0x3e540, 0x3e700)
 LOCKS = HOST+0xc70000
-CORE_DATA, CLUSTERS, CORE_COUNT = HOST+0xba9450, HOST+0xba9750, HOST+0xba9760
-CPU_NODES, PARENTS = HOST+0xba9800, HOST+0xbaa434
+CORE_DATA, CLUSTERS, CORE_COUNT = HOST+site(0xba9450), HOST+site(0xba9750), HOST+site(0xba9760)
+CPU_NODES, PARENTS = HOST+site(0xba9800), HOST+site(0xbaa434)
 STUBS = (PCIE, USB, SMP, WFE, WDT, INPUT)
 VBAR, HACR_READ, HACR_WRITE = 0x181a0, 0x181a8, 0x181b8
 OPCODES = {WRITE_HCR: 0xd51c1108, VBAR: 0xd51dc008, HACR_READ: 0xd53c11e8,

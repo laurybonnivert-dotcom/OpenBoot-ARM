@@ -5,6 +5,7 @@ import sys
 import test_mu_psci as p
 import test_mu_secondary as smp
 import smp_recovery as recovery
+from mu_layout import site
 from mu_boot import require, uni
 from mu_console import Console, PS
 from mu_handoff import ENTER, ERET, HOST, main
@@ -13,7 +14,7 @@ from mu_retry import DISPATCH, ENTRY, RETURN, VECTOR
 from mu_start import MPIDR, X0
 from mu_sync import check_lock, u64
 
-SMC = HOST+0x224d8
+SMC = HOST+site(0x224d8)
 PSCI = HOST+p.SMC
 ROUTE = (VECTOR+0x400, ENTRY, DISPATCH, SMC, PSCI, RETURN)
 CPU, SLOT = 11, p.SLOTS[11]

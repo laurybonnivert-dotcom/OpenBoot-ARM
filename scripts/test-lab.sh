@@ -132,4 +132,17 @@ python3 -B tests/test_vm_acpi.py
 if [ -n "${OB_MU_RENDEZVOUS:-}" ]; then
     python3 -B tests/test_rendezvous.py -v
     OB_UC_EL2=1 python3 -B tests/test_rendezvous_el2.py "$OB_MU_RENDEZVOUS" -v
+    if [ -n "${OB_MU_HALT:-}" ]; then
+        for mode in normal publishing silent unconfirmed switch; do
+            sleep 2
+            OB_UC_EL2=1 python3 -B tests/test_mu_combined.py "$mode" "$OB_MU_RENDEZVOUS" "$tree" "$OB_MU_UART" "$out"
+        done
+    fi
+fi
+if [ -n "${OB_MU_QUARANTINE:-}" ]; then
+    OB_UC_EL2=1 python3 -B tests/test_rv_quarantine.py "$OB_MU_QUARANTINE" -v
+    if [ -n "${OB_MU_HALT:-}" ]; then
+        sleep 2
+        OB_UC_EL2=1 python3 -B tests/test_mu_combined.py quarantine "$OB_MU_QUARANTINE" "$tree" "$OB_MU_UART" "$out"
+    fi
 fi
