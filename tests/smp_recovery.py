@@ -3,7 +3,7 @@ from dataclasses import replace
 import struct
 
 import test_mu_psci as p
-from mu_layout import site, sites
+from mu_layout import init_callback, site, sites
 from mu_boot import require
 from mu_console import PC
 from mu_handoff import HOST
@@ -27,7 +27,7 @@ def signal(vm, slot, fault):
     require(vm.reg_read(X0) == slot and vm.reg_read(PC) == HOST+SIGNAL, 'signal SMP inattendu')
     box = MPIDR+64*slot
     packet = struct.unpack('<5Q', vm.mem_read(box+16, 40))
-    phase, arg = {HOST+MMU: (4, 0), HOST+p.INIT_SECONDARY: (6, SECONDARY),
+    phase, arg = {HOST+MMU: (4, 0), HOST+init_callback(p.INIT_SECONDARY): (6, SECONDARY),
                   HOST+p.ENTER_SECONDARY: (8, LAUNCH+40*slot)}[packet[0]]
     require(packet[1:] == (arg, 0, 0, 0), 'arguments de la commande SMP')
     require(vm.reg_read(X0+19) == phase and gate(vm, slot) == (2 if phase == 8 else 1),

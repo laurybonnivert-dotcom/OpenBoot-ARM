@@ -193,3 +193,13 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 sh scripts/reference.sh t6
 ```
 
 Conserver le chemin de la première ligne pour [les tests](TESTS.md#psci-parallel). Garder également les sources de cette construction pour le test natif.
+
+## Commandes SMP en cours
+
+Après chargement de `scripts/env.sh`, construire le profil optionnel avec les quatre options. Elles sont désactivées par défaut.
+
+```sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 sh scripts/reference.sh t6040-halt
+```
+
+Conserver le dossier indiqué sur la première ligne. Les deux constructions indépendantes ont produit les mêmes [empreintes](audit/t6040-inflight.sha256) pour le binaire et le Mach-O. Les [essais](TESTS.md#psci-inflight) utilisent également les sources de la construction.

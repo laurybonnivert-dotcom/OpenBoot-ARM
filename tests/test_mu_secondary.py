@@ -6,7 +6,7 @@ import sys
 import unittest
 
 import test_mu_psci as p
-from mu_layout import site, sites
+from mu_layout import init_callback, site, sites
 from mu_boot import BASE, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import ENTER, ERET, HOST, RESULT, SAVED_SP, STOP, call, prepare
@@ -193,7 +193,7 @@ class Secondary(p.Machine):
             vm.ctl_flush_tb()
 
     def check_waiting(self):
-        self.assertEqual(self.messages, [(self.slot, HOST+p.INIT_SECONDARY, SECONDARY, 0, 0, 0)])
+        self.assertEqual(self.messages, [(self.slot, HOST+init_callback(p.INIT_SECONDARY), SECONDARY, 0, 0, 0)])
         self.assertEqual(self.vm.mem_read(CORE_DATA+32*self.cpu, 4), struct.pack('<I', 2))
         self.assertEqual(self.vm.mem_read(STARTED+self.slot, 1), b'\0')
         self.assertEqual(u64(self.vm, IN_GUEST), self.mask)
@@ -251,7 +251,7 @@ class Secondary(p.Machine):
                         (VTR, 7), *((op, 0) for op in GIC[3:]), (TVAL, interval), (CTL, 1)]
             require(self.trace == expected, 'routage ou cadence secondaire')
             self.check_waiting()
-            self.assertEqual(u64(vm, self.mailbox+16), HOST+p.INIT_SECONDARY)
+            self.assertEqual(u64(vm, self.mailbox+16), HOST+init_callback(p.INIT_SECONDARY))
             self.until(HOST+CLEAR, HOST+DONE)
             self.assertEqual(u64(vm, self.mailbox+16), 0)
             return vm.context_save()
@@ -356,7 +356,7 @@ class Secondary(p.Machine):
         self.pause_request(11)
         self.vm.mem_write(other+16, bytes(8))
         self.blocked(WAIT_LOOP, 12, 12000)
-        self.assertEqual(u64(self.vm, self.mailbox+16), HOST+p.INIT_SECONDARY)
+        self.assertEqual(u64(self.vm, self.mailbox+16), HOST+init_callback(p.INIT_SECONDARY))
 
     def expect_timeout(self, phase):
         vm = self.vm
