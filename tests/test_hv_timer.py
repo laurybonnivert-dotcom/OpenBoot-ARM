@@ -123,6 +123,8 @@ class TimerShell(base.Shell):
         self.code = assemble()
         self.barrier = threading.Barrier(len(SLOTS), timeout=5)
         self.stage.arrive = self.arrive
+        # Préparer les moteurs avant hv_start, hors du callback MMIO du primaire.
+        self.cores = [self.prepare_secondary(slot) for slot in SLOTS[1:]]
         self.jobs = []
 
     def arrive(self, vm, slot):
@@ -133,7 +135,7 @@ class TimerShell(base.Shell):
         # Aucun acquittement ne peut précéder la présence des douze PPI.
         self.barrier.wait()
 
-    def secondary(self, slot):
+    def prepare_secondary(self, slot):
         vm = self.vm.shared_ram.core(self.stage)
         events = []
 
@@ -145,24 +147,28 @@ class TimerShell(base.Shell):
                 self.arrive(vm, slot)
             events.append(vm.reg_read(X0) if pc == HOST+EOI else pc)
 
+        vm.cpr_write(*TPIDR, slot)
+        vm.reg_write(arm.UC_ARM64_REG_SP, HOST+0xd00000+slot*0x4000)
+        vm.cpr_write(3, 4, 12, 0, 0, base.VECTOR)
+        call(vm, 0x4139c)  # hv_vgicv3_init_list_registers
+        call(vm, 0x41410)  # hv_vgicv3_enable_virtual_interrupts
+        vm.cpr_write(*VTCR, 0x4b594)
+        vm.cpr_write(*VTTBR, POOL)
+        vm.cpr_write(*CNTHCTL, self.stage.initial_cnthctl)
+        vm.mem_map(PROBE, PAGE)
+        vm.mem_write(PROBE, self.code)
+        for pc in (HOST+FIQ, PROBE+0xa80, HOST+IAR, HOST+EOI, PROBE+0x3c):
+            vm.hook_add(uni.UC_HOOK_CODE, observe, begin=pc, end=pc)
+        vm.reg_write(X0+6, 0xff-slot)
+        vm.cpr_write(3, 4, 4, 0, 0, 0x3c5)
+        vm.cpr_write(3, 4, 4, 0, 1, PROBE)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        TICKS(vm._uch, 1)
+        return vm, slot, events
+
+    def secondary(self, vm, slot, events):
         try:
-            vm.cpr_write(*TPIDR, slot)
-            vm.reg_write(arm.UC_ARM64_REG_SP, HOST+0xd00000+slot*0x4000)
-            vm.cpr_write(3, 4, 12, 0, 0, base.VECTOR)
-            call(vm, 0x4139c)  # hv_vgicv3_init_list_registers
-            call(vm, 0x41410)  # hv_vgicv3_enable_virtual_interrupts
-            vm.cpr_write(*VTCR, 0x4b594)
-            vm.cpr_write(*VTTBR, POOL)
-            vm.cpr_write(*CNTHCTL, self.stage.initial_cnthctl)
-            vm.mem_map(PROBE, PAGE)
-            vm.mem_write(PROBE, self.code)
-            for pc in (HOST+FIQ, PROBE+0xa80, HOST+IAR, HOST+EOI, PROBE+0x3c):
-                vm.hook_add(uni.UC_HOOK_CODE, observe, begin=pc, end=pc)
-            vm.reg_write(X0+6, 0xff-slot)
-            vm.cpr_write(3, 4, 4, 0, 0, 0x3c5)
-            vm.cpr_write(3, 4, 4, 0, 1, PROBE)
-            vm.cpr_write(*HCR, self.stage.guest_hcr)
-            TICKS(vm._uch, 1)
+            self.barrier.wait()
             vm.emu_start(HOST+ERET, 0, count=100000, timeout=10000000)
             require(vm.reg_read(PC) == PROBE+0x3c and vm.reg_read(PS) & 31 == 5,
                     f'retour EL1 CPU {slot}')
@@ -172,13 +178,14 @@ class TimerShell(base.Shell):
             require(not vm.cpr_read(*HCR) & 128 and not vm.cpr_read(*CTL) and
                     not any(vm.cpr_read(*LR, i) for i in range(8)), 'état résiduel')
             return slot
-        except BaseException:
-            print('échec CPU', slot, hex(vm.reg_read(PC)), events[:10])
+        except Exception as exc:
             self.barrier.abort()
-            raise
+            raise RuntimeError(f'CPU {slot}, PC {vm.reg_read(PC):#x}, trajet {events[:10]}') from exc
 
     def enable(self, vm, access, addr, size, value, enable):
+        super().enable(vm, access, addr, size, value, enable)
         if self.deliver and addr == enable and value & (1 << (SPI % 32)):
+            require(self.enables == [True] and not self.jobs, 'second départ SMP')
             self.before = vm.cpr_read(*CVAL)
             require(vm.cpr_read(*CTL) == 1 and 0 < self.before <= vm.cpr_read(3, 3, 14, 0, 1),
                     'échéance Mu absente')
@@ -186,15 +193,23 @@ class TimerShell(base.Shell):
             for slot in SLOTS[1:]:
                 vm.mem_write(STARTED+slot, bytes([1]))
                 vm.mem_write(GATES+4*slot, struct.pack('<I', 11))
-            self.jobs = [self.pool.submit(self.secondary, slot) for slot in SLOTS[1:]]
             TICKS(vm._uch, 1)
-        super().enable(vm, access, addr, size, value, enable)
+            # La ligne AIC, le vecteur et les douze fenêtres sont prêts.
+            # Un premier tour synchronise le départ, le second vérifie les IAR.
+            self.jobs = [self.pool.submit(self.secondary, *core) for core in self.cores]
+            self.barrier.wait()
 
     def run(self, entry):
         if self.deliver:
             with ThreadPoolExecutor(max_workers=11) as self.pool:
-                self.vm.emu_start(entry, 0, timeout=45000000)
-                require(tuple(job.result() for job in self.jobs) == SLOTS[1:], 'secondaires')
+                try:
+                    self.vm.emu_start(entry, 0, timeout=45000000)
+                    require(self.tx.endswith(PROMPT),
+                            f'arrêt primaire à {self.vm.reg_read(PC):#x}, trajet {self.stage.steps[:20]}')
+                    require(tuple(job.result() for job in self.jobs) == SLOTS[1:], 'secondaires')
+                except Exception:
+                    self.barrier.abort()
+                    raise
         else:
             if self.mode == 'periodic':
                 TICKS(self.vm._uch, 2)

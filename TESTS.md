@@ -16,6 +16,8 @@ La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 
 | Douze cœurs avec délai | Mu fixe le seuil à 0x80. Le primaire ne reçoit rien avant le retour à 0xff. Les treize acquittements sont ensuite observés et les onze seuils secondaires restent indépendants. |
 | Aucun événement | Aucune FIQ, IRQ, lecture AIC ou lecture IAR. La sonde signale le délai expiré puis revient au shell. |
 
+Un premier passage a réussi les cinq scénarios. Lors d’une répétition différée, les onze secondaires ont attendu le primaire en vain. Le banc prépare maintenant les moteurs avant le démarrage de Mu. Il synchronise les douze départs après la préparation des sources, puis les douze lectures IAR. Les deux contrôles conservent le même délai de cinq secondes. Six répétitions consécutives du scénario différé ont réussi après ce changement.
+
 Le [test](tests/test_hv_timer.py) vérifie ACPI, les douze piles, les registres de liste et le retour de Mu. La barrière expire après cinq secondes et chaque démarrage est borné à une minute. Les [limites du banc](audit/interrupts.md#hv-timer) incluent des secondaires déjà admis. Ces essais ne mesurent ni la latence matérielle ni l’endurance.
 
 ```sh
