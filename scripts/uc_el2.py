@@ -34,16 +34,23 @@ if Path(sys.argv[1]).name == 'uc-timer':
     CPUArchState *ob_env = cpu->env_ptr;
     if (ob_env->ob_ticks && arm_current_el(ob_env) == 1) {
         extern void ob_poll_timer(CPUArchState *);
+        *last_tb = NULL;
         ob_poll_timer(ob_env);
     }
 #endif
 '''
+# Éviter qu'une boucle liée par tb_add_jump ne contourne le contrôle CNTP.
+previous = poll.replace('        *last_tb = NULL;\n', '')
 text = source.read_text()
-base = text.replace(poll+loop, loop).replace(route, '').replace(legacy, '')
+base = text.replace(poll+loop, loop).replace(previous+loop, loop)
+base = base.replace(route, '').replace(legacy, '')
 if hashlib.sha256(base.encode()).hexdigest() != original or base.count(marker) != 1:
     raise ValueError('boucle Unicorn inconnue')
 patched = base.replace(marker, route+marker).replace(loop, poll+loop)
-if text in (base, base.replace(marker, legacy+marker)):
+prior = patched.replace(poll+loop, previous+loop)
+if text == patched:
+    pass
+elif text in (base, base.replace(marker, legacy+marker), prior):
     source.write_text(patched)
-elif text != patched:
+else:
     raise ValueError('modification Unicorn inattendue')

@@ -79,6 +79,10 @@ class Load(Eleven):
         # Laisser le primaire calculer, sans interrompre les onze autres moteurs.
         vm = self.vm
         vm.emu_start(vm.reg_read(PC), 0, count=1000000)
+        self.sample_load()
+
+    def sample_load(self):
+        vm = self.vm
         for job in self.jobs:
             if job.done():
                 job.result()
@@ -99,12 +103,15 @@ class Load(Eleven):
             self.max_gap = max(self.max_gap, now-self.last)
             if self.samples % 30 == 0:
                 print(f'{now-self.started:.2f} s, progression des 12 CPU vérifiée', flush=True)
-        require(vm.reg_read(PS) & 31 == 5, 'primaire hors EL1h')
+        self.check_sample(current)
         self.last, self.previous = now, current
         if now-self.started >= self.seconds:
             self.elapsed = now-self.started
             for page in self.pages:
                 vm.mem_write(page+144, struct.pack('<Q', 1))
+
+    def check_sample(self, current):
+        require(self.vm.reg_read(PS) & 31 == 5, 'primaire hors EL1h')
 
     def wait(self, condition, message, limit=200):
         # Seule la boucle de calcul peut dépasser le budget ordinaire du shell.

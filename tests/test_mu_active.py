@@ -162,9 +162,12 @@ class Eleven(Batch):
                     'transition hors de la dernière consultation')
             self.cores[11].resume_late('publishing')
 
+    def run_guest(self, entry):
+        Console.run(self, entry)
+
     def run(self, entry):
         with ThreadPoolExecutor(max_workers=11) as self.pool:
-            Console.run(self, entry)
+            self.run_guest(entry)
         vm = self.vm
         lost = self.mode == 'admitted'
 

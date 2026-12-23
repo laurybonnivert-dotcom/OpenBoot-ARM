@@ -9,7 +9,7 @@ sys.path.insert(0, 'scripts')
 if os.environ.get('OB_UC_EL2') not in ('irq', 'timer'):
     raise SystemExit('Utiliser OB_UC_EL2=irq et scripts/build-emulator.sh --irq')
 from mu_layout import use_rendezvous
-use_rendezvous(mixed=True)
+use_rendezvous(mixed=True, timer=os.environ.get('OB_UC_EL2') == 'timer')
 from mu_boot import COMMANDS, GIC36, PASS, UART, arm, require, uni
 from mu_console import PC, PROMPT, PS
 from mu_handoff import ENTER, HOST, Profile, REGS, STOP, call, main
@@ -126,7 +126,7 @@ class Native(Start):
         self.check_text()
         self.check_alias(True)
         self.check_vgic()
-        check_lock(self.vm, False)
+        check_lock(self.vm, False, self.final_mask)
         require(not any(self.vm.cpr_read(3, 4, 12, 12, i) for i in range(8)), 'LR encore actif')
 
 

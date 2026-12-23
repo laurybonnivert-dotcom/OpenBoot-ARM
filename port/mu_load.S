@@ -25,8 +25,49 @@ ObLoad:
     str x2, [x0, #160]
     ldr x5, [x0, #152]
     cbnz x5, 3f
+#ifdef OB_TIMER_LOAD
+    msr daifset, #2
+    msr cntp_ctl_el0, xzr
+#endif
     add x5, x0, #8
     br x5
 3:
     ret
 ObLoadEnd:
+
+#ifdef OB_TIMER_LOAD
+/* Section copiée à page+256. X0 reste la base de la page pendant le calcul.
+ * X9 à X14 sont réservés au minuteur, sans pile et sans appel externe. */
+.globl ObTimerStart
+.globl ObTimerEnd
+ObTimerStart:
+    add x9, x0, #0x800
+    msr vbar_el1, x9
+    isb
+    movz x10, #0xf, lsl #32
+    movk x10, #0x3000, lsl #16
+    mov w9, #255
+    str w9, [x10, #4]
+    mov w11, #1
+    str w11, [x10]
+    mrs x12, cntfrq_el0
+    mov x13, #50
+    udiv x12, x12, x13
+    msr cntp_tval_el0, x12
+    msr cntp_ctl_el0, x11
+    msr daifclr, #2
+    isb
+    add x9, x0, #32
+    br x9
+    .space 0xa80-256-(.-ObTimerStart)
+    ldr w13, [x10, #12]
+    str w13, [x10, #16]
+    ldr x14, [x0, #176]
+    add x14, x14, #1
+    str x14, [x0, #176]
+    msr cntp_tval_el0, x12
+    msr cntp_ctl_el0, x11
+    isb
+    eret
+ObTimerEnd:
+#endif

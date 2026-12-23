@@ -2,7 +2,11 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [125 contrôles ciblés réussis, dont 5 nouveaux démarrages](TESTS.md#hv-timer)**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [PSCI et minuteurs sur 12 cœurs pendant 181 secondes](TESTS.md#psci-timer) · 158 contrôles ciblés réussis**
+
+**Mu a démarré les onze cœurs secondaires via PSCI, puis les douze cœurs ont calculé sous interruptions périodiques.** Le [test de charge en émulation](audit/psci-timer.md) a enregistré 48 204 interruptions de minuteur et 3 329 748 992 itérations. Les douze calculs sont exacts. Sur 180 intervalles, chaque cœur a progressé et reçu des interruptions. Mu est revenu au shell UEFI.
+
+Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en parallèle dans une routine EL1 de la sonde EFI. Le primaire reste dans Mu. Le banc espace les tranches des secondaires de 250 ms pour limiter la charge du Mac.
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -10,7 +14,7 @@ Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Un
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
-**Les douze cœurs émulés ont calculé ensemble pendant 180,39 secondes.** Après le [démarrage parallèle des onze secondaires](audit/mu-active.md), le CPU 0 reste actif dans Mu. Les douze compteurs avancent sur les 168 intervalles mesurés et les douze résultats sont exacts. Le shell reprend après la charge.
+**Essai antérieur sans minuteurs périodiques, pendant 180,39 secondes.** Après le [démarrage parallèle des onze secondaires](audit/mu-active.md), le CPU 0 reste actif dans Mu. Les douze compteurs avancent sur les 168 intervalles mesurés et les douze résultats sont exacts. Le shell reprend après la charge.
 
 Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d’un secondaire déjà autorisé. Seul le cœur visé peut confirmer son retrait en EL2. S’il ne revient pas, Mu signale l’absence de confirmation. Sa page et sa pile restent réservées dans tous les cas.
 
@@ -25,7 +29,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
-| [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le banc simule l’horloge et les signaux interprocesseurs. |
+| [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
 | [Mémoire et exceptions EL2](audit/mu-sync.md) | Avec les [tables de second niveau](audit/mu-stage2.md) actives, `hv_exc_sync` et `hv_handle_dabort` exécutent la [reprise de la lecture ADT](audit/mu-retry.md). Le verrou est libéré avant ERET. | La réparation est limitée à une lecture. Le banc simule des registres EL2 et présente à Mu un identifiant Cortex-A57. |
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
@@ -73,7 +77,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 1. **Tester les pannes pendant la charge.** Déplacer la détection des trois blocages du banc vers Mu pendant le calcul. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
-3. **Étendre la livraison autonome.** Réunir le démarrage PSCI des onze secondaires et les interruptions périodiques dans un même essai. Saturer les registres de liste et retirer une cible pendant une livraison.
+3. **Étendre la livraison autonome.** Interrompre le réarmement du minuteur d’un cœur en plein calcul. Ajouter le SPI 89 à cette charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles

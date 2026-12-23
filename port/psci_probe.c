@@ -28,6 +28,9 @@ static INTN psci(UINTN id, UINTN arg1, UINTN arg2, UINTN arg3)
 #ifdef OB_LOAD
 extern VOID ObLoad(UINTN page);
 extern UINT8 ObLoadEnd[];
+#ifdef OB_TIMER_LOAD
+extern UINT8 ObTimerStart[], ObTimerEnd[];
+#endif
 #endif
 
 static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *entry)
@@ -53,6 +56,15 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
         ((volatile UINT8 *)code)[32+i] = ((const UINT8 *)ObLoad)[i];
     for (UINTN i = 128; i <= 168; i += 8)
         *(volatile UINT64 *)(UINTN)(page+i) = 0;
+#endif
+#ifdef OB_TIMER_LOAD
+    // Le vecteur EL1h du secondaire reste dans sa page réservée.
+    UINTN bytes = (UINTN)ObTimerEnd - (UINTN)ObTimerStart;
+    if (bytes <= 0xa80-256 || bytes > 4096-256) return EFI_BAD_BUFFER_SIZE;
+    code[1] = 0x1400003f; // B page+256
+    *(volatile UINT64 *)(UINTN)(page+176) = 0;
+    for (UINTN i = 0; i < bytes; ++i)
+        ((volatile UINT8 *)code)[256+i] = ObTimerStart[i];
 #endif
     // Unicorn ne modélise pas les caches I/D physiques.
     __asm__ volatile ("dsb ishst" ::: "memory");
