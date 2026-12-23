@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · réception du SPI 89 dans Mu
+
+[82 contrôles ciblés](TESTS.md#aic-relay) ont réussi, dont neuf essais EL2 et deux démarrages de Mu pour le [relais intégré](audit/interrupts.md#mu-relay). La sonde EFI reçoit une interruption ou signale l’expiration attendue. Les deux essais reviennent au shell. Le profil de laboratoire utilise deux machines Unicorn, un GIC simulé et une unique route fictive. La livraison autonome depuis hv_start reste ouverte.
+
 ## 23 décembre · rendez-vous mixte et relais logiciel
 
-[123 scénarios ciblés](TESTS.md#rv-mixed) réussis. La charge mixte a duré 180,15 s avant l’injection des blocages. Le banc a contrôlé la progression des douze compteurs sur 172 intervalles, puis celle des neuf répondants. Les [trois absents](audit/rv-mixed.md) ont rejoint la quarantaine sans libération des pages. La détection reste pilotée par le banc. Le [test AICv3](audit/interrupts.md) couvre un relais simulé jusqu’à la tentative d’écriture du vGIC. La ligne VI et la réception par Mu restent ouvertes.
+[123 scénarios ciblés](TESTS.md#rv-mixed) réussis. La charge mixte a duré 180,15 s avant l’injection des blocages. Le banc a contrôlé la progression des douze compteurs sur 172 intervalles, puis celle des neuf répondants. Les [trois absents](audit/rv-mixed.md) ont rejoint la quarantaine sans libération des pages. La détection reste pilotée par le banc. Le [test AICv3](audit/interrupts.md) couvre un relais simulé jusqu’à la tentative d’écriture du vGIC. Ce premier banc ne couvrait ni la ligne VI ni la réception par Mu.
 
 ## 23 décembre · expirations et retours désordonnés
 

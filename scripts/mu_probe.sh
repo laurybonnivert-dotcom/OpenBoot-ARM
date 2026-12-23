@@ -13,6 +13,10 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
+    --irq)
+        compile -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
+        compile -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
+        set -- "$out/probe.obj" "$out/irq.obj" ;;
     --psci|--recovery|--parallel|--active|--halt|--load)
         option=-DOB_MU_PSCI
         if [ "$2" = --halt ]; then option=-DOB_HALT; fi

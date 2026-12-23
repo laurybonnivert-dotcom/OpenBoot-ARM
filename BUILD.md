@@ -212,4 +212,17 @@ Le profil `OB_RV_MIXED` exige les quatre options précédentes. Les cinq restent
 OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_MIXED=1 sh scripts/reference.sh t6040-halt
 ```
 
-Conserver le chemin de la première ligne. Les deux images de chaque construction ont les mêmes [empreintes](audit/t6040-mixed.sha256). Le [relais AICv3](port/aic_relay.c) est compilé séparément par le test ARM64 avec la référence t6040-lab. Il ne fait pas partie du firmware.
+Conserver le chemin de la première ligne. Les deux images de chaque construction ont les mêmes [empreintes](audit/t6040-mixed.sha256). Le [relais AICv3](port/aic_relay.c) est compilé séparément par le test ARM64 avec la référence t6040-lab. Il ne fait pas partie du profil OB_RV_MIXED seul.
+
+<a name="relay-build"></a>
+
+## Relais AICv3 dans m1n1
+
+Le profil expérimental ajoute une sixième option à la construction précédente. Les autres profils restent inchangés.
+
+```sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_MIXED=1 OB_AIC_RELAY=1 sh scripts/reference.sh t6040-halt
+```
+
+Le premier chemin affiché est le répertoire de référence. Deux compilations indépendantes ont produit les mêmes [empreintes du binaire et du Mach-O](audit/t6040-relay.sha256). Les [tests du relais](TESTS.md#aic-relay) utilisent Unicorn EL2, Mu 4ce521db assemblé et le FD J614s de laboratoire avec UART. Le test construit la sonde par `sh scripts/mu_probe.sh "$mu" --irq` et la place dans le disque émulé. Aucune image à installer.

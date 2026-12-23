@@ -167,3 +167,9 @@ if [ -n "${OB_MU_RV_MIXED:-}" ]; then
         OB_UC_EL2=1 python3 -B tests/test_mu_mixed.py "${OB_MIXED_SECONDS:-5}" "$OB_MU_RV_MIXED" "$tree" "$OB_MU_UART" "$out"
     fi
 fi
+if [ -n "${OB_MU_AIC_RELAY:-}" ]; then
+    OB_UC_EL2=1 python3 -B tests/test_aic_controller.py "$OB_MU_AIC_RELAY" -v
+    if [ -n "${OB_MU_UART:-}" ]; then
+        OB_UC_EL2=1 python3 -B tests/test_mu_relay.py "$OB_MU_AIC_RELAY" "$tree" "$OB_MU_UART"
+    fi
+fi

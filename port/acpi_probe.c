@@ -5,6 +5,9 @@
 
 #ifdef OB_MU_LAB
 #include <Protocol/SerialIo.h>
+#ifdef OB_MU_IRQ
+EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
+#endif
 #ifdef OB_MU_PSCI
 EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
 #endif
@@ -148,6 +151,9 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
         CHAR8 failure[] = "OB_MU_ACPI_MISMATCH\r\n";
         UINTN size = ok ? sizeof(success)-1 : sizeof(failure)-1;
         serial->Write(serial, &size, ok ? success : failure);
+#ifdef OB_MU_IRQ
+        if (ok) return ProbeIrq(system, serial);
+#endif
 #ifdef OB_MU_PSCI
         if (ok) return ProbePsci(system, serial);
 #endif
