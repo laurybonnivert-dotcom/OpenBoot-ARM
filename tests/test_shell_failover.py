@@ -54,7 +54,7 @@ class MovingCounter(WatchedCounter):
 
 class Backup(WatchedCore):
     def prepare_timer(self, client):
-        if self.cpu != 1:
+        if self.cpu not in client.candidates:
             return super().prepare_timer(client)
         vm = self.vm
         hook(vm, reject_global, *GLOBAL, IPI)
@@ -65,10 +65,10 @@ class Backup(WatchedCore):
         vm.hook_add(uni.UC_HOOK_MEM_READ, client.read, begin=UART+36, end=UART+36)
 
     def advance_timer(self, client):
-        if self.cpu != 1 or client.scenario == 'normal':
+        if self.cpu != client.owner:
             return super().advance_timer(client)
         vm = self.vm
-        vm.emu_start(vm.reg_read(PC), 0, count=2000000)
+        self.run_slice(client)
         if client.shell.is_set():
             self.counter.verify(vm)
             require(vm.cpr_read(*timer.CTL) == 1 and vm.cpr_read(3, 0, 1, 0, 0) & 1,
@@ -76,10 +76,19 @@ class Backup(WatchedCore):
             return False
         return True
 
+    def run_slice(self, client):
+        self.vm.emu_start(self.vm.reg_read(PC), 0, count=2000000)
+
 
 class Failover(Primary):
     primary_counter = MovingCounter
     core_type = Backup
+    candidates = (1,)
+    worker_first = 2
+    prefix = b''
+    after_command = AFTER
+    loop_offset = 32
+    loop_size = 96
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -114,12 +123,13 @@ class Failover(Primary):
         self.prompt_time = time.monotonic()
         if self.prompts == 1:
             self.first = self.prompt_time
-            self.shell_counter = self.cores[1].counter if self.owner else self.counter
+            self.shell_counter = self.cores[self.owner].counter if self.owner else self.counter
             self.ticks_at_prompt = self.shell_counter.total
             self.mark = len(self.tx)
         else:
-            expected = COMMAND if self.prompts == 2 else AFTER
-            require(self.prompts <= 3 and self.consumed == (COMMAND if self.prompts == 2 else COMMAND+AFTER)
+            expected = COMMAND if self.prompts == 2 else self.after_command
+            received = self.prefix + COMMAND + (self.after_command if self.prompts == 3 else b'')
+            require(self.prompts <= 3 and self.consumed == received
                     and self.tx[self.mark:].count(expected[5:-1]) == 2, 'commande sans réponse')
             if self.scenario == 'late' and self.prompts == 2:
                 self.mark = len(self.tx)
@@ -134,14 +144,14 @@ class Failover(Primary):
                 and not self.queued and counter is self.shell_counter
                 and time.monotonic()-self.prompt_time >= 1.05):
             self.queued = True
-            self.pending.extend(COMMAND if self.prompts == 1 else AFTER)
+            self.pending.extend(COMMAND if self.prompts == 1 else self.after_command)
             vm.mem_write(UART+16, b'\x07')
 
     def work(self, vm):
-        return [(u64(vm, page+136), u64(vm, page+176)) for page in self.pages[2:]]
+        return [(u64(vm, page+136), u64(vm, page+176)) for page in self.pages[self.worker_first:]]
 
     def participating(self, cpu):
-        return not self.triggered or cpu >= (2 if self.owner else 1)
+        return not self.triggered or cpu >= (self.worker_first if self.owner else 1)
 
     def in_guest(self, cpu):
         return True
@@ -152,6 +162,9 @@ class Failover(Primary):
         else:
             self.prompt_tick(self.vm, self.counter)
 
+    def finish_normal(self, vm, primary):
+        vm.mem_write(primary+240, struct.pack('<Q', 1))
+
     def execute_guest(self, entry):
         TimedLoad.execute_guest(self, entry)
         require(self.triggered and len(self.calls) == 39 and not self.path,
@@ -161,12 +174,13 @@ class Failover(Primary):
         require(vm.cpr_read(*timer.CTL) == 1 and self.stage.frozen_due > self.counter.last,
                 'gel avec échéance déjà consommée')
         self.fixed_pc = vm.reg_read(PC)
-        require(primary+32 <= self.fixed_pc < primary+128, 'gel hors page privée')
+        start = primary+self.loop_offset
+        require(start <= self.fixed_pc < start+self.loop_size, 'gel hors page privée')
         snap = bytes(vm.mem_read(primary, 4096))
         self.start_freeze = time.monotonic()
         self.proofs.append(self.work(vm))
-        if self.scenario == 'normal':
-            vm.mem_write(primary+240, struct.pack('<Q', 1))
+        if not self.owner:
+            self.finish_normal(vm, primary)
             run_bounded(vm, self.fixed_pc, 12)
         else:
             ready = self.reply if self.scenario == 'late' else self.shell
@@ -176,7 +190,7 @@ class Failover(Primary):
                 if time.monotonic()-self.start_freeze >= len(self.proofs) and not self.prompts:
                     self.proofs.append(self.work(vm))
             require(vm.reg_read(PC) == self.fixed_pc and
-                    vm.mem_read(primary, 4096) == snap[:144]+struct.pack('<Q', 2)+snap[152:],
+                    vm.mem_read(primary, 4096) == snap[:144]+struct.pack('<Q', self.owner+1)+snap[152:],
                     'modification du primaire gelé')
         if self.scenario == 'late':
             self.return_old()
@@ -187,8 +201,9 @@ class Failover(Primary):
         require(not self.abort.wait(remaining), 'arrêt d’un secondaire')
         self.proofs.append(self.work(vm))
         self.elapsed = time.monotonic()-self.started
-        for page in self.pages[2 if self.owner else 1:]:
-            vm.mem_write(page+144, struct.pack('<Q', 1))
+        for cpu, page in enumerate(self.pages[1:], 1):
+            if self.participating(cpu):
+                vm.mem_write(page+144, struct.pack('<Q', 1))
 
     def return_old(self):
         vm, primary = self.vm, self.pages[0]
@@ -214,7 +229,7 @@ class Failover(Primary):
         require(not u64(self.vm, OBSERVED) and not any(self.vm.mem_read(ACTIVE, 4)),
                 'arrêt collectif')
         reports = self.reports()
-        delay = reports[0][2]/self.clock.hz
+        delay = reports[max(self.owner-1, 0)][2]/self.clock.hz
         require((2 <= delay < 3) if self.owner else not any(row[2] for row in reports),
                 'alerte du remplaçant')
         before, last = self.proofs[0], self.proofs[-1]
@@ -228,16 +243,16 @@ class Failover(Primary):
             intervals.extend(zip(self.proofs[:-2], self.proofs[1:-1]))
         for a, b in intervals:
             require(all(x < y and m < n for (x, m), (y, n) in zip(a, b)),
-                    'interruption des dix autres CPU')
-        gap = max(self.cores[i].counter.max_gap for i in range(2, 12))
+                    'interruption d’un travailleur')
+        gap = max(self.cores[i].counter.max_gap for i in range(self.worker_first, 12))
         require(gap < 1, 'retard du minuteur des autres CPU')
         print(f'Shell CPU {self.owner}, alerte {delay:.3f} s, {self.prompts-1} commande(s) confirmée(s), '
               f'ancien primaire en attente {self.stage.parked}')
         print('Relève, première invite après', round(self.first-self.start_freeze, 3),
-              's, lots et PPI des dix autres CPU entre les deux invites',
+              's, lots et PPI des travailleurs entre les deux invites',
               sum(b-a for (a, _), (b, _) in zip(first, second)),
               sum(b-a for (_, a), (_, b) in zip(first, second)))
-        print('Observateurs CPU 2–11, écart FIQ maximal', round(gap, 3),
+        print(f'Observateurs CPU {self.worker_first}–11, écart FIQ maximal', round(gap, 3),
               's, lots et PPI du gel à la première invite',
               sum(b-a for (a, _), (b, _) in zip(before, first)),
               sum(b-a for (_, a), (_, b) in zip(before, first)))

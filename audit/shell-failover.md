@@ -33,6 +33,8 @@ Un cœur qui ne répond plus ne peut pas exécuter cette séquence. Il reste ON 
 
 ## Portée et limites
 
+Ces limites décrivent la sonde `--failover`. Le [test suivant](command-recovery.md) utilise une commande distincte qui conserve sa progression et peut confier le shell au CPU 2 si les deux premiers CPU se figent.
+
 - La relève est à usage unique et couvre la boucle isolée de la variante `--failover`. Elle exige un premier lot observé et un CPU 1 opérationnel. La surveillance des retraits secondaires de la variante `--timer-watch` est testée séparément.
 - La pile doit être libre de toute activité du primaire. Un gel dans un service UEFI, pendant une commande PSCI ou sous verrou, la défaillance du remplaçant et la réutilisation d’une page de cœur arrêté restent à traiter. Le rôle de CPU de démarrage de m1n1, la destination du SPI 89 et les droits des commandes privées PSCI restent inchangés.
 - Les premiers essais ont révélé une reconfiguration superflue du GICC primaire et une alerte après la fin normale du calcul. Le primaire conserve désormais sa banque GICC et le contrôle de progression cesse après la décision. Le contrôle final distingue aussi un moteur gelé dont l’échéance est inchangée d’un cœur revenu en attente avec CNTP coupé.

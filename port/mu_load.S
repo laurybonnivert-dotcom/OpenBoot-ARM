@@ -68,10 +68,17 @@ ObTimerStart:
     msr cntp_ctl_el0, x11
     msr daifclr, #2
     isb
+#ifdef OB_COMMAND
+    ldr x9, [x0, #152]
+    cbnz x9, .Lcommand
+#endif
     add x9, x0, #32
     br x9
 #ifdef OB_FAILOVER
 #include "mu_resume.S"
+#endif
+#ifdef OB_COMMAND
+#include "mu_command.S"
 #endif
     .space 0xa80-256-(.-ObTimerStart)
     ldr w13, [x10, #12]
@@ -93,7 +100,11 @@ ObTimerStart:
     // Le compteur de calcul cesse volontairement au retour dans Mu.
     add x16, x15, #144
     ldar x16, [x16]
+#ifdef OB_COMMAND
+    cbnz x16, .Ldecided
+#else
     cbnz x16, 9f
+#endif
 #endif
     add x15, x15, #136
     ldar x16, [x15]
@@ -123,7 +134,10 @@ ObTimerStart:
     b.ne 7f
     str x17, [x0, #216]
 7:
-#ifdef OB_FAILOVER
+#ifdef OB_COMMAND
+    b .Lelect
+9:
+#elif defined(OB_FAILOVER)
     // L’arbitre désigné publie une seule décision, après son EOIR.
     ldr x13, [x0, #232]
     cbz x13, 9f

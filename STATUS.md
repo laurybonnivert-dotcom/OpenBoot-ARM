@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · double panne pendant une commande
+
+Les [cinq scénarios de reprise](TESTS.md#command-recovery) ont réussi avec Mu et m1n1 en émulation. Après le gel des CPU 0 et 1 au milieu du 102e lot, le CPU 2 a conservé les 101 lots validés, terminé le calcul et répondu à la commande suivante. Les CPU 3 à 11 ont progressé pendant la relève. Le [rapport](audit/command-recovery.md) distingue ce cas du défaut du seul minuteur du CPU 1 et décrit les limites de l’arbitrage.
+
 ## 23 décembre · relève du shell de Mu
 
 La [sonde de relève](audit/shell-failover.md) rend la main au shell sur le CPU 1 si le CPU 0 ne publie plus de lots pendant deux secondes. Les CPU 2 à 11 continuent à calculer. Le témoin sans panne conserve la console sur le CPU 0. La reprise suppose un point de retour préparé et un remplaçant fonctionnel.

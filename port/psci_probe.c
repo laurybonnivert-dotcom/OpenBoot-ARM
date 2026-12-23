@@ -46,6 +46,9 @@ _Static_assert(WATCH_LOG + 11 * sizeof(TIMER_REPORT) <= 4096, "journal hors page
 
 #ifdef OB_FAILOVER
 extern UINTN ObCheckpoint(UINTN primary);
+#ifdef OB_COMMAND
+#include "mu_command.h"
+#endif
 #else
 static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
                           const UINTN *ids, UINTN *retired, UINTN *expired)
@@ -166,8 +169,13 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     return EFI_SUCCESS;
 }
 
-EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
+EFI_STATUS ProbePsci(EFI_HANDLE image, EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 {
+#ifdef OB_COMMAND
+    UINTN batches;
+    EFI_STATUS args = command_args(image, system, &batches);
+    if (EFI_ERROR(args)) return args;
+#endif
     if (psci(VERSION, 0, 0, 0) != 0x10001 ||
         psci(FEATURES, ON64, 0, 0) || psci(FEATURES, INFO64, 0, 0) ||
         psci(FEATURES, 0xc4000023U, 0, 0) != -1)
@@ -219,6 +227,9 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 
 #ifdef OB_TIMER_WATCH
 #ifdef OB_FAILOVER
+#ifdef OB_COMMAND
+    return run_command(serial, primary, pages, batches);
+#else
     // Seul le CPU 1 décide du retour. Les autres pages restent autonomes.
     FIELD(pages[0], 232) = 1;
     UINTN owner = ObCheckpoint(primary);
@@ -228,6 +239,7 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         return EFI_DEVICE_ERROR;
     UINTN len = sizeof(backup)-1;
     return serial->Write(serial, &len, owner == 2 ? backup : normal);
+#endif
 #else
     UINTN retired = 0, expired = 0;
     EFI_STATUS result = monitor(primary, pages, ids, &retired, &expired);

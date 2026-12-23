@@ -228,3 +228,9 @@ if [ -n "${OB_MU_FAILOVER:-}" ]; then
         run_failover_case shell_failover "$mode"
     done
 fi
+if [ -n "${OB_MU_COMMAND:-}" ]; then
+    for mode in normal single dual late timer; do
+        OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -u -B tests/test_command_recovery.py "$mode" \
+            "$OB_MU_COMMAND" "$tree" "${OB_MU_UART:?OB_MU_COMMAND exige le FD UART}" "$out"
+    done
+fi
