@@ -23,6 +23,7 @@ class Primary(TimedLoad):
     core_type = WatchedCore
     faults = ()
     primary_counter = WatchedCounter
+    freeze_offset = 136
 
     def __init__(self, stage, ref, image, seconds, mode):
         super().__init__(stage, ref, image, seconds)
@@ -35,7 +36,7 @@ class Primary(TimedLoad):
     def pulse(self, vm, access, addr, size, value, data):
         super().pulse(vm, access, addr, size, value, data)
         if value == 1:
-            addr = self.pages[0]+136
+            addr = self.pages[0]+self.freeze_offset
             vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.freeze, begin=addr, end=addr)
 
     def freeze(self, vm, access, addr, size, value, data):

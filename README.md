@@ -2,7 +2,13 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Relève du shell UEFI et arrêt des minuteurs](TESTS.md#shell-failover) · 59 contrôles ciblés réussis**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Double panne pendant une commande UEFI](TESTS.md#command-recovery) · 58 contrôles ciblés réussis**
+
+**En émulation, le CPU 2 a terminé la commande `sum 256` après le gel simultané du CPU 0 et de son remplaçant, le CPU 1.** Le shell de Mu a rendu l’invite en 3,841 s. Les neuf autres cœurs ont continué à calculer et à recevoir leurs interruptions. Après le retour des deux CPU, la console est restée sur le CPU 2.
+
+La [commande de laboratoire](audit/command-recovery.md) conserve les lots terminés et recalcule le lot interrompu. Cette reprise exige un CPU 2 disponible et une commande conçue pour être reprise. Elle reste à valider sur matériel.
+
+## Relève du shell hors commande
 
 **Le CPU 1 a repris le shell de Mu pendant un gel du CPU 0 en émulation.** La première invite est apparue après 2,385 s de gel. Les dix autres cœurs ont continué à calculer et à recevoir leurs interruptions. Après le retour tardif du CPU 0, le CPU 1 a répondu à une deuxième commande. Cette [relève automatique](audit/shell-failover.md) fonctionne à un point de retour préparé dans la sonde EFI. Le CPU de démarrage de m1n1 reste inchangé.
 
@@ -82,7 +88,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Étendre l’interface CPU de laboratoire au distributeur, puis unifier les adresses et les priorités. |
-| [CPU 0 figé](audit/shell-failover.md) | Le CPU 1 peut reprendre la console depuis la boucle isolée. Les commandes privées de retrait restent liées au CPU 0. | Traiter un gel pendant une commande en cours et la perte du remplaçant. |
+| [Relève du shell](audit/command-recovery.md) | Le CPU 1 ou le CPU 2 peut terminer le calcul préparé. Les commandes privées de retrait restent liées au CPU 0. | Traiter une panne de l’arbitre, une panne après attribution de la pile et les commandes qui détiennent un verrou. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
 | [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. Deux lectures d’identifiants restent assistées. | Traiter les lectures dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
@@ -92,7 +98,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Tester les pannes pendant la charge.** Tester un gel simultané du primaire et de son remplaçant, puis une panne pendant une commande UEFI. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
+1. **Tester les pannes pendant la charge.** Injecter la panne au moment où la sonde publie un lot, puis après la décision de relève. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
 3. **Étendre la livraison autonome.** Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).

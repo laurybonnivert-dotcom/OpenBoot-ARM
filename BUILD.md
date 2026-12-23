@@ -294,3 +294,18 @@ sh scripts/mu_probe.sh "$mu" --failover
 ~~~
 
 Le [banc de relève](TESTS.md#shell-failover) recompile la sonde EFI à chaque essai. Utiliser `OB_MU_FAILOVER="$park"` avec les paramètres Mu et UART de `scripts/test-lab.sh` pour activer les cinq essais. Le script limite `OB_TIMER_PARK=1` à ces essais.
+
+<a name="build-command"></a>
+
+## Commande UEFI avec reprise du calcul
+
+Réutiliser le [profil avec arrêt de CNTP](#build-failover), le même FD UART et la même arborescence Mu. La nouvelle commande est une application de laboratoire. Elle utilise `EFI_SHELL_PARAMETERS_PROTOCOL` pour lire les arguments transmis par le shell.
+
+~~~sh
+. scripts/env.sh
+sh scripts/mu_probe.sh "$mu" --command
+~~~
+
+Le [banc de reprise](TESTS.md#command-recovery) fabrique son disque en mémoire avec cette variante d’OBPROBE.EFI. La commande `fs2:\EFI\BOOT\OBPROBE.EFI sum 256` est saisie par le banc après la première invite. L’argument de `sum` est un nombre de lots de 65 536 entiers, compris entre 1 et 1 024. La campagne utilise 256 lots. Ne pas substituer l’image de la sonde `--failover`.
+
+Pour activer les cinq scénarios dans `scripts/test-lab.sh`, définir `OB_MU_COMMAND="$park"` avec le dossier m1n1 vérifié, en conservant les paramètres habituels de Mu et de l’UART.

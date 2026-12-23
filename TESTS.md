@@ -2,6 +2,37 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="command-recovery"></a>
+
+## Double panne pendant une commande UEFI · 23 décembre 2026
+
+Construire la [variante de commande](BUILD.md#build-command). Les arguments `park`, `mu`, `fd` et `acpi` sont ceux du [banc de relève](#shell-failover). Lancer les essais un à un pour limiter la charge hôte.
+
+~~~sh
+. scripts/env.sh
+(
+    set -eu
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_LOAD_REST_MS=250
+    for mode in normal single dual late timer; do
+        python3 -u -B tests/test_command_recovery.py "$mode" "$park" "$mu" "$fd" "$acpi"
+    done
+)
+~~~
+
+| Mode | Injection après deux intervalles | CPU attendu à la sortie |
+|---|---|---|
+| `normal` | Reprise immédiate au même point de mesure | 0 |
+| `single` | CPU 0 gelé | 1 |
+| `dual` | CPU 0 et CPU 1 immobilisés ensemble | 2 |
+| `late` | Même double gel puis retour des deux CPU | 2, y compris après les retours |
+| `timer` | CPU 0 gelé et arrêt du réarmement du CPU 1 | 2 |
+
+Le [test](tests/test_command_recovery.py) vérifie que la commande est déjà en cours, qu’un demi-lot est calculé et que le dernier lot publié est exact. Il exige un seul envoi de la commande, un seul début, un seul résultat de 140 737 496 743 936 et une réponse du shell à la commande de contrôle. Dans le cas tardif, une nouvelle commande suit le retour des deux cœurs. Les compteurs de calcul et d’interruption sont comparés pour chaque travailleur. Les sommes finales sont vérifiées séparément.
+
+**58 contrôles ciblés réussis.** La campagne regroupe les cinq scénarios ci-dessus, six essais Mu antérieurs (retour du primaire, deux retraits avec retour tardif et trois essais de relève du shell) et 47 contrôles locaux ou en émulation (9 de base, 6 d’initialisation, 10 de démarrage secondaire, 14 PSCI, 7 de retrait et 1 de délai). Les dix variantes de la sonde PSCI compilent également. Les compilations et les répétitions sont exclues du total.
+
+[Résultats et limites de la reprise](audit/command-recovery.md).
+
 <a name="shell-failover"></a>
 
 ## Relève du shell UEFI et minuteur des cœurs retirés · 23 décembre 2026

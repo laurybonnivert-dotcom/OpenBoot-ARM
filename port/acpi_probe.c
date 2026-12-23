@@ -9,7 +9,7 @@
 EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
 #endif
 #ifdef OB_MU_PSCI
-EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
+EFI_STATUS ProbePsci(EFI_HANDLE image, EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial);
 #endif
 #define ARENA 0x9f8000000ULL
 #define LIMIT 0xa00000000ULL
@@ -155,7 +155,7 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *system)
         if (ok) return ProbeIrq(system, serial);
 #endif
 #ifdef OB_MU_PSCI
-        if (ok) return ProbePsci(system, serial);
+        if (ok) return ProbePsci(image, system, serial);
 #endif
     }
     return status;

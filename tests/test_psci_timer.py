@@ -186,7 +186,8 @@ class TimedLoad(Load):
     def pulse(self, vm, access, addr, size, value, data):
         if value == 1:
             vector = vm.reg_read(arm.UC_ARM64_REG_VBAR_EL1)+0x280
-            self.counter = self.primary_counter(vm, 0, vector, self.on_tick)
+            if not hasattr(self, "counter"):
+                self.counter = self.primary_counter(vm, 0, vector, self.on_tick)
             timer.TICKS(vm._uch, self.budget)
         super().pulse(vm, access, addr, size, value, data)
 

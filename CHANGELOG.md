@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · commande UEFI et perte des deux premiers CPU
+
+La [variante `--command`](BUILD.md#build-command) ajoute une commande de calcul avec reprise par lots. Le CPU 2 attribue la console au CPU 0, au CPU 1 ou à lui-même. Les [cinq essais](audit/command-recovery.md) couvrent la fin normale, un gel simple, un double gel, les retours tardifs et la perte du minuteur du premier remplaçant. La variante `--failover` reste disponible. Les [58 contrôles ciblés](TESTS.md#command-recovery) ont réussi.
+
 ## 23 décembre · relève du shell par le CPU 1
 
 La [sonde de relève](audit/shell-failover.md) sauvegarde son contexte avant la charge. Le CPU 1 peut terminer la sonde, répondre à une commande du shell puis en traiter une deuxième après le retour tardif du CPU 0. Le nouveau profil m1n1 coupe CNTP avant le retrait de chaque secondaire qui revient en EL2. Les [59 contrôles ciblés](TESTS.md#shell-failover) passent en émulation et sur le banc local. La relève reste limitée à la boucle préparée.
