@@ -2,6 +2,10 @@
 
 La [suite avec les onze entrées et le primaire actif](#active-mu) compte 270 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
+## Rendez-vous du débogueur · 23 décembre 2026
+
+Après chargement de `. scripts/env.sh`, lancer `python3 -B tests/test_rendezvous.py -v`. Le test utilise le clone local de m1n1 Windows ou les cinq fichiers épinglés avec empreintes vérifiées. Il nécessite un compilateur C11. Les 13 contrôles ciblés et 19 contrôles portables passent sous Linux. Voir le [rapport](audit/hv-rendezvous.md) pour les limites et la reprise sur Mac.
+
 ## Tests du 21 décembre 2026
 
 `sh scripts/test.sh` reconstruit les objets puis lance neuf tests réussis.

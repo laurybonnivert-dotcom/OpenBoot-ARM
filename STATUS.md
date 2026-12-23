@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · rendez-vous en attente de validation ARM64
+
+La branche expérimentale [hv_rendezvous](audit/hv-rendezvous.md) utilise la base publiée f8b4319. La vérification hôte couvre le refus d’un changement de CPU et le maintien de la panique pour les rendez-vous obligatoires. Le SSD du Mac et les modifications locales t6040-halt ne sont pas accessibles depuis ce banc Linux.
+
 ## Firmware UEFI J313 compilé
 
 La compilation Linux ARM64 lancée depuis le Terminal a abouti sur Mu 4ce521db. Stuart a vérifié 97 images. La copie locale de J313_EFI.fd correspond au SHA-256 du journal de compilation. Les trois tables brutes MADT, PPTT et GTDT du firmware concordent octet par octet avec les références isolées. Voir [le rapport](audit/acpi.md).

@@ -26,6 +26,8 @@ Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Un
 | [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Les interruptions du minuteur sont injectées par le banc. Le firmware propre au T6040 reste à construire. |
 | [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et les IRQ concurrentes restent à valider. |
 
+**23 décembre · [Rendez-vous EL2](audit/hv-rendezvous.md) en cours.** Le changement de CPU de débogage peut être refusé si un cœur reste muet. Les 13 contrôles ciblés passent sur hôte Linux. La validation ARM64 et la régression de la branche locale restent ouvertes.
+
 ## Plan d’avancement
 
 Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ouvert jusqu’à validation de son critère sur le profil visé.
