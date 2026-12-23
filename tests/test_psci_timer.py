@@ -2,6 +2,7 @@
 import signal
 import struct
 import sys
+import threading
 import time
 
 # Sélectionner la disposition ELF avant les modules des sondes SMP.
@@ -145,6 +146,22 @@ class GuestClock:
         require(vm.cpr_read(3, 3, 14, 0, 0) == self.hz > 0, 'fréquence incohérente')
 
 
+def run_bounded(vm, entry, seconds):
+    # Le délai hôte reste indépendant de CNTP et des délais PSCI de l’invité.
+    # Joindre le fil avant de réutiliser ce moteur lors d’une reprise du CPU 0.
+    start = time.monotonic()
+    watchdog = threading.Timer(seconds, vm.emu_stop)
+    watchdog.start()
+    try:
+        vm.emu_start(entry, 0)
+    finally:
+        elapsed = time.monotonic() - start
+        watchdog.cancel()
+        watchdog.join()
+    if elapsed >= seconds:
+        raise TimeoutError(f'délai hôte de {seconds} s atteint après {elapsed:.3f} s')
+
+
 class TimedLoad(Load):
     expect_timeout = False
     primary_counter = Counter
@@ -197,7 +214,7 @@ class TimedLoad(Load):
         self.previous_ticks = ticks
 
     def execute_guest(self, entry):
-        self.vm.emu_start(entry, 0, timeout=(self.seconds+50)*1000000)
+        run_bounded(self.vm, entry, self.seconds+50)
 
     def verify_return(self):
         require(self.tx.endswith(PROMPT) and self.tx.count(PASS) == 1 and self.elapsed,
@@ -217,8 +234,7 @@ class TimedLoad(Load):
             self.abort.set()
             print(f'Arrêt à {self.vm.reg_read(PC):#x}, {len(self.calls)} SMC, '
                   f'{self.samples} intervalles, trajet {self.stage.steps[-8:]}')
-            print('Délai Unicorn dépassé', bool(self.vm.query(uni.UC_QUERY_TIMEOUT)),
-                  'étapes SMC en cours', len(self.path), 'moteurs secondaires', len(self.cores),
+            print('Étapes SMC en cours', len(self.path), 'moteurs secondaires', len(self.cores),
                   'ON_PENDING observés', len(self.pending_seen), 'tours du primaire', self.pulses)
             for job in self.jobs:
                 if job.done():

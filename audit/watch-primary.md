@@ -37,7 +37,13 @@ Le gel est injecté après admission dans une boucle de calcul, hors verrou glob
 
 Lors du retour tardif d’un secondaire entièrement gelé, les exceptions sont masquées en EL2, mais CNTP reste activé et expiré avec CTL égal à 5. Après une panne de réarmement, CTL vaut 7. Le masquage de cette source reste à vérifier avant toute réutilisation. Aucun redémarrage de cœur ni essai sur M4 Pro physique.
 
-Une première exécution de l’ancien scénario de trois pannes avec retour tardif s’est arrêtée pendant le démarrage PSCI après 25 SMC terminés, avant toute interruption de charge ou injection. La relance isolée et la série complète de régression ciblée ont ensuite réussi. Le diagnostic indique désormais si Unicorn a atteint son délai, le nombre d’étapes SMC en cours et l’avancement des admissions. La cause reste à isoler. Une première version du test de reprise du primaire utilisait aussi le champ réservé au mode d’admission, ce qui déclenchait une vérification d’attente inadaptée. Le scénario de gel possède désormais son propre champ.
+Une première exécution de l’ancien scénario de trois pannes avec retour tardif s’est arrêtée pendant le démarrage PSCI après 25 SMC terminés, avant toute interruption de charge ou injection. La relance isolée et la série complète de régression ciblée ont ensuite réussi. Un second arrêt lors du test de gel du CPU 5 s’est produit après 18 SMC, à la création du deuxième moteur secondaire, avant le premier ON_PENDING. La requête UC_QUERY_TIMEOUT a confirmé une expiration interne d’Unicorn sur ce second arrêt. L’origine exacte de l’expiration reste à isoler. Les deux arrêts précèdent les pannes injectées.
+
+Le [banc](../tests/test_psci_timer.py) applique maintenant la même limite par un fil hôte indépendant et mesure le temps écoulé sur une horloge monotone. Il annule et joint le fil avant de réutiliser le moteur. Une expiration provoque un échec explicite sans reprise automatique. Le [test de cette limite](../tests/test_watch_deadline.py) bloque un moteur dans une boucle infinie, vérifie l’expiration et réutilise le moteur. Aucun délai de Mu, PSCI ou CNTP n’a été augmenté.
+
+Avec ce chronomètre, les 46 contrôles locaux et EL2, le contrôle du délai, les sept nouveaux scénarios Mu et l’ancien retour tardif à trois cibles sont passés en une série. Le gel de 0,601 s n’a produit aucune alerte. Les onze secondaires ont détecté les gels de 5,005 et 10,047 s. Seul le premier des deux a été suivi d’une reprise du primaire. Cette série ne suffit pas à exclure une récidive.
+
+Une première version du test de reprise du primaire utilisait aussi le champ réservé au mode d’admission, ce qui déclenchait une vérification d’attente inadaptée. Le scénario de gel possède désormais son propre champ.
 
 ## Comparaisons et versions
 

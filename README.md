@@ -2,9 +2,9 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Pannes successives et surveillance du primaire](TESTS.md#watch-primary) · 60 contrôles ciblés réussis après relance**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Pannes successives et surveillance du primaire](TESTS.md#watch-primary) · 60 contrôles ciblés réussis après relance et un contrôle du délai hôte**
 
-**Les onze secondaires poursuivent leur calcul quand le CPU 0 se bloque en émulation.** Chaque secondaire surveille la progression du primaire depuis son propre gestionnaire de minuteur. Après cinq secondes de gel, tous ont constaté sa reprise et Mu a retrouvé le shell. Pendant un gel maintenu 18,102 s, les onze secondaires ont publié des lots représentant 162 316 288 itérations et acquitté 3 862 interruptions de minuteur. Le shell reste indisponible. [Mesures et limites](audit/watch-primary.md).
+**Les onze secondaires poursuivent leur calcul quand le CPU 0 se bloque en émulation.** Chaque secondaire surveille la progression du primaire depuis son propre gestionnaire de minuteur. Après cinq secondes de gel, tous ont constaté sa reprise et Mu a retrouvé le shell. Pendant un gel maintenu 18,102 s, les onze secondaires ont publié des lots représentant 162 316 288 itérations et acquitté 3 862 interruptions de minuteur. Le shell reste indisponible pendant le gel. Le [diagnostic du banc](audit/watch-primary.md#limites-et-diagnostic) suit aussi deux interruptions de démarrage avant la charge. [Mesures et limites](audit/watch-primary.md).
 
 Mu distingue aussi le défaut de réarmement d’un secondaire encore actif du gel conjoint de son calcul et de son minuteur. Les retraits successifs des CPU 11, 2 et 5 ont été confirmés. Un cœur figé reste déclaré ON tant que son retrait en EL2 n’est pas confirmé.
 

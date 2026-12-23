@@ -10,7 +10,7 @@ Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément d
 
 Le [rapport de surveillance](audit/watch-primary.md) distingue les pannes de réarmement des gels où calcul et interruptions s’arrêtent ensemble. Mu a traité trois pannes successives. Dans un autre essai, le CPU 11 était toujours figé quand les CPU 2 et 5 ont cessé de réarmer leur minuteur. Tous deux se sont retirés avant le retour tardif du CPU 11. Les neuf CPU sains ont continué à progresser.
 
-Les [60 contrôles ciblés](TESTS.md#watch-primary) ont réussi après relance. Un arrêt intermittent pendant le démarrage PSCI reste à expliquer. Les onze secondaires peuvent détecter une absence prolongée du primaire, puis constater son retour. Leurs calculs et leurs interruptions se poursuivent sans le CPU 0. Une panne persistante laisse la sonde sans retour au shell. Aucune reprise des fonctions UEFI par un secondaire ni validation sur matériel.
+Les [60 contrôles ciblés](TESTS.md#watch-primary) ont réussi après relance. Deux arrêts pendant le démarrage PSCI ont conduit à séparer la limite hôte du minuteur interne d’Unicorn. Un contrôle supplémentaire vérifie l’arrêt sur délai et la réutilisation du moteur. La cause exacte des expirations reste à isoler. Les onze secondaires peuvent détecter une absence prolongée du primaire, puis constater son retour. Leurs calculs et leurs interruptions se poursuivent sans le CPU 0. Une panne persistante laisse la sonde sans retour au shell. Aucune reprise des fonctions UEFI par un secondaire ni validation sur matériel.
 
 ## 23 décembre · pannes simultanées et retour tardif
 

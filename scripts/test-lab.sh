@@ -206,6 +206,7 @@ if [ -n "${OB_MU_WATCH_STALL:-}" ]; then
         OB_UC_EL2=timer python3 -u -B "tests/test_$probe.py" "$@" \
             "$OB_MU_WATCH_STALL" "$tree" "${OB_MU_UART:?OB_MU_WATCH_STALL exige le FD UART}" "$out"
     }
+    OB_UC_EL2=timer python3 -B tests/test_watch_deadline.py
     run_watch_case timer_watch sequence 11,2,5 18
     run_watch_case timer_watch freeze 5 11
     run_watch_case timer_watch thaw 11 13
