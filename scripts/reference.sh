@@ -70,6 +70,11 @@ if [ "${OB_PSCI_INFLIGHT:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/psci_inflight.patch
     tag="$tag-inflight"
 fi
+if [ "${OB_RV_MIXED:-0}" = 1 ]; then
+    test "${OB_PSCI_INFLIGHT:-0}" = 1 || { echo "OB_RV_MIXED exige OB_PSCI_INFLIGHT=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/rv_mixed.patch
+    tag="$tag-mixed"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

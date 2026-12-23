@@ -160,3 +160,10 @@ if [ -n "${OB_MU_PSCI_INFLIGHT:-}" ]; then
         OB_UC_EL2=1 python3 -B tests/test_mu_combined.py inflight "$OB_MU_PSCI_INFLIGHT" "$tree" "$OB_MU_UART" "$out"
     fi
 fi
+if [ -n "${OB_MU_RV_MIXED:-}" ]; then
+    OB_UC_EL2=1 python3 -B tests/test_rv_quarantine.py "$OB_MU_RV_MIXED" --mixed -v
+    if [ -n "${OB_MU_HALT:-}" ]; then
+        sleep 2
+        OB_UC_EL2=1 python3 -B tests/test_mu_mixed.py "${OB_MIXED_SECONDS:-5}" "$OB_MU_RV_MIXED" "$tree" "$OB_MU_UART" "$out"
+    fi
+fi

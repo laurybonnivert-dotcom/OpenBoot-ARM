@@ -203,3 +203,13 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 sh scri
 ```
 
 Conserver le dossier indiqué sur la première ligne. Les deux constructions indépendantes ont produit les mêmes [empreintes](audit/t6040-inflight.sha256) pour le binaire et le Mach-O. Les [essais](TESTS.md#psci-inflight) utilisent également les sources de la construction.
+
+## Rendez-vous avec des absents dans deux états
+
+Le profil `OB_RV_MIXED` exige les quatre options précédentes. Les cinq restent désactivées par défaut. Depuis la racine du dépôt, après chargement de `scripts/env.sh`, lancer la commande suivante.
+
+```sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_MIXED=1 sh scripts/reference.sh t6040-halt
+```
+
+Conserver le chemin de la première ligne. Les deux images de chaque construction ont les mêmes [empreintes](audit/t6040-mixed.sha256). Le [relais AICv3](port/aic_relay.c) est compilé séparément par le test ARM64 avec la référence t6040-lab. Il ne fait pas partie du firmware.

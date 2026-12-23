@@ -54,7 +54,8 @@ class Arm64(unittest.TestCase):
         objects=[]
         helper = extract(root)/'src'
         for source in (Path('port/topology.c'), Path('port/pcie_layout.c'), Path('port/sgi.c'),
-                       Path('port/irouter.c'), Path('tests/irq_fixture.c'), helper/'hv_sgi_target.c'):
+                       Path('port/irouter.c'), Path('port/aic_relay.c'),
+                       Path('tests/irq_fixture.c'), helper/'hv_sgi_target.c'):
             obj=root/(source.stem+'.o')
             sp.run(['clang','--target=aarch64-none-elf','-O2','-Wall','-Werror','-mgeneral-regs-only',
                     '-ffreestanding','-Iport','-I',helper,'-DHV_SGI_TARGET_HOST_TEST',
@@ -75,9 +76,16 @@ class Arm64(unittest.TestCase):
             'smp_get_id': (0x59a70, 0x3c),
             'hv_vgic_redist_decode': (0x431f8, 0x40),
             'hv_stage_role_current': (0x63668, 0x8),
+            'aic_ack': (0xa4d4, 0x20),
+            'aic_set_mask': (0xa41c, 0x64),
             'aic_set_affinity': (0xa480, 0x38),
             'aic': (0xfc000, 8),
             'hv_sgi_ack_and_take_pending': (0x3a278, 0x28),
+            'hv_irq_route_from_hw': (0x2b710, 0x54),
+            'hv_irq_route_resolve_incoming': (0x2b7b8, 0x68),
+            'hv_irq_route_level_eoi_target': (0x2b820, 0x78),
+            'hv_vgic3_get_free_lr': (0x402b4, 0x18),
+            'hv_vgic3_inject_irq': (0x404d0, 0x124),
             'hv_irq_route_from_vintid': (0x2b764, 0x54),
             'hv_irq_route_register': (0x2b898, 0xec),
             'routes': (0x88078, 12),
@@ -108,14 +116,24 @@ class Arm64(unittest.TestCase):
                 self.vm.mem_write(CODE + off, self.img[off:off+length])
             if name == 'aic':
                 self.vm.mem_write(CODE + off, struct.pack('<Q', INPUT))
+        # aic_set_mask passe par la GOT. Appliquer uniquement sa relocation
+        # R_AARCH64_RELATIVE vérifiée dans la table du binaire épinglé.
+        got = 0xf9f40
+        relocs = struct.iter_unpack('<QQQ', self.img[0x8ba70:0x90f90])
+        self.assertEqual([r for r in relocs if r[0] == got], [(got, 0x403, self.syms['aic'][0])])
+        self.vm.mem_map(CODE+(got & ~4095), 4096, uni.UC_PROT_READ)
+        self.vm.mem_write(CODE+got, struct.pack('<Q', CODE+self.syms['aic'][0]))
         # Copy only the selected routines to their relative offsets.
         pages=set()
         self.addr={n:self.labsyms[n][0] for n in
                    ('ob_host_cpu','ob_vcpu','ob_sgi_plan','ob_checked_vcpu','ob_guest_affinity',
-                    'ob_pcie_plan_j614s','ob_irouter_plan','ob_queue_sgi','ob_fake_ack')}
+                    'ob_pcie_plan_j614s','ob_irouter_plan','ob_queue_sgi','ob_fake_ack',
+                    'ob_relay_offer','ob_relay_take','ob_relay_eoi')}
         for name in ('smp_get_mpidr','smp_get_id','hv_vgic_redist_decode','hv_stage_role_current',
-                     'aic_set_affinity','hv_sgi_ack_and_take_pending','hv_irq_route_from_vintid',
-                     'hv_irq_route_register'):
+                     'aic_ack','aic_set_mask','aic_set_affinity','hv_sgi_ack_and_take_pending','hv_irq_route_from_vintid',
+                     'hv_irq_route_from_hw','hv_irq_route_resolve_incoming',
+                     'hv_irq_route_level_eoi_target','hv_vgic3_get_free_lr',
+                     'hv_vgic3_inject_irq','hv_irq_route_register'):
             offset,length=self.syms[name]
             self.assertTrue(0<length<=512 and 0<offset<len(self.img)-length)
             self.addr[name]=CODE+offset
@@ -289,6 +307,100 @@ class Arm64(unittest.TestCase):
             self.call('aic_set_affinity', 601, 13)
             expected = [(base + 0x3000 + 4 * 601, 4, 1 << 13)] if version == 1 else []
             self.assertEqual(writes, expected)
+
+    def arm_relay(self, uid):
+        self.assertEqual(self.call('hv_irq_route_register', 601, 89, 1), 1)
+        # Les décalages de l'AICv3 viennent normalement de l'ADT. Placer
+        # ici trois registres fictifs dans la RAM privée du banc.
+        base = DATA+0x4000
+        self.vm.mem_write(INPUT, struct.pack('<Q5I', base, 3, 1024, 1, 1024, 1))
+        self.vm.mem_write(INPUT+56, struct.pack('<Q', 0x100))
+        self.vm.mem_write(INPUT+96, struct.pack('<QQ', 0x200, 0x400))
+        self.vm.mem_write(base+0x100, struct.pack('<I', (1 << 16) | 601))
+        reason = self.call('aic_ack')
+        self.assertEqual(reason >> 16, 1)
+        irq = reason & 0xffff
+        self.assertEqual(irq, 601)
+        route = self.call('hv_irq_route_from_hw', irq)
+        self.assertNotEqual(route, 0)
+        self.assertEqual(struct.unpack('<IIB', self.vm.mem_read(route, 9)), (601, 89, 1))
+        self.assertEqual(self.call('hv_irq_route_resolve_incoming', irq, 64, RESULT), 1)
+        spi, = struct.unpack('<I', self.vm.mem_read(RESULT, 4))
+        self.assertEqual(spi, 89)
+        self.mask_set = base+0x200+4*(irq//32)
+        self.mask_clear = base+0x400+4*(irq//32)
+        self.bit = struct.pack('<I', 1 << (irq % 32))
+        self.call('aic_set_mask', irq, 1)
+        self.assertEqual(self.vm.mem_read(self.mask_set, 4), self.bit)
+        self.box = DATA+0x3000
+        self.assertEqual(self.call('ob_relay_offer', self.box, irq, spi, self.ids[uid], 0xfff),
+                         self.cpus[uid]['cpu_id'])
+
+    def test_relay_lr_and_eoi(self):
+        self.arm_relay(11)
+        # Intercepter uniquement les registres de liste. S'arrêter au MSR
+        # avant les compteurs de diagnostic et la mise à jour de la ligne VI.
+        free, writes = 0, []
+        def registers(vm, pc, size, data):
+            op, = struct.unpack('<I', vm.mem_read(pc, 4))
+            if op & ~31 == 0xd53ccba0:
+                vm.reg_write(arm.UC_ARM64_REG_X0+(op & 31), free)
+                vm.reg_write(arm.UC_ARM64_REG_PC, pc+4)
+            elif op & ~0xff == 0xd51ccc00:
+                writes.append(((op >> 5) & 7, vm.reg_read(arm.UC_ARM64_REG_X0+(op & 31))))
+                vm.reg_write(arm.UC_ARM64_REG_PC, STOP)
+        self.vm.hook_add(uni.UC_HOOK_CODE, registers, begin=CODE+0x402b4, end=CODE+0x405f0)
+        for free in (0, 1 << 9, 0x48):
+            lr = self.call('hv_vgic3_get_free_lr') & 0xffffffff
+            spi = self.call('ob_relay_take', self.box, 13, 0xfff, lr, 8)
+            if free != 0x48:
+                self.assertEqual(spi, 0)
+                continue
+            self.assertEqual((lr, spi), (3, 89))
+            self.call('hv_vgic3_inject_irq', spi, 0x40, 0, 1, 0, 0)
+        self.assertEqual(writes, [(3, (1 << 62) | (1 << 60) | (0x40 << 48) | (1 << 41) | 89)])
+        self.assertEqual(self.call('ob_relay_take', self.box, 13, 0xfff, 0, 8), 0)
+        self.assertEqual(self.call('hv_irq_route_level_eoi_target', 89, 0, RESULT), 0)
+        self.assertEqual(self.call('hv_irq_route_level_eoi_target', 89, 1, RESULT), 1)
+        hw, = struct.unpack('<I', self.vm.mem_read(RESULT, 4))
+        self.assertEqual(hw, 601)
+        for host, spi, source in ((0, 89, hw), (13, 90, hw), (13, 89, 602)):
+            self.assertEqual(self.call('ob_relay_eoi', self.box, host, spi, source), 0)
+        self.assertEqual(self.vm.mem_read(self.mask_clear, 4), bytes(4))
+        self.assertEqual(self.call('ob_relay_eoi', self.box, 13, 89, hw), 1)
+        self.call('aic_set_mask', hw, 0)
+        self.assertEqual(self.vm.mem_read(self.mask_clear, 4), self.bit)
+        self.assertEqual(self.call('ob_relay_eoi', self.box, 13, 89, hw), 0)
+
+    def test_relay_delayed(self):
+        self.arm_relay(10)
+        before = bytes(self.vm.mem_read(self.box, 4))
+        # UID 10 correspond au cpu-id 12. Une IPI retardée ne doit jamais
+        # basculer vers le primaire si la cible est devenue indisponible.
+        for host, eligible in ((0, 0xfff), (8, 0xfff), (10, 0xfff), (12, 0), (12, 0xbff)):
+            self.assertEqual(self.call('ob_relay_take', self.box, host, eligible, 0, 8), 0)
+        self.assertEqual(self.call('ob_relay_eoi', self.box, 12, 89, 601), 0)
+        for uid in (0, 10):
+            self.assertEqual(self.call('ob_relay_offer', self.box, 601, 89, self.ids[uid], 0xfff)
+                             & 0xffffffff, 0xffffffff)
+        self.assertEqual(self.vm.mem_read(self.box, 4), before)
+        self.assertEqual(self.call('ob_relay_take', self.box, 12, 0xfff, 0, 8), 89)
+
+    def test_relay_invalid(self):
+        box = DATA+0x3000
+        for hw, spi, target, mask in ((31, 89, 0, 1), (601, 64, 0, 1), (601, 1020, 0, 1),
+                                      (601, 89, 0xabcdef, 0xfff), (601, 89, self.ids[11], 1)):
+            self.assertEqual(self.call('ob_relay_offer', box, hw, spi, target, mask)
+                             & 0xffffffff, 0xffffffff)
+            self.assertEqual(self.vm.mem_read(box, 4), bytes(4))
+
+    def test_relay_all_slots(self):
+        box = DATA+0x3000
+        for uid, target in enumerate(self.ids):
+            host = self.cpus[uid]['cpu_id']
+            self.assertEqual(self.call('ob_relay_offer', box, 601, 89, target, 1 << uid), host)
+            self.assertEqual(self.call('ob_relay_take', box, host, 1 << uid, 7, 8), 89)
+            self.assertEqual(self.call('ob_relay_eoi', box, host, 89, 601), 1)
 
     def drain(self, host, inject=0):
         slot = INPUT + 4 * host

@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · rendez-vous sous charge et relais AICv3
+
+Ajout du profil facultatif OB_RV_MIXED pour les absents en états COMMITTED et STOP_REQUESTED. Essai prolongé avec Mu en émulation puis trois blocages injectés. Ajout du modèle ARM64 de relais d’une interruption de niveau et du suivi de la fin d’interruption. Les [123 scénarios ciblés](TESTS.md#rv-mixed) incluent onze cas nouveaux. Aucun déploiement matériel.
+
 ## 23 décembre · commandes en cours et interruptions désordonnées
 
 Ajout du profil optionnel OB_PSCI_INFLIGHT et de six scénarios. Vérification des deux commandes de préparation à leur entrée et à leur retour. Quatre annulations sur le banc EL2 et trois FIQ tardives sous Mu en émulation. Les [87 scénarios ciblés](TESTS.md#psci-inflight) passent. Le README de main présente désormais les jalons et renvoie vers le suivi de develop. Aucun changement de code sur main.

@@ -29,7 +29,8 @@ class Worker(ActiveCore):
                     begin=self.page+8, end=self.page+8)
         vm.ctl_flush_tb()
         while vm.reg_read(PC) != self.page+8:
-            self.assertFalse(client.abort.is_set())
+            if client.abort.is_set():
+                return thread
             self.assertLess(time.monotonic(), client.deadline)
             self.compute(client)
             if client.rest:

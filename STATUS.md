@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · rendez-vous mixte et relais logiciel
+
+[123 scénarios ciblés](TESTS.md#rv-mixed) réussis. La charge mixte a duré 180,15 s avant l’injection des blocages. Le banc a contrôlé la progression des douze compteurs sur 172 intervalles, puis celle des neuf répondants. Les [trois absents](audit/rv-mixed.md) ont rejoint la quarantaine sans libération des pages. La détection reste pilotée par le banc. Le [test AICv3](audit/interrupts.md) couvre un relais simulé jusqu’à la tentative d’écriture du vGIC. La ligne VI et la réception par Mu restent ouvertes.
+
 ## 23 décembre · expirations et retours désordonnés
 
-Le [profil optionnel](audit/psci-inflight.md) a produit deux fois les mêmes images. [87 scénarios ciblés](TESTS.md#psci-inflight) ont réussi. L’annulation empêche la commande suivante. Trois cœurs absents en attente d’arrêt ont reçu leur FIQ après la quarantaine de Mu. Les douze moteurs ont atteint WFE. La quarantaine reste terminale. Le cas mixte et la détection autonome sous charge restent ouverts.
+Le [profil optionnel](audit/psci-inflight.md) a produit deux fois les mêmes images. [87 scénarios ciblés](TESTS.md#psci-inflight) ont réussi. L’annulation empêche la commande suivante. Trois cœurs absents en attente d’arrêt ont reçu leur FIQ après la quarantaine de Mu. Les douze moteurs ont atteint WFE. La quarantaine reste terminale. Le profil suivant étend cette expérience aux absents dans deux états différents.
 
 ## 23 décembre · appels PSCI simultanés et IPI retardées
 

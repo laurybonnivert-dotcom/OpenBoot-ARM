@@ -2,6 +2,35 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="rv-mixed"></a>
+
+## Rendez-vous pendant le calcul et relais logiciel · 23 décembre 2026
+
+**123 scénarios ciblés réussis, dont 11 nouveaux.** La campagne conserve les 87 scénarios précédents. Elle ajoute 22 essais ARM64, 5 essais amont sur les interruptions, les deux témoins de charge et sept scénarios spécifiques au rendez-vous mixte. Les tests répétés sur plusieurs profils et les variantes de durée sont comptés une seule fois.
+
+| Nouveaux scénarios | Vérifications |
+|---|---|
+| 6 cas EL2 | Le groupe mixte entre en quarantaine. Le banc intercepte le diagnostic de panique prévu si tous les absents sont actifs, si le CPU est inconnu, en préparation ou non démarré, ou si un bit du masque est hors plage. |
+| 1 charge avec Mu | Après 180,15 s de progression, le banc suspend les CPU 9 à 11 et les identifie à 181,19 s. Les CPU 9 et 11 passent en STOP_REQUESTED. Le CPU 10 reste COMMITTED. Les douze pages et les onze contextes restent identiques après les trois FIQ. |
+| 4 cas de relais | Douze cibles, interruption retardée, entrées invalides, puis un parcours avec saturation des registres de liste et vérification de la fin d’interruption. |
+
+La charge longue est exécutée séparément de la campagne courte. Le [scénario mixte](audit/rv-mixed.md) termine en quarantaine. Le témoin sans panne vérifie les calculs et le retour au shell. Le [relais logiciel](audit/interrupts.md) s’exécute dans le banc isolé ARM64. Le profil de référence de ce test est t6040-lab. La suite intégrale et les essais physiques ne font pas partie de cette campagne.
+
+Après [construction](BUILD.md), adapter les chemins au banc. La suite générale accepte OB_MU_RV_MIXED et utilise OB_MU_HALT pour activer le démarrage Mu. Par défaut, la durée de charge mixte est de cinq secondes. Pour reproduire la charge prolongée, exécuter le dernier test seul.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    ref=build/ref.HLjM0d
+    acpi=build/t6040-acpi.MUc8Xk
+    python3 -B tests/test_upstream_irq.py
+    python3 -B tests/test_arm64.py build/ref.Kk25Pv "$acpi"
+    OB_UC_EL2=1 python3 -B tests/test_rv_quarantine.py "$ref" --mixed -v
+    OB_UC_EL2=1 OB_LOAD_REST_MS=250 python3 -B tests/test_mu_mixed.py 180 "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd "$acpi"
+)
+```
+
 <a name="psci-inflight"></a>
 
 ## Commandes en cours et FIQ désordonnées · 23 décembre 2026
