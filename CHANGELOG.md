@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · gels et pannes successives en charge
+
+La sonde EFI mesure séparément les progrès du calcul et des interruptions. Les onze gestionnaires secondaires surveillent le compteur du CPU 0. Les [sept nouveaux scénarios](TESTS.md#watch-primary) couvrent les retraits successifs, le gel complet, le retour en EL2 après expiration et la défaillance du primaire. Un gel persistant du primaire termine le test sur les mesures des secondaires, sans annoncer de retour au shell. Les 60 contrôles ciblés ont réussi après relance. Le diagnostic d’un arrêt avant la première interruption a été enrichi.
+
 ## 23 décembre · pannes simultanées et confirmation tardive
 
 La sonde EFI garde un délai et un journal par cœur. Elle continue à interroger PSCI après expiration sans répéter la demande d’arrêt. Ajout du marqueur `OB_MU_TIMER_LATE` et de la [campagne multicœur](TESTS.md#timer-multi). Le banc mesure désormais aussi l’écart entre les interruptions du primaire. Le profil m1n1 et le FD de Mu sont inchangés. Les 63 contrôles ciblés ont réussi.

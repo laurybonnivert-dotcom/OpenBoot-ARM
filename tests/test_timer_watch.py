@@ -85,14 +85,34 @@ class WatchedCore(PeriodicCore):
         finally:
             timer.base.LINE(vm._uch, 0)
 
+    def freeze(self, client):
+        # Le moteur ne reçoit ni temps d'exécution ni entrée EL2 pendant le gel.
+        vm = self.vm
+        require(vm.reg_read(PS) & 31 == 5 and self.counter.phase == 0 and
+                self.page+32 <= vm.reg_read(PC) < self.page+128 and
+                vm.cpr_read(*timer.CTL) == 1, 'gel hors calcul')
+        self.frozen_page = bytes(vm.mem_read(self.page, 4096))
+        self.frozen_pc = vm.reg_read(PC)
+        client.frozen.set()
+        while not client.ipi[self.cpu].wait(0.02):
+            if client.abort.is_set() or client.elapsed:
+                return False
+            require(time.monotonic() < client.deadline, 'gel non borné')
+        require(self.frozen_pc == vm.reg_read(PC) and
+                self.frozen_page == vm.mem_read(self.page, 4096), 'activité pendant le gel')
+        return True
+
     def advance_timer(self, client):
         vm = self.vm
         target = self.cpu in client.faults
-        if target and client.inject.is_set() and not self.armed:
+        if target and client.enable[self.cpu].is_set() and not self.armed:
             self.armed = True
             self.before = self.counter.total
             require(self.before >= 2, 'panne avant les interruptions périodiques')
-            if client.stall:
+            if self.cpu == client.blocked:
+                if not self.freeze(client):
+                    return False
+            elif client.stall:
                 vm.mem_write(self.page+184, struct.pack('<Q', 1))
             else:
                 require(not LOSS(vm._uch, 1), 'signal déjà perdu')
@@ -103,8 +123,8 @@ class WatchedCore(PeriodicCore):
             self.counter.verify(vm)
             require(vm.reg_read(PC) == PARK and vm.reg_read(PS) & 0x3cf == 0x3c9 and
                     recovery.gate(vm, self.slot) == HALTED and
-                    vm.cpr_read(*timer.CTL) == 7 and
-                    self.counter.total == u64(vm, self.page+176) == u64(vm, self.page+192) and
+                    vm.cpr_read(*timer.CTL) == (5 if self.cpu == client.blocked else 7) and
+                    self.counter.total == u64(vm, self.page+176) and
                     u64(vm, OBSERVED) & (1 << self.slot), 'retrait EL2 incomplet')
             self.snapshot = bytes(vm.mem_read(self.page, 4096))
             client.parked[self.cpu].set()
@@ -122,13 +142,23 @@ class Watch(TimedLoad):
         super().__init__(stage, ref, image, seconds)
         self.faults = set(faults)
         self.stall = mode != 'loss'
-        self.expect_timeout = mode == 'withhold'
-        self.delayed = faults[-1] if mode in ('late', 'withhold') else None
-        self.late = mode == 'late'
+        self.expect_timeout = mode in ('withhold', 'freeze')
+        self.late = mode in ('late', 'thaw', 'overlap')
+        self.blocked = faults[0] if mode in ('freeze', 'thaw', 'overlap') else None
+        self.delayed = self.blocked or (faults[-1] if mode in ('late', 'withhold') else None)
+        self.overlap = mode == 'overlap'
+        self.waves = [set(faults)]
+        if mode == 'sequence':
+            self.waves = [{i} for i in faults]
+        elif self.overlap:
+            self.waves = [{self.blocked}, self.faults - {self.blocked}]
+        self.wave = -1
+        self.enable = {i: threading.Event() for i in faults}
+        self.frozen = threading.Event()
         self.retiring = self.faults.copy() if self.stall else set()
         if self.expect_timeout:
             self.retiring.remove(self.delayed)
-        self.inject = threading.Event()
+        self.initial = {}
         self.ipi = {i: threading.Event() for i in faults}
         self.parked = {i: threading.Event() for i in faults}
         self.after = 0
@@ -141,21 +171,35 @@ class Watch(TimedLoad):
 
     def report(self, cpu):
         # TIMER_REPORT dans la page du primaire, indexé par CPU invité.
-        return struct.unpack('<3Q', self.vm.mem_read(self.pages[0]+3072+24*(cpu-1), 24))
+        return struct.unpack('<4Q', self.vm.mem_read(self.pages[0]+3072+32*(cpu-1), 32))
 
     def expect_tick(self, cpu):
-        return not (cpu in self.faults and self.stall and self.inject.is_set() and
-                    u64(self.vm, self.pages[cpu]+192))
+        return not (cpu in self.initial and self.stall and
+                    (self.is_frozen(cpu) or u64(self.vm, self.pages[cpu]+192)))
+
+    def is_frozen(self, cpu):
+        return cpu == self.blocked and self.frozen.is_set()
+
+    def in_guest(self, cpu):
+        return cpu not in self.parked or not self.parked[cpu].is_set()
 
     def participating(self, cpu):
-        return cpu not in self.parked or not self.parked[cpu].is_set()
+        return self.in_guest(cpu) and not self.is_frozen(cpu)
+
+    def arm_wave(self, current, confirmed):
+        self.wave += 1
+        self.prior_mask = sum(1 << p.SLOTS[i] for i in confirmed)
+        for i in self.waves[self.wave]:
+            self.initial[i] = current[i]
+            self.enable[i].set()
+        print(f'Intervalle {self.samples}, panne {sorted(self.waves[self.wave])}, '
+              f'déjà OFF {sorted(confirmed)}')
 
     def check_sample(self, current):
         super().check_sample(current)
         if self.samples == 2:
-            self.initial = current
-            self.inject.set()
-        if not self.inject.is_set() or not self.stall:
+            self.arm_wave(current, set())
+        if self.wave < 0 or not self.stall:
             return
 
         vm = self.vm
@@ -163,7 +207,9 @@ class Watch(TimedLoad):
         confirmed = set()
         for i in self.faults:
             core = self.cores[i]
-            _, expired, ack = self.report(i)
+            _, expired, ack, _ = self.report(i)
+            if self.is_frozen(i):
+                require(core.frozen_page == vm.mem_read(core.page, 4096), 'page gelée modifiée')
             if ack:
                 require(i in self.retiring and self.parked[i].is_set(), 'faux retrait')
                 confirmed.add(i)
@@ -175,10 +221,14 @@ class Watch(TimedLoad):
                         u64(vm, IN_GUEST) & (1 << core.slot) and
                         not u64(vm, OBSERVED) & (1 << core.slot), 'expiration sans cible active')
                 self.expiry_samples += 1
-        if self.late and self.expiry_samples == 2 and not self.ipi[self.delayed].is_set():
+        if self.wave+1 < len(self.waves):
+            ready = self.expiry_samples > 0 if self.overlap else self.waves[self.wave] <= confirmed
+            if ready:
+                self.arm_wave(current, confirmed)
+        if (self.late and self.expiry_samples >= 2 and not self.ipi[self.delayed].is_set()
+                and confirmed == self.retiring - {self.delayed}):
             # Laisser passer un intervalle complet après expiration. Les autres
             # retraits doivent être terminés avant la livraison tardive.
-            require(confirmed == self.retiring - {self.delayed}, 'retraits interdépendants')
             self.ipi[self.delayed].set()
         if confirmed == self.retiring and (not self.expect_timeout or self.expiry_samples):
             require(u64(vm, IN_GUEST) == self.full ^ self.bits, 'masque après retrait')
@@ -191,7 +241,7 @@ class Watch(TimedLoad):
 
     def interrupt(self, vm, pc, size, data):
         cpu = self.targets[self.request[1]]
-        require(self.stall and self.inject.is_set() and cpu in self.faults and
+        require(self.stall and cpu in self.initial and
                 cpu not in self.ipis and self.request == (HALT, self.stage.affinities[cpu], 0, 0),
                 'mauvaise cible ou nouvelle demande')
         require(send_ipi(vm) == p.SLOTS[cpu], 'mauvais emplacement pour l’IPI')
@@ -204,10 +254,15 @@ class Watch(TimedLoad):
                     vm.cpr_read(3, 4, 4, 0, 1) == self.site+4 and not u64(vm, self.ctx),
                     'échec du SMC privé')
             c = self.cores[i]
-            require(recovery.gate(vm, c.slot) == REQUESTED and not u64(vm, OBSERVED) and
-                    u64(vm, c.page+192) == u64(vm, c.page+176) > 0 and
-                    u64(vm, c.page+136) > self.initial[i], 'demande sans panne')
-            check_lock(vm, False, self.full)
+            require(recovery.gate(vm, c.slot) == REQUESTED and
+                    u64(vm, OBSERVED) == self.prior_mask, 'retrait avant demande')
+            if i == self.blocked:
+                require(self.is_frozen(i) and c.frozen_page == vm.mem_read(c.page, 4096)
+                        and not u64(vm, c.page+192), 'gel incomplet')
+            else:
+                require(u64(vm, c.page+192) == u64(vm, c.page+176) > 0 and
+                        u64(vm, c.page+136) > self.initial[i], 'demande sans panne')
+            check_lock(vm, False, self.full ^ self.prior_mask)
             self.calls.append((*self.request, 0))
             self.path.clear()
             return
@@ -221,14 +276,14 @@ class Watch(TimedLoad):
         require(struct.unpack('<qi', vm.mem_read(BHL, 12)) == UNLOCKED, 'verrou hyperviseur')
         cpu = self.targets[self.request[1]]
         require(self.request[0] == p.INFO64 and cpu in self.ipis, 'consultation sans demande')
-        if self.polled != self.faults:
+        if cpu not in self.polled:
             require(self.calls[-1][-1] == 0, 'OFF sans livraison')
             self.polled.add(cpu)
-            if self.polled == self.faults:
-                # Démontrer le chevauchement des demandes avant toute livraison.
-                require(all(recovery.gate(vm, p.SLOTS[i]) == REQUESTED for i in self.faults)
-                        and mask == self.full, 'demandes non simultanées')
-                for i in self.faults - {self.delayed}:
+            group = self.waves[self.wave]
+            if group <= self.polled:
+                require(all(recovery.gate(vm, p.SLOTS[i]) == REQUESTED for i in group)
+                        and mask == self.full ^ self.prior_mask, 'demandes non simultanées')
+                for i in group - {self.delayed}:
                     self.ipi[i].set()
 
     def verify_calls(self):
@@ -256,7 +311,9 @@ class Watch(TimedLoad):
                 polls[i].append(state)
         for i in sorted(self.faults):
             hz = self.clock.hz
-            delay, expired, ack = self.report(i)
+            delay, expired, ack, blocked = self.report(i)
+            require((2*hz <= blocked < 3*hz) if i == self.blocked else blocked == 0,
+                    'mauvaise classification du gel')
             states = polls[i]
             require(2*hz <= delay < 3*hz and len(states) >= 2 and
                     states == [0]*(len(states)-1)+[int(i in self.retiring)], 'états de retrait')
@@ -277,7 +334,7 @@ class Watch(TimedLoad):
         require({i for i, c in self.cores.items() if c.counter.recovered} ==
                 (set() if self.stall else self.faults), 'perte sur une autre cible')
         healthy = {i for i in self.cores if not self.stall or i not in self.faults}
-        require(all(self.report(i) == (0, 0, 0) for i in healthy), 'faux diagnostic')
+        require(all(self.report(i) == (0, 0, 0, 0) for i in healthy), 'faux diagnostic')
         gaps = [self.counter.max_gap, *(self.cores[i].counter.max_gap for i in healthy)]
         require(all(0 < gap < 1 for gap in gaps), 'écart excessif entre FIQ des CPU sains')
         print(f'CPU sains {len(gaps)}, écart maximal entre FIQ {max(gaps):.3f} s')
@@ -302,7 +359,11 @@ class Watch(TimedLoad):
             require(recovery.gate(vm, c.slot) == gate and
                     vm.mem_read(STARTED+c.slot, 1) == bytes([not off]) and
                     u64(vm, c.page+16) == c.page, 'état secondaire')
-            if i in self.faults:
+            require(not u64(vm, c.page+216), 'fausse alerte sur le primaire')
+            if i == self.blocked:
+                require(self.frozen.is_set() and c.counter.total == c.before and
+                        c.frozen_page == vm.mem_read(c.page, 4096), 'reprise EL1 après gel')
+            elif i in self.faults:
                 require(c.counter.total == u64(vm, c.page+192), 'nouvel EOIR après panne')
             if off:
                 require(c.snapshot == vm.mem_read(c.page, 4096), 'page modifiée après retrait')
@@ -318,11 +379,13 @@ if __name__ == '__main__':
     mode = sys.argv.pop(1)
     cpus = [int(x) for x in sys.argv.pop(1).split(',')]
     duration = int(sys.argv.pop(1))
-    minimum = 12 if mode == 'late' else 8
-    require(mode in ('loss', 'stall', 'withhold', 'late') and
+    minimum = {'late': 12, 'thaw': 12, 'overlap': 16, 'sequence': 6+4*len(cpus)}.get(mode, 8)
+    require(mode not in ('freeze', 'thaw') or len(cpus) == 1, 'une cible de gel')
+    require(mode not in ('sequence', 'overlap') or len(cpus) >= 2, 'deux cibles minimum')
+    require(mode in ('loss', 'stall', 'withhold', 'late', 'sequence', 'freeze', 'thaw', 'overlap') and
             1 <= len(cpus) == len(set(cpus)) <= 11 and all(1 <= i <= 11 for i in cpus)
             and minimum <= duration <= 600,
-            f'loss|stall|withhold|late CPU distincts 1–11 séparés par des virgules, '
+            f'loss|stall|withhold|late|sequence|freeze|thaw|overlap CPU distincts 1–11 séparés par des virgules, '
             f'durée {minimum}–600 s')
     signal.alarm(duration+75)
     main(stage2=Platform, probe_args=('--timer-watch',), shared=Shared(), startup=COMMANDS,

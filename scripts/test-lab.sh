@@ -199,3 +199,18 @@ if [ -n "${OB_MU_TIMER_MULTI:-}" ]; then
             "${OB_MU_UART:?OB_MU_TIMER_MULTI exige le FD UART}" "$out"
     done
 fi
+if [ -n "${OB_MU_WATCH_STALL:-}" ]; then
+    run_watch_case() {
+        probe=$1
+        shift
+        OB_UC_EL2=timer python3 -u -B "tests/test_$probe.py" "$@" \
+            "$OB_MU_WATCH_STALL" "$tree" "${OB_MU_UART:?OB_MU_WATCH_STALL exige le FD UART}" "$out"
+    }
+    run_watch_case timer_watch sequence 11,2,5 18
+    run_watch_case timer_watch freeze 5 11
+    run_watch_case timer_watch thaw 11 13
+    run_watch_case timer_watch overlap 11,2,5 16
+    for mode in brief resume absent; do
+        run_watch_case primary_watch "$mode" 12
+    done
+fi

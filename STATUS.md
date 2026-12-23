@@ -6,6 +6,12 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · gel complet et défaillance du CPU 0
+
+Le [rapport de surveillance](audit/watch-primary.md) distingue les pannes de réarmement des gels où calcul et interruptions s’arrêtent ensemble. Mu a traité trois pannes successives. Dans un autre essai, le CPU 11 était toujours figé quand les CPU 2 et 5 ont cessé de réarmer leur minuteur. Tous deux se sont retirés avant le retour tardif du CPU 11. Les neuf CPU sains ont continué à progresser.
+
+Les [60 contrôles ciblés](TESTS.md#watch-primary) ont réussi après relance. Un arrêt intermittent pendant le démarrage PSCI reste à expliquer. Les onze secondaires peuvent détecter une absence prolongée du primaire, puis constater son retour. Leurs calculs et leurs interruptions se poursuivent sans le CPU 0. Une panne persistante laisse la sonde sans retour au shell. Aucune reprise des fonctions UEFI par un secondaire ni validation sur matériel.
+
 ## 23 décembre · pannes simultanées et retour tardif
 
 Le [rapport de charge](audit/timer-multi.md) couvre cinq scénarios en émulation. Avec trois pannes, les CPU 2 et 5 ont confirmé leur retrait avant l’expiration du délai du CPU 11. Celui-ci a rejoint l’attente EL2 environ deux secondes après l’expiration. Les neuf autres cœurs ont produit des résultats exacts et reçu des interruptions pendant toute la charge. Sans livraison du signal au CPU 11, Mu a conservé les deux retraits confirmés et signalé l’absence de la troisième confirmation. Dans un essai séparé, les onze secondaires se sont retirés et le primaire a terminé seul. Aucun cœur retiré n’est relancé.

@@ -2,9 +2,13 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Pannes simultanées et retour tardif](TESTS.md#timer-multi) · 63 contrôles ciblés réussis**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Pannes successives et surveillance du primaire](TESTS.md#watch-primary) · 60 contrôles ciblés réussis après relance**
 
-**Mu surveille maintenant les onze minuteurs secondaires en parallèle.** Pendant la charge en émulation, les CPU 2, 5 et 11 ont cessé de réarmer leur minuteur. Mu a obtenu le retrait des CPU 2 et 5, puis celui du CPU 11 après expiration de son délai. Les neuf cœurs sains ont continué à calculer et à recevoir leurs interruptions. [Résultats et limites](audit/timer-multi.md).
+**Les onze secondaires poursuivent leur calcul quand le CPU 0 se bloque en émulation.** Chaque secondaire surveille la progression du primaire depuis son propre gestionnaire de minuteur. Après cinq secondes de gel, tous ont constaté sa reprise et Mu a retrouvé le shell. Pendant un gel maintenu 18,102 s, les onze secondaires ont publié des lots représentant 162 316 288 itérations et acquitté 3 862 interruptions de minuteur. Le shell reste indisponible. [Mesures et limites](audit/watch-primary.md).
+
+Mu distingue aussi le défaut de réarmement d’un secondaire encore actif du gel conjoint de son calcul et de son minuteur. Les retraits successifs des CPU 11, 2 et 5 ont été confirmés. Un cœur figé reste déclaré ON tant que son retrait en EL2 n’est pas confirmé.
+
+**Pannes simultanées des minuteurs secondaires.** Pendant la charge en émulation, les CPU 2, 5 et 11 ont cessé de réarmer leur minuteur. Mu a obtenu le retrait des CPU 2 et 5, puis celui du CPU 11 après expiration de son délai. Les neuf cœurs sains ont continué à calculer et à recevoir leurs interruptions. [Résultats et limites](audit/timer-multi.md).
 
 Le retour tardif se fait en EL2 pour terminer le retrait. Le cœur rejoint l’attente WFE et reste hors de l’invité. Le banc conserve sa page et sa pile.
 
@@ -72,6 +76,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Étendre l’interface CPU de laboratoire au distributeur, puis unifier les adresses et les priorités. |
+| [CPU 0 figé](audit/watch-primary.md) | Chaque secondaire peut signaler son absence. Le shell et les commandes de retrait dépendent du CPU 0. | Définir comment transmettre le diagnostic à EL2 et vérifier le retour du primaire avec une commande en attente. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
 | [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. Deux lectures d’identifiants restent assistées. | Traiter les lectures dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
@@ -81,7 +86,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Tester les pannes pendant la charge.** Distinguer un calcul entièrement figé d’un défaut du minuteur. Vérifier un retour après la fin de la sonde et une panne du primaire. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
+1. **Tester les pannes pendant la charge.** Tester un gel simultané du primaire et d’un secondaire. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
 3. **Étendre la livraison autonome.** Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
