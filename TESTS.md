@@ -4,7 +4,7 @@ La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 
 
 <a name="command-recovery"></a>
 
-## Double panne pendant une commande UEFI · 23 décembre 2026
+## Relève pendant une commande UEFI · 23 décembre 2026
 
 Construire la [variante de commande](BUILD.md#build-command). Les arguments `park`, `mu`, `fd` et `acpi` sont ceux du [banc de relève](#shell-failover). Lancer les essais un à un pour limiter la charge hôte.
 
@@ -13,7 +13,7 @@ Construire la [variante de commande](BUILD.md#build-command). Les arguments `par
 (
     set -eu
     export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_LOAD_REST_MS=250
-    for mode in normal single dual late timer; do
+    for mode in normal single dual late timer arbiter triple before after stack; do
         python3 -u -B tests/test_command_recovery.py "$mode" "$park" "$mu" "$fd" "$acpi"
     done
 )
@@ -26,10 +26,19 @@ Construire la [variante de commande](BUILD.md#build-command). Les arguments `par
 | `dual` | CPU 0 et CPU 1 immobilisés ensemble | 2 |
 | `late` | Même double gel puis retour des deux CPU | 2, y compris après les retours |
 | `timer` | CPU 0 gelé et arrêt du réarmement du CPU 1 | 2 |
+| `arbiter` | CPU 2 gelé, CPU 0 actif | 0 |
+| `triple` | Gel simultané des CPU 0, 1 et 2 | 3 |
+| `before` | CPU 0 et 1 gelés, CPU 2 retenu avant la réservation jusqu’à celle du CPU 3 | 3 |
+| `after` | CPU 0 et 1 gelés, CPU 2 suspendu pendant 2,1 s juste après la réservation | 2 |
+| `stack` | CPU 0 et 1 gelés, CPU 2 suspendu pendant 2,1 s juste après la restauration de SP | 2 |
 
 Le [test](tests/test_command_recovery.py) vérifie que la commande est déjà en cours, qu’un demi-lot est calculé et que le dernier lot publié est exact. Il exige un seul envoi de la commande, un seul début, un seul résultat de 140 737 496 743 936 et une réponse du shell à la commande de contrôle. Dans le cas tardif, une nouvelle commande suit le retour des deux cœurs. Les compteurs de calcul et d’interruption sont comparés pour chaque travailleur. Les sommes finales sont vérifiées séparément.
 
-**58 contrôles ciblés réussis.** La campagne regroupe les cinq scénarios ci-dessus, six essais Mu antérieurs (retour du primaire, deux retraits avec retour tardif et trois essais de relève du shell) et 47 contrôles locaux ou en émulation (9 de base, 6 d’initialisation, 10 de démarrage secondaire, 14 PSCI, 7 de retrait et 1 de délai). Les dix variantes de la sonde PSCI compilent également. Les compilations et les répétitions sont exclues du total.
+**62 contrôles ciblés réussis.** La campagne comprend les dix scénarios du tableau, les cinq essais de retrait et de relève du profil précédent et les 47 contrôles locaux ou en émulation détaillés ci-dessous. Les répétitions ne sont pas cumulées.
+
+Le [rapport de triple panne](audit/arbiter.md) détaille les échéances et la réservation de la pile. Le banc vérifie l’unicité du gagnant et la progression des autres cœurs avant et après le retour de la console.
+
+**Campagne précédente avec arbitre fixe, 58 contrôles ciblés réussis.** La campagne regroupe les cinq premiers scénarios du tableau, six essais Mu antérieurs (retour du primaire, deux retraits avec retour tardif et trois essais de relève du shell) et 47 contrôles locaux ou en émulation (9 de base, 6 d’initialisation, 10 de démarrage secondaire, 14 PSCI, 7 de retrait et 1 de délai). Les dix variantes de la sonde PSCI compilent également. Les compilations et les répétitions sont exclues du total.
 
 [Résultats et limites de la reprise](audit/command-recovery.md).
 

@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · suppression de l’arbitre fixe
+
+Le CPU 0 peut terminer seul et trois secondaires peuvent se porter candidats. Le [test de triple panne](audit/arbiter.md) a rendu l’invite sur le CPU 3. Un CPU 2 retardé avant la réservation a perdu la course sans reprendre la pile. Les pauses de 2,1 s après la réservation et après le changement de pile ont laissé le CPU 2 propriétaire. Les [62 contrôles ciblés](TESTS.md#command-recovery) ont réussi. Il faut encore traiter une perte définitive à cet endroit.
+
 ## 23 décembre · double panne pendant une commande
 
 Les [cinq scénarios de reprise](TESTS.md#command-recovery) ont réussi avec Mu et m1n1 en émulation. Après le gel des CPU 0 et 1 au milieu du 102e lot, le CPU 2 a conservé les 101 lots validés, terminé le calcul et répondu à la commande suivante. Les CPU 3 à 11 ont progressé pendant la relève. Le [rapport](audit/command-recovery.md) distingue ce cas du défaut du seul minuteur du CPU 1 et décrit les limites de l’arbitrage.

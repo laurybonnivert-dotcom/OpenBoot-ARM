@@ -7,7 +7,7 @@ import time
 
 from test_shell_failover import Backup, Failover, FailoverPlatform, Memory
 from test_psci_timer import TimedLoad, timer, run_bounded
-from mu_boot import arm, require
+from mu_boot import arm, require, uni
 from mu_console import COMMAND, PC, PROMPT, PS
 from mu_handoff import main
 from mu_layout import TIMER_PARK
@@ -23,22 +23,37 @@ def total(n):
     return n*(n+1)//2
 
 
+# Propriétaire attendu et moteurs secondaires suspendus à mi-lot.
+CASES = {
+    'normal': (0, ()), 'single': (1, ()), 'dual': (2, (1,)),
+    'late': (2, (1,)), 'timer': (2, (1,)), 'arbiter': (0, (2,)),
+    'triple': (3, (1, 2)), 'before': (3, (1,)), 'after': (2, (1,)),
+    'stack': (2, (1,)),
+}
+
+
 class Candidate(Backup):
+    def prepare_timer(self, client):
+        super().prepare_timer(client)
+        if self.cpu in client.candidates:
+            client.watch_claim(self.vm, self.cpu)
+
     def advance_timer(self, client):
-        if self.cpu != 1:
+        if self.cpu not in client.fault_cpus or self.cpu in client.stopped:
             return super().advance_timer(client)
-        # L’injection commune aux CPU 0 et 1 se fait entre deux tranches
-        # du CPU 1. Le verrou du banc ne concerne aucun autre moteur.
-        with client.injection:
-            if not client.stop_one.is_set() or client.stopped.is_set():
+        # Chaque moteur ciblé a son verrou de tranche. Le primaire ne les
+        # prend que s’ils sont déjà tous disponibles au même demi-lot.
+        with client.slices[self.cpu]:
+            if not client.snapshots:
                 return super().advance_timer(client)
             vm = self.vm
             pc = vm.reg_read(PC)
             require(self.page+32 <= pc < self.page+128 and vm.reg_read(PS) & 31 == 5
-                    and self.counter.phase == 0, 'CPU 1 hors calcul')
+                    and self.counter.phase == 0, f'CPU {self.cpu} hors calcul')
             ticks = self.counter.total
-            require(client.snapshot_one == vm.mem_read(self.page, 4096), 'injection décalée')
-            client.stopped.set()
+            snap = client.snapshots[self.cpu]
+            require(snap == vm.mem_read(self.page, 4096), 'injection décalée')
+            client.stopped.add(self.cpu)
             if client.scenario == 'timer':
                 vm.mem_write(self.page+184, struct.pack('<Q', 1))
                 return super().advance_timer(client)
@@ -48,8 +63,8 @@ class Candidate(Backup):
             require(time.monotonic() < client.deadline, 'gel secondaire non borné')
             if client.elapsed:
                 break
-        require(vm.reg_read(PC) == pc and client.snapshot_one == vm.mem_read(self.page, 4096)
-                and self.counter.total == ticks, 'activité du CPU 1 figé')
+        require(vm.reg_read(PC) == pc and snap == vm.mem_read(self.page, 4096)
+                and self.counter.total == ticks, f'activité du CPU {self.cpu} figé')
         if not client.wake.is_set():
             return False
         require(u64(vm, client.pages[0]+144) == 3, 'réveil avant relève')
@@ -65,7 +80,7 @@ class Candidate(Backup):
 
 
 class SumCommand(Failover):
-    candidates = (1, 2)
+    candidates = (1, 2, 3)
     core_type = Candidate
     prefix = COMMAND+f' sum {BATCHES}\r'.encode()
     after_command = b'echo OB_CPU2_SEUL\r'
@@ -75,14 +90,90 @@ class SumCommand(Failover):
 
     def __init__(self, *args):
         super().__init__(*args)
-        self.owner = {'normal': 0, 'single': 1, 'dual': 2, 'late': 2, 'timer': 2}[self.scenario]
+        self.owner, self.fault_cpus = CASES[self.scenario]
         self.stage.owner = self.owner
         self.worker_first = self.owner+1
-        self.injection = threading.Lock()
-        self.stop_one = threading.Event()
-        self.stopped = threading.Event()
+        self.slices = {cpu: threading.Lock() for cpu in self.fault_cpus}
+        self.snapshots = {}
+        self.stopped = set()
         self.wake = threading.Event()
         self.issued = False
+        self.atomic = threading.Lock()
+        self.claims = []
+        self.claimed = threading.Event()
+        self.hold = None
+
+    def workers(self):
+        return [i for i in super().workers() if i not in self.fault_cpus]
+
+    def pulse(self, vm, access, addr, size, value, data):
+        super().pulse(vm, access, addr, size, value, data)
+        if value == 1:
+            self.watch_claim(vm, 0)
+
+    def watch_claim(self, vm, cpu):
+        # Comme pour LDSETAL à l’admission, Unicorn ne garantit pas
+        # l’atomicité entre moteurs. Seule l’instruction CASAL est sérialisée.
+        pc = self.pages[cpu]+1536
+        require(vm.mem_read(pc, 4) == bytes.fromhex('0dfef1c8'), 'CASAL inattendu')
+        vm.hook_add(uni.UC_HOOK_CODE, self.before_claim, cpu, begin=pc, end=pc)
+        vm.hook_add(uni.UC_HOOK_CODE, self.after_claim, cpu, begin=pc+4, end=pc+4)
+
+        if cpu == 2 and self.scenario == 'stack':
+            restore = self.pages[0]+512
+            code = bytes(vm.mem_read(restore, 512))
+            switch = bytes.fromhex('5f010091')  # MOV SP, X10
+            require(code.count(switch) == 1, 'changement de pile introuvable')
+            resumed = restore+code.index(switch)+4
+            vm.hook_add(uni.UC_HOOK_CODE, self.pause_stack, begin=resumed, end=resumed)
+
+    def pause_stack(self, vm, pc, size, data):
+        primary = self.pages[0]
+        sp = vm.reg_read(arm.UC_ARM64_REG_SP)
+        require(sp == u64(vm, primary+3520+104) and sp % 16 == 0 and
+                vm.reg_read(PS) & 0x3cf == 0x3c5 and not vm.cpr_read(*timer.CTL),
+                'pile ou masque de restauration incorrect')
+        frame = bytes(vm.mem_read(sp, 128))
+        self.hold = self.work(vm)
+        require(not self.abort.wait(2.1), 'arrêt pendant la restauration')
+        require(u64(vm, primary+144) == 3 and vm.mem_read(sp, 128) == frame and
+                not self.prompts and END not in self.tx, 'pile ou console modifiée')
+        self.check_pause(vm)
+        print('Pile restaurée, 128 octets inchangés pendant 2,1 s')
+
+    def check_pause(self, vm):
+        require(all(x < y and m < n for (x, m), (y, n) in zip(self.hold, self.work(vm))),
+                'travailleur arrêté pendant la suspension du CPU 2')
+
+    def before_claim(self, vm, pc, size, cpu):
+        require(vm.reg_read(arm.UC_ARM64_REG_X17) == 0 and
+                vm.reg_read(arm.UC_ARM64_REG_X13) == cpu+1 and
+                vm.reg_read(arm.UC_ARM64_REG_X16) == self.pages[0]+144, 'opérandes CASAL')
+        if cpu:
+            now = vm.cpr_read(3, 3, 14, 0, 1)
+            require(now-u64(vm, self.pages[cpu]+208) >= (cpu+1)*self.clock.hz,
+                    'candidature prématurée')
+        if cpu == 2 and self.scenario == 'before':
+            require(not self.claimed.is_set(), 'CPU 2 déjà dépassé')
+            self.hold = self.work(vm)
+            require(self.claimed.wait(6), 'aucune relève du CPU 2')
+        require(self.atomic.acquire(timeout=3), 'CASAL bloqué')
+
+    def after_claim(self, vm, pc, size, cpu):
+        previous = vm.reg_read(arm.UC_ARM64_REG_X17)
+        try:
+            self.claims.append((cpu, previous))
+            require(u64(vm, self.pages[0]+144) == (previous or cpu+1), 'CASAL incohérent')
+        finally:
+            self.atomic.release()
+        if not previous:
+            self.claimed.set()
+        if cpu == 2 and self.scenario == 'after':
+            self.hold = self.work(vm)
+            require(not self.abort.wait(2.1), 'arrêt pendant le transfert')
+            require(u64(vm, self.pages[0]+144) == 3, 'pile réattribuée')
+        if cpu == 2 and self.hold is not None:
+            self.check_pause(vm)
 
     def write(self, vm, access, addr, size, value, data):
         if not self.issued:
@@ -132,18 +223,20 @@ class SumCommand(Failover):
                 'commande inactive')
         # Ne jamais retenir le CPU 0 en attendant une tranche du CPU 1.
         # Choisir un autre demi-lot si le prochain PPI est déjà imminent.
-        if not self.injection.acquire(blocking=False):
-            return
+        held = []
         try:
+            for lock in self.slices.values():
+                if not lock.acquire(blocking=False):
+                    return
+                held.append(lock)
             if vm.cpr_read(*timer.CVAL)-vm.cpr_read(3, 3, 14, 0, 1) < self.clock.hz//200:
                 return
-            if self.owner == 2:
-                self.snapshot_one = bytes(vm.mem_read(self.pages[1], 4096))
-                self.stopped_at = time.monotonic()
-                self.stop_one.set()
+            self.snapshots = {i: bytes(vm.mem_read(self.pages[i], 4096)) for i in self.fault_cpus}
+            self.stopped_at = time.monotonic()
             super().freeze(vm, access, addr, size, value, data)
         finally:
-            self.injection.release()
+            for lock in held:
+                lock.release()
 
     def finish_normal(self, vm, primary):
         # La commande se termine seule lorsque son dernier lot est publié.
@@ -154,13 +247,17 @@ class SumCommand(Failover):
         self.wake.set()
         # Ne soumettre la deuxième commande qu’après un nouveau lot et un PPI.
         page = self.pages[1]
-        work, = struct.unpack_from('<Q', self.snapshot_one, 136)
-        ticks, = struct.unpack_from('<Q', self.snapshot_one, 176)
+        work, = struct.unpack_from('<Q', self.snapshots[1], 136)
+        ticks, = struct.unpack_from('<Q', self.snapshots[1], 176)
         limit = time.monotonic()+3
         while u64(self.vm, page+136) <= work or u64(self.vm, page+176) <= ticks:
             require(time.monotonic() < limit and not self.abort.wait(0.01), 'CPU 1 sans reprise')
 
     def participating(self, cpu):
+        if self.triggered and self.scenario == 'arbiter' and cpu == 2:
+            return False
+        if self.scenario == 'before' and cpu == 2:
+            return True
         if cpu == 1 and (self.scenario == 'timer' or self.wake.is_set()):
             return True
         return super().participating(cpu)
@@ -172,12 +269,19 @@ class SumCommand(Failover):
         require(self.tx.count(BEGIN) == self.tx.count(END) == self.tx.count(result) == 1 and
                 self.tx.index(BEGIN) < self.tx.index(result) < self.tx.index(PROMPT, self.tx.index(BEGIN))
                 and self.consumed.count(self.prefix) == 1, 'commande rejouée ou somme incorrecte')
-        if self.owner == 2:
-            require(self.stopped.is_set() and self.stopped_at < self.first and
+        expected = [(self.owner, 0)]
+        if self.scenario == 'before':
+            expected.append((2, 4))
+        require(self.claims == expected, f'réservations inattendues {self.claims}')
+        require((self.hold is not None) == (self.scenario in ('before', 'after', 'stack')),
+                'suspension du transfert manquée')
+        print('CASAL (CPU, valeur précédente)', self.claims)
+        if self.fault_cpus:
+            require(self.stopped == set(self.fault_cpus) and self.stopped_at < self.first and
                     self.first-self.stopped_at >= 1.8, 'pannes sans chevauchement')
             if self.scenario == 'timer':
                 page = self.pages[1]
-                before, = struct.unpack_from('<Q', self.snapshot_one, 136)
+                before, = struct.unpack_from('<Q', self.snapshots[1], 136)
                 require(u64(self.vm, page+136) > before and u64(self.vm, page+192) ==
                         u64(self.vm, page+176) > 0, 'minuteur du CPU 1 encore actif')
             else:
@@ -187,8 +291,8 @@ class SumCommand(Failover):
 
 if __name__ == '__main__':
     mode = sys.argv.pop(1)
-    require(TIMER_PARK and mode in ('normal', 'single', 'dual', 'late', 'timer'),
-            'OB_TIMER_PARK=1 normal|single|dual|late|timer')
+    require(TIMER_PARK and mode in CASES,
+            'OB_TIMER_PARK=1 et scénario de commande requis')
     signal.alarm(85)
     main(stage2=FailoverPlatform, probe_args=('--command',), shared=Memory(),
          console_factory=lambda *args: SumCommand(*args, 9, mode))
