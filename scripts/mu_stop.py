@@ -1,22 +1,23 @@
 """Profil m1n1 compilé avec reprise et arrêt autonome du seul vCPU de laboratoire."""
 import struct
 
+from mu_layout import site, text_size
 from mu_boot import require, uni
 from mu_handoff import HOST, Profile, QUARANTINE, main
 from mu_sync import Host, PMCR, READ_BIT, Sync, u64
 
-ACTIVE, OBSERVED = HOST+QUARANTINE, HOST+0x109f48
-ARMED, STATUS = HOST+0x11fd98, HOST+0x11fd90
-RETRY = HOST+0x77694
-STOP_REGS = {0x77660: PMCR, 0x7767c: PMCR ^ READ_BIT}
-TEXT_SIZE = 0x78000
+ACTIVE, OBSERVED = HOST+QUARANTINE, HOST+site(0x109f48)
+ARMED, STATUS = HOST+site(0x11fd98), HOST+site(0x11fd90)
+RETRY = HOST+site(0x77694)
+STOP_REGS = {site(0x77660): PMCR, site(0x7767c): PMCR ^ READ_BIT}
+TEXT_SIZE = text_size()
 
 
 class Linked(Sync):
     trace_prefix = 'linked.'
-    profile = Profile('audit/t6040-stop.sha256', 0x8bad0, 0x91020, 0x5a5b8, 0x43dec,
-                      0x63fe4, 0x6b290, 0x6004c, 0x46b18)
-    handler = HOST+0x775c0
+    profile = Profile('audit/t6040-stop.sha256', 0x8bad0, 0x91020, site(0x5a5b8), site(0x43dec),
+                      site(0x63fe4), site(0x6b290), site(0x6004c), site(0x46b18))
+    handler = HOST+site(0x775c0)
     seed_guest = True
     expected_parked = 0
 

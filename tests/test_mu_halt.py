@@ -13,13 +13,14 @@ from mu_boot import arm, require
 from mu_console import Console, PC, PS
 from mu_handoff import ERET, HOST, SAVED_SP, main
 from mu_init import CORE_DATA
+from mu_layout import site
 from mu_retry import RETURN, VECTOR
 from mu_stage2 import HCR
 from mu_start import STARTED, X0
 from mu_stop import ACTIVE, OBSERVED
 from mu_sync import check_lock, u64
 
-HALT, IPI = 0xc200ff01, HOST+0x1164
+HALT, IPI = 0xc200ff01, HOST+site(0x1164)
 REQUESTED, HALTED = 13, 15
 
 

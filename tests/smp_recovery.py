@@ -3,6 +3,7 @@ from dataclasses import replace
 import struct
 
 import test_mu_psci as p
+from mu_layout import site, sites
 from mu_boot import require
 from mu_console import PC
 from mu_handoff import HOST
@@ -11,9 +12,9 @@ from mu_start import MPIDR, SECONDARY, STARTED, X0
 from mu_sync import u64
 
 PROFILE = replace(Init.profile, manifest='audit/t6040-smp.sha256', begin=0x8bac8, end=0x91018)
-SIGNAL, SEV, MMU = 0x77e60, 0x77ea4, 0x4ff98
-GATES = HOST+0xbb9160
-LAUNCH = HOST+0x109548
+SIGNAL, SEV, MMU = sites(0x77e60, 0x77ea4, 0x4ff98)
+GATES = HOST+site(0xbb9160)
+LAUNCH = HOST+site(0x109548)
 FAULTS = (4, 5, 6, 7, 8)  # réception MMU, fin MMU, réception init, fin init, réception entrée
 
 

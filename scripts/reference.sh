@@ -52,6 +52,14 @@ if [ "${OB_RENDEZVOUS:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/rendezvous.patch
     tag="$tag-rendezvous"
 fi
+if [ "${OB_RV_QUARANTINE:-0}" = 1 ]; then
+    if [ "$requested" != t6040-halt ] || [ "${OB_RENDEZVOUS:-0}" != 1 ]; then
+        echo "OB_RV_QUARANTINE exige t6040-halt et OB_RENDEZVOUS=1" >&2
+        exit 2
+    fi
+    git apply --directory="$out/m1n1_windows" port/rendezvous_quarantine.patch
+    tag="$tag-quarantine"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

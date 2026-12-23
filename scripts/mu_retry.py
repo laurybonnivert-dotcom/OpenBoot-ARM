@@ -8,14 +8,15 @@ import tempfile
 if os.environ.get('OB_UC_EL2') != '1':
     raise SystemExit('Utiliser OB_UC_EL2=1 avec la variante Unicorn --el2')
 
+from mu_layout import site, sites
 from mu_boot import ADT, BASE, arm, require, uni
 from mu_handoff import HOST, call, main
 from mu_stage2 import ADT_PAGE, LEAF, PAGE, Stage2
 
 LLVM = Path('cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin')
 VECTOR, ENTRY, RETURN = HOST+0x7000, HOST+0x7800, HOST+0x784c
-BRANCH, DISPATCH = HOST+0x78b4, HOST+0x1f9a8
-WINDOW, SYNC = 0x1cfac, 0x1d0e4
+BRANCH, DISPATCH = HOST+0x78b4, HOST+site(0x1f9a8)
+WINDOW, SYNC = sites(0x1cfac, 0x1d0e4)
 HANDLER, STATUS = 0x2500000, 0x2504000
 FAULT_PC = BASE+0x11834
 

@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, 'scripts')
+from mu_layout import site, sites
 from mu_boot import BASE, arm, platform_vm, uni
 from mu_console import PC, PS
 from mu_handoff import ENTER, ERET, HOST, RESULT, SAVED_SP, call, load_host, relocate
@@ -12,8 +13,8 @@ from mu_init import MALLOC, PSCI, Init
 from mu_start import HOST_TREE, MPIDR, NCPU, SECONDARY, STARTED, X0
 from mu_sync import IN_GUEST, u64
 
-SMC, START_SECONDARY, INIT_SECONDARY, ENTER_SECONDARY = 0x40088, 0x189e4, 0x18afc, 0x18c58
-FLUSH, MMU, CALL4, WAIT = 0x46c6c, 0x4ff5c, 0x5a390, 0x5a44c
+SMC, START_SECONDARY, INIT_SECONDARY, ENTER_SECONDARY = site(0x40088), 0x189e4, 0x18afc, 0x18c58
+FLUSH, MMU, CALL4, WAIT = sites(0x46c6c, 0x4ff5c, 0x5a390, 0x5a44c)
 VERSION, FEATURES = 0x84000000, 0x8400000a
 ON32, ON64, INFO32, INFO64 = 0x84000003, 0xc4000003, 0x84000004, 0xc4000004
 SLOTS = (0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13)
@@ -140,7 +141,7 @@ class Requests(Machine):
     def test_smc32(self):
         self.vm.mem_write(MPIDR+64*10+8, struct.pack('<Q', 1))
         self.assertEqual(self.request(ON32, (1 << 32) | 0x10200, BASE, 0x123456789), 0)
-        slot = HOST+0x109548+40*10
+        slot = HOST+site(0x109548)+40*10
         self.assertEqual(struct.unpack('<5Q', self.vm.mem_read(slot, 40)),
                          (BASE & 0xffffffff, 0x23456789, 0, 0, 0))
         self.assertEqual(self.request(INFO32, 0x10200), 2)
@@ -150,7 +151,7 @@ class Requests(Machine):
         quarantine = HOST+0x1b688
         vm.hook_add(uni.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=quarantine, end=quarantine)
         vm.cpr_write(*TPIDR, 10)
-        vm.reg_write(X0, HOST+0x109548+40*10)
+        vm.reg_write(X0, HOST+site(0x109548)+40*10)
         vm.emu_start(HOST+ENTER_SECONDARY, 0, count=100000)
         self.assertEqual(vm.reg_read(PC), quarantine)
         self.assertEqual([event[0] for event in self.events], [ENTER_SECONDARY])
@@ -171,7 +172,7 @@ class Requests(Machine):
             self.assertEqual(self.request(ON64, target, BASE, context), 0)
             self.assertEqual(self.request(INFO64, target), 2)
             self.assertEqual(self.request(ON64, target, BASE), -5)
-            launch = HOST+0x109548+40*slot
+            launch = HOST+site(0x109548)+40*slot
             self.assertEqual(self.events, [(START_SECONDARY, slot), (MMU, slot),
                 (CALL4, slot, HOST+INIT_SECONDARY, SECONDARY), (WAIT, slot),
                 (CALL4, slot, HOST+ENTER_SECONDARY, launch)])

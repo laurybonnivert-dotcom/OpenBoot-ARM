@@ -1,6 +1,6 @@
 # OpenBoot ARM · 23 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 282 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 309 contrôles de régression réussis, puis 10 essais distincts de quarantaine. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -8,7 +8,7 @@ Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément d
 
 ## 23 décembre · rendez-vous sur le binaire ARM64
 
-Le [profil expérimental](audit/hv-rendezvous.md) combine le retrait t6040-halt et la relance unique d’un cœur en attente d’arrêt. Deux compilations identiques, 15 tests hôtes et 7 tests du binaire en EL2 ont réussi. L’option reste désactivée par défaut. La suite de 282 contrôles utilise les profils témoins. Le démarrage complet de Mu sur la nouvelle variante reste à vérifier.
+Le [profil expérimental](audit/hv-rendezvous.md) a passé cinq démarrages de Mu, dont le refus de commutation avec le CPU 11 absent. Une autre variante, compilée deux fois à l’identique, a passé neuf essais directs EL2 et un démarrage de Mu suivi d’une quarantaine. Le primaire et dix secondaires rejoignent WFE. Le CPU 11 reste réservé. Le banc simule les IPI et les réponses initiales. Aucun essai de reprise après quarantaine. Les deux variantes restent facultatives.
 
 ## Firmware UEFI J313 compilé
 

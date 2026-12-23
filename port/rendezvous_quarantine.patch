@@ -1,0 +1,96 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -717,7 +717,37 @@
+ }
+
++/* Diagnostic conservé en RAM. Ne jamais fabriquer une réponse du CPU absent. */
++u64 ob_rv_missing;
++
++static bool ob_isolate_timeout(u64 missing)
++{
++    if (chip_id != T6040 || smp_id() != boot_cpu_idx ||
++        __atomic_load_n(&bhl.lock, __ATOMIC_ACQUIRE) != smp_id() || bhl.count != 1 ||
++        hv_want_cpu != -1 || hv_pinned_cpu != -1 ||
++        __atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        return false;
++
++    /* Ne couvrir que les secondaires du profil dont l'arrêt a été demandé. */
++    u64 retiring = 0;
++    for (int i = 0; i < MAX_CPUS; ++i) {
++        if ((missing & BIT(i)) && i != boot_cpu_idx && ob_vcpu(i) > 0 &&
++            __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE) &&
++            __atomic_load_n(&ob_gates[i], __ATOMIC_ACQUIRE) == OB_STOP_REQUESTED)
++            retiring |= BIT(i);
++    }
++    return retiring == missing;
++}
++
+ void hv_rendezvous(void)
+ {
+     u64 missing = ob_wait_guest(false);
++    if (missing && ob_isolate_timeout(missing)) {
++        sysop("msr daifset, 15");
++        ob_rv_missing = missing;
++        __atomic_store_n(&hv_guest_quarantine_active, 1, __ATOMIC_RELEASE);
++        hv_wdt_suspend();
++        spin_unlock(&bhl);
++        hv_quarantine_guest();
++    }
+     if (missing)
+         hv_panic("HV: Failed to rendezvous, missing CPUs: 0x%lx (current: %d)\n",
+@@ -1583,5 +1613,6 @@
+     hv_wdt_suspend();
+     for(unsigned i=0;i<MAX_CPUS;i++)
+-        if(i!=(unsigned)smp_id() && hv_started_cpus[i])smp_send_ipi(i);
++        if (i != (unsigned)smp_id() && __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE))
++            smp_send_ipi(i);
+     hv_quarantine_park();
+ }
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -39,4 +39,15 @@
+ extern bool vgic_inited;
+ extern spinlock_t bhl;
++extern u32 hv_guest_quarantine_active;
++
++/* Un répondant peut déjà attendre le verrou lors de la mise en quarantaine. */
++static __attribute__((noinline)) void ob_exc_lock(void)
++{
++    spin_lock(&bhl);
++    if (__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE)) {
++        spin_unlock(&bhl);
++        hv_quarantine_park();
++    }
++}
+
+ #define _SYSREG_ISS(_1, _2, op0, op1, CRn, CRm, op2)                                               \
+@@ -361,5 +372,5 @@
+             while (hv_want_cpu != -1)
+                 sysop("dmb sy");
+-            spin_lock(&bhl);
++            ob_exc_lock();
+         }
+     }
+@@ -382,5 +393,5 @@
+             while ((hv_pinned_cpu != -1 && hv_pinned_cpu != smp_id()) || hv_want_cpu != -1)
+                 sysop("dmb sy");
+-            spin_lock(&bhl);
++            ob_exc_lock();
+         }
+     }
+@@ -1915,5 +1926,5 @@
+     __atomic_and_fetch(&hv_cpus_in_guest, ~BIT(smp_id()), __ATOMIC_ACQUIRE);
+     u64 bhl_request = mrs(CNTPCT_EL0);
+-    spin_lock(&bhl);
++    ob_exc_lock();
+     hv_wdt_breadcrumb('X');
+     exc_entry_time = mrs(CNTPCT_EL0);
+--- a/src/smp_halt.h
++++ b/src/smp_halt.h
+@@ -45,4 +45,6 @@
+     if (chip_id != T6040)
+         return;
++    if (__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE))
++        hv_quarantine_park();
+     int cpu = smp_id();
+     if (cpu < 0 || cpu >= MAX_CPUS || cpu == boot_cpu_idx)
