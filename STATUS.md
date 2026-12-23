@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · expirations et retours désordonnés
+
+Le [profil optionnel](audit/psci-inflight.md) a produit deux fois les mêmes images. [87 scénarios ciblés](TESTS.md#psci-inflight) ont réussi. L’annulation empêche la commande suivante. Trois cœurs absents en attente d’arrêt ont reçu leur FIQ après la quarantaine de Mu. Les douze moteurs ont atteint WFE. La quarantaine reste terminale. Le cas mixte et la détection autonome sous charge restent ouverts.
+
 ## 23 décembre · appels PSCI simultanés et IPI retardées
 
 Le [profil facultatif](audit/psci-parallel.md) corrige une réponse DENIED erronée pendant un démarrage concurrent. Deux constructions identiques, 81 contrôles ciblés réussis dont 17 nouveaux. Après le démarrage de Mu, dix moteurs émettent des SMC et le CPU 11 reçoit une FIQ après la quarantaine. Le banc observe les douze moteurs en attente. L’invité reste arrêté. La livraison des interruptions est simulée.

@@ -7,3 +7,9 @@ class Parallel(Halt):
     trace_prefix = 'mu-psci-parallel.'
     profile = replace(Halt.profile, manifest='audit/t6040-parallel.sha256',
                       begin=0x8fb18, end=0x95080)
+
+
+class Inflight(Parallel):
+    trace_prefix = 'mu-psci-inflight.'
+    profile = replace(Parallel.profile, manifest='audit/t6040-inflight.sha256',
+                      begin=0x8fb38, end=0x950a0)

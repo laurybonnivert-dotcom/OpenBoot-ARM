@@ -11,12 +11,15 @@ import unittest
 
 sys.path.insert(0, 'scripts')
 from mu_layout import use_rendezvous
-use_rendezvous(parallel=True)
+INFLIGHT = '--inflight' in sys.argv
+if INFLIGHT:
+    sys.argv.remove('--inflight')
+use_rendezvous(parallel=True, inflight=INFLIGHT)
 
 import smp_recovery as r
 import test_mu_psci as p
 import test_mu_secondary as smp
-from parallel_profile import Parallel
+from parallel_profile import Inflight, Parallel
 from test_mu_active import ActiveClock, PARK
 from test_mu_parallel import Shared, hook
 from mu_boot import BASE, arm, platform_vm, uni
@@ -29,6 +32,7 @@ from mu_sync import IN_GUEST, u64
 
 SMC, RESERVE, CAS = 0x9c0, HOST+0x780a8, HOST+0x7810c
 TARGET = p.SLOTS[11]
+Profile = Inflight if INFLIGHT else Parallel
 LR, SP = arm.UC_ARM64_REG_LR, arm.UC_ARM64_REG_SP
 
 
@@ -39,9 +43,12 @@ class Contention(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
             return data.decode()
 
-        smp = source('smp_start.h', 'a59bfbde605009b0c49b1dac4450f18f71e79f289e00b5b66467a91e39380e98')
+        digest = ('0ef117ae67975cc3d5ee44b7c0166fda00e898c21b6572244b30e5acb40b1deb' if INFLIGHT else
+                  'a59bfbde605009b0c49b1dac4450f18f71e79f289e00b5b66467a91e39380e98')
+        smp = source('smp_start.h', digest)
         psci = source('psci_t6040.h', '02e423f9ec2f78acb06ecd4478fb576adf85eb478cb7c9eacce7184323d6383d')
-        code = smp[smp.index('OB_CODE bool ob_reserve'):smp.index('OB_CODE int ob_start_checked')]
+        end = 'enum { OB_RUNNING' if INFLIGHT else 'OB_CODE int ob_start_checked'
+        code = smp[smp.index('OB_CODE bool ob_reserve'):smp.index(end)]
         code += psci[psci.index('static affinity_info_state_t ob_read_affinity'):]
         with tempfile.TemporaryDirectory(dir='build') as tmp:
             out = Path(tmp)/'contend'
@@ -55,17 +62,17 @@ class Contention(unittest.TestCase):
 class Overlap(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.image = load_host(cls.ref, Parallel.profile)
+        cls.image = load_host(cls.ref, Profile.profile)
 
     def setUp(self):
         self.shared = Shared()
-        vm = self.vm = platform_vm(bytes(4096), True, model=Parallel.cpu_model, shared=self.shared)
-        relocate(vm, self.image, Parallel.profile)
-        self.stage = Parallel(vm)
+        vm = self.vm = platform_vm(bytes(4096), True, model=Profile.cpu_model, shared=self.shared)
+        relocate(vm, self.image, Profile.profile)
+        self.stage = Profile(vm)
         self.clock = ActiveClock(vm)
         self.events = []
-        self.timeout = self.isolate = None
-        vm.mem_write(STARTED, b'\1\1')
+        self.timeout = self.isolate = self.receiver = None
+        vm.mem_write(STARTED, b'\1\1'+bytes(22))
         vm.mem_write(IN_GUEST, struct.pack('<Q', 3))
         vm.mem_write(CORE_DATA+32, bytes(4))
         vm.mem_write(r.GATES+4, struct.pack('<I', 11))
@@ -88,6 +95,8 @@ class Overlap(unittest.TestCase):
         slot = vm.reg_read(X0)
         phase, _ = r.signal(vm, slot, self.timeout or 0)
         self.events.append((slot, phase))
+        if self.receiver and self.timeout == phase:
+            self.receiver(slot, phase)
         if self.isolate == phase:
             vm.mem_write(ACTIVE, struct.pack('<I', 1))
 
@@ -241,6 +250,89 @@ class Overlap(unittest.TestCase):
         self.assertEqual(u64(vm, IN_GUEST), 3)
         self.assertEqual(self.request(self.peer, p.ON64, 11, BASE+4, 88), -3)
         self.assertEqual(self.launch(TARGET), (BASE, 22, 0, 0, 0))
+
+    def suspend_work(self, slot, phase):
+        # Laisser le vrai destinataire acquitter, puis suspendre le moteur.
+        vm = self.engine(slot)
+        box = MPIDR+64*slot
+        vm.reg_write(X0+19, box)
+        hook(vm, lambda v, *_: v.reg_write(PC, HOST+smp.ACCEPT), HOST+smp.ACK)
+        body = HOST+(0x503b8 if phase == 4 else p.INIT_SECONDARY)
+        stop = HOST+smp.INVOKE if self.before else body
+        secondary = None
+        if not self.before and phase == 6:
+            # Exécuter le prologue réel et suspendre dans hv_init_secondary.
+            secondary = smp.Secondary()
+            secondary.stage = self.stage
+            secondary.gxf = stop = smp.gxf_entry(self.ref, self.image)
+            secondary.gxf_calls, secondary.trace, secondary.apple = 0, [], []
+            vm.mem_write(smp.SECONDARY, struct.pack('<2Q', self.stage.guest_hcr, self.stage.hacr))
+            hook(vm, lambda v, *_: v.reg_write(PC, v.reg_read(LR)),
+                 HOST+Profile.profile.debug, HOST+Profile.profile.kick)
+        flag = u64(vm, box+8)
+        watch = vm.hook_add(uni.UC_HOOK_CODE, lambda v, *_: v.emu_stop(), begin=stop, end=stop)
+        vm.emu_start(HOST+smp.RECEIVE, STOP, count=10000)
+        vm.hook_del(watch)
+        self.assertEqual(vm.reg_read(PC), stop)
+        self.assertEqual(u64(vm, box+8), flag+1)
+        self.assertEqual(r.gate(vm, slot), 1 if self.before else 16)
+        self.assertEqual(vm.mem_read(STARTED+slot, 1), bytes(1))
+        self.pending[slot] = (vm, body, secondary, bytes(vm.mem_read(box+8, 48)))
+
+    def finish_work(self, cpu, phase, mask):
+        slot = p.SLOTS[cpu]
+        vm, body, secondary, packet = self.pending[slot]
+        # MMU hôte simulée. Pour hv_init_secondary, exécuter la suite du
+        # corps compilé en simulant les seuls accès de plateforme habituels.
+        if secondary:
+            vm.hook_add(uni.UC_HOOK_CODE, secondary.system, begin=HOST, end=HOST+smp.TEXT_SIZE-1)
+        start = vm.reg_read(PC) if vm.reg_read(PC) != body else vm.reg_read(LR)
+        hook(vm, lambda v, *_: v.emu_stop(), PARK, body, HOST+smp.CLEAR)
+        vm.ctl_flush_tb()
+        vm.emu_start(start, STOP, count=10000)
+        self.assertEqual(vm.reg_read(PC), PARK)
+        if secondary:
+            self.assertEqual(secondary.gxf_calls, 1)
+            self.assertEqual(secondary.apple, smp.APPLE)
+            self.assertEqual(secondary.trace[-1], (smp.CTL, 1))
+        self.assertEqual(vm.mem_read(STARTED+slot, 1), bytes(1))
+        self.assertEqual(vm.mem_read(MPIDR+64*slot+8, 48), packet)
+        self.assertEqual(r.gate(vm, slot), phase+1)
+        self.assertEqual(u64(vm, OBSERVED), mask)
+        self.assertEqual(u64(vm, IN_GUEST), 3)
+        self.assertEqual(self.request(self.peer, p.INFO64, cpu), 1)
+        self.assertEqual(self.request(self.peer, p.ON64, cpu, BASE+8, 101), -3)
+        self.assertEqual(self.launch(slot), (BASE, cpu, 0, 0, 0))
+
+    def expire_work(self, cases):
+        self.receiver = self.suspend_work
+        self.pending = {}
+        expected = []
+        for cpu, phase, before in cases:
+            self.before, self.timeout = before, phase
+            self.assertEqual(self.request(self.vm, p.ON64, cpu, BASE, cpu), -6)
+            self.assertEqual(r.gate(self.vm, p.SLOTS[cpu]), phase+1)
+            expected.extend((p.SLOTS[cpu], n) for n in range(4, phase+1, 2))
+        self.assertEqual(u64(self.vm, OBSERVED), 0)
+        mask = 0
+        for cpu, phase, _ in reversed(cases):
+            mask |= 1 << p.SLOTS[cpu]
+            self.finish_work(cpu, phase, mask)
+        self.assertEqual(self.events, expected)
+        self.receiver = self.timeout = None
+        self.assertEqual(self.request(self.peer, p.ON64, 2, BASE, 2), 0)
+        self.assertEqual(self.events[len(expected):], [(p.SLOTS[2], n) for n in (4, 6, 8)])
+
+    if INFLIGHT:
+        def test_reverse_work(self):
+            self.expire_work([(8, 4, True), (9, 6, False), (10, 4, False), (11, 6, True)])
+
+
+if INFLIGHT:
+    for label, phase in [('mmu', 4), ('init', 6)]:
+        for point, before in [('before', True), ('during', False)]:
+            setattr(Overlap, f'test_{point}_{label}_work',
+                    lambda self, n=phase, b=before: self.expire_work([(11, n, b)]))
 
 
 for name, step in [('mmu', 4), ('init', 6), ('entry', 8)]:

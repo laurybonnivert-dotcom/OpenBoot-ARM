@@ -1,19 +1,17 @@
-"""Après le shell de Mu, injecter un rendez-vous obligatoire avec le CPU 11 absent."""
+"""Après le shell de Mu, injecter un rendez-vous obligatoire avec un ou plusieurs secondaires absents."""
 import struct
 
 import smp_recovery as r
 import test_mu_psci as p
 import test_rv_quarantine as q
-from test_mu_halt import Stop, REQUESTED, signal
+from test_mu_halt import HALT, Stop, REQUESTED, signal
 from test_mu_parallel import hook
 from mu_boot import arm, require
 from mu_console import PC, PS
-from mu_handoff import HOST, SAVED_SP, STOP, call
+from mu_handoff import HOST, RESULT, SAVED_SP, STOP, call
 from mu_init import CORE_DATA
 from mu_stage2 import HCR
 from mu_sync import check_lock, u64
-
-ABSENT = 1 << q.TARGET
 
 
 def enter(vm, slot):
@@ -29,6 +27,10 @@ class Isolate(Stop):
 
     def __init__(self, stage, ref, image, mode):
         super().__init__(stage, ref, image, 'unconfirmed')
+        self.missing = (9, 10, 11) if mode == 'inflight' else (11,)
+        self.slots = [p.SLOTS[i] for i in self.missing]
+        self.absent = sum(1 << slot for slot in self.slots)
+        self.extra = []
         self.contacts = []
         self.broadcast = []
         self.retry = []
@@ -36,18 +38,21 @@ class Isolate(Stop):
     def interrupt(self, vm, pc, size, data):
         if not self.testing:
             return super().interrupt(vm, pc, size, data)
-        require(u64(vm, q.MASK) == ABSENT, 'masque à la relance')
+        if not self.contacts:
+            self.extra.append(signal(vm))
+            return
+        require(u64(vm, q.MASK) == self.absent, 'masque à la relance')
         self.retry.append(signal(vm))
 
     def ipi(self, vm, pc, size, data):
         slot = vm.reg_read(q.X0)
         require(slot in p.SLOTS[1:] and vm.mem_read(q.ACTIVE, 1) == b'\1', 'IPI inattendue')
         if vm.mem_read(q.GLOBAL, 1)[0]:
-            check_lock(vm, False, ABSENT)
+            check_lock(vm, False, self.absent)
             self.broadcast.append(slot)
         else:
             self.contacts.append(slot)
-            if slot != q.TARGET:
+            if slot not in self.slots:
                 # La livraison est simulée. Chaque répondant attend ensuite bhl.
                 enter(self.cores[p.SLOTS.index(slot)].vm, slot)
                 vm.mem_write(q.MASK, struct.pack('<Q', u64(vm, q.MASK) & ~(1 << slot)))
@@ -59,6 +64,13 @@ class Isolate(Stop):
         check_lock(vm, False, self.mask)
         enter(vm, 0)
         vm.mem_write(q.MASK, struct.pack('<Q', self.mask & ~1))
+        # Le CPU 11 a été demandé par Mu. Le banc sollicite les autres
+        # depuis EL2 par le même gestionnaire privé avant le rendez-vous.
+        for i in self.missing[:-1]:
+            vm.mem_write(RESULT, struct.pack('<4Q', HALT, self.stage.affinities[i], 0, 0))
+            call(vm, 0xd44, RESULT)
+            require(u64(vm, RESULT) == 0, 'arrêt supplémentaire refusé')
+        require(self.extra == self.slots[:-1], 'IPI supplémentaire absente')
         hook(vm, self.ipi, HOST+self.send)
         hook(vm, lambda cpu, *_: cpu.emu_stop(), HOST+q.PARK, HOST+q.PANIC, HOST+self.log)
         vm.ctl_flush_tb()
@@ -66,15 +78,19 @@ class Isolate(Stop):
         vm.reg_write(q.LR, STOP)
         vm.emu_start(HOST+q.WAIT, STOP, count=12000000)
         require(vm.reg_read(PC) == HOST+q.PARK and self.contacts == self.broadcast == list(p.SLOTS[1:])
-                and self.retry == [q.TARGET], 'quarantaine du primaire')
-        require(u64(vm, q.OBSERVED) == 1 and u64(vm, q.MISSING) == ABSENT and
+                and self.retry == self.slots, 'quarantaine du primaire')
+        require(u64(vm, q.OBSERVED) == 1 and u64(vm, q.MISSING) == self.absent and
                 vm.mem_read(q.GLOBAL, 4) == struct.pack('<I', 1), 'diagnostic des absents')
-        check_lock(vm, False, ABSENT)
-        for i in range(1, 11):
+        check_lock(vm, False, self.absent)
+        for i in range(1, 12):
+            if i in self.missing:
+                continue
             self.cores[i].until(HOST+q.LOCK, HOST+q.PARK)
-            check_lock(vm, False, ABSENT)
-        require(u64(vm, q.OBSERVED) == self.mask & ~ABSENT and r.gate(vm, q.TARGET) == REQUESTED and
-                vm.mem_read(q.STARTED+q.TARGET, 1) == b'\1' and
-                vm.mem_read(CORE_DATA+32*11, 4) == bytes(4), 'faux retrait du CPU 11')
+            check_lock(vm, False, self.absent)
+        require(u64(vm, q.OBSERVED) == self.mask & ~self.absent, 'masque des répondants')
+        for i in self.missing:
+            slot = p.SLOTS[i]
+            require(r.gate(vm, slot) == REQUESTED and vm.mem_read(q.STARTED+slot, 1) == b'\1' and
+                    vm.mem_read(CORE_DATA+32*i, 4) == bytes(4), f'faux retrait du CPU {i}')
         self.stage.check_text()
-        print('Quarantaine après Mu, 11 CPU au WFE, CPU 11 absent et réservé')
+        print('Quarantaine après Mu, CPU absents et réservés', self.missing)

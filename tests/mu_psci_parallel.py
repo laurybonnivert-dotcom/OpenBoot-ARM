@@ -7,7 +7,7 @@ import threading
 import smp_recovery as r
 import test_mu_psci as p
 import test_rv_quarantine as q
-from mu_isolate import Isolate, ABSENT, enter
+from mu_isolate import Isolate, enter
 from test_mu_halt import REQUESTED
 from mu_boot import require, uni
 from mu_console import PC, PS
@@ -72,18 +72,30 @@ class Simultaneous(Isolate):
         require(vm.mem_read(launch, 40) == initial and r.gate(vm, q.TARGET) == REQUESTED,
                 'contexte réécrit pendant STOP_REQUESTED')
         print('10 SMC EL1 simultanés, 5 ON et 5 ALREADY_ON')
+        def snapshot(i):
+            c = self.cores[i]
+            return (bytes(vm.mem_read(r.LAUNCH+40*c.slot, 40)), bytes(vm.mem_read(c.page, 4096)))
+
+        saved = {i: snapshot(i) for i in self.missing}
         super().isolate()
-        c = self.cores[11]
-        target = c.vm
-        require(target.reg_read(PC) == c.page, 'CPU 11 déjà avancé')
-        target.cpr_write(3, 4, 4, 0, 0, target.reg_read(PS))
-        target.cpr_write(3, 4, 4, 0, 1, c.page)
-        enter(target, q.TARGET)
-        c.until(VECTOR+0x500, HOST+q.PARK)
-        check_lock(vm, False, 0)
-        require(u64(vm, q.MISSING) == ABSENT and u64(vm, q.OBSERVED) == self.mask and
-                r.gate(vm, q.TARGET) == REQUESTED and vm.mem_read(launch, 40) == initial and
-                vm.mem_read(CORE_DATA+32*11, 4) == bytes(4) and u64(vm, c.page+16) == 0,
-                'réutilisation après FIQ tardive')
+        remaining = self.absent
+        for i in reversed(self.missing):
+            c = self.cores[i]
+            target = c.vm
+            pc = target.reg_read(PC)
+            require(pc == (c.page if i == 11 else self.site+4), 'position EL1 avant FIQ')
+            target.cpr_write(3, 4, 4, 0, 0, target.reg_read(PS))
+            target.cpr_write(3, 4, 4, 0, 1, pc)
+            enter(target, c.slot)
+            c.until(VECTOR+0x500, HOST+q.PARK)
+            remaining &= ~(1 << c.slot)
+            check_lock(vm, False, remaining)
+            require(u64(vm, q.MISSING) == self.absent and
+                    u64(vm, q.OBSERVED) == self.mask & ~remaining, 'masque après FIQ tardive')
+            for j in self.missing:
+                slot = p.SLOTS[j]
+                require(r.gate(vm, slot) == REQUESTED and snapshot(j) == saved[j] and
+                        vm.mem_read(q.STARTED+slot, 1) == b'\1' and
+                        vm.mem_read(CORE_DATA+32*j, 4) == bytes(4), f'faux retrait du CPU {j}')
+            print(f'FIQ tardive du CPU {i} → WFE, {remaining.bit_count()} absent(s)')
         self.stage.check_text()
-        print('FIQ tardive du CPU 11 → WFE, 12 CPU observés, réservation conservée')

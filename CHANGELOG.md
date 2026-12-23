@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · commandes en cours et interruptions désordonnées
+
+Ajout du profil optionnel OB_PSCI_INFLIGHT et de six scénarios. Vérification des deux commandes de préparation à leur entrée et à leur retour. Quatre annulations sur le banc EL2 et trois FIQ tardives sous Mu en émulation. Les [87 scénarios ciblés](TESTS.md#psci-inflight) passent. Le README de main présente désormais les jalons et renvoie vers le suivi de develop. Aucun changement de code sur main.
+
 ## 23 décembre · arbitrage CPU_ON et réception tardive
 
 Correction de la course OFF → DENIED sur un [profil expérimental](audit/psci-parallel.md). Réservation atomique par cible, contrôle des commandes annulées après acquittement et vérification de la quarantaine entre les commandes SMP. Ajout des essais natifs, des scénarios EL2 et du parcours Mu avec dix SMC simultanés puis une FIQ tardive. 81 contrôles ciblés réussis. Aucun déploiement matériel.

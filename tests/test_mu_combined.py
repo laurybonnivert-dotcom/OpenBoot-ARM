@@ -6,9 +6,10 @@ import sys
 def run(mode):
     sys.path.insert(0, 'scripts')
     from mu_layout import use_rendezvous
-    parallel = mode == 'parallel'
-    quarantine = mode in ('quarantine', 'parallel')
-    use_rendezvous(quarantine=quarantine, parallel=parallel)
+    inflight = mode == 'inflight'
+    parallel = mode == 'parallel' or inflight
+    quarantine = mode == 'quarantine' or parallel
+    use_rendezvous(quarantine=quarantine, parallel=parallel, inflight=inflight)
     from test_mu_halt import Halt, Stop, Eleven, Shared, main
 
     class Combined(Halt):
@@ -18,9 +19,9 @@ def run(mode):
 
     stage = Combined
     if parallel:
-        from parallel_profile import Parallel
+        from parallel_profile import Inflight, Parallel
         from mu_psci_parallel import Simultaneous
-        stage = Parallel
+        stage = Inflight if inflight else Parallel
         flag, client = '--halt', Simultaneous
     elif quarantine:
         from mu_isolate import Isolate
@@ -36,7 +37,7 @@ def run(mode):
     elif mode in ('publishing', 'silent', 'unconfirmed'):
         flag, client = '--halt', Stop
     else:
-        raise SystemExit('Mode attendu parmi normal, publishing, silent, unconfirmed, switch, quarantine, parallel')
+        raise SystemExit('Mode attendu parmi normal, publishing, silent, unconfirmed, switch, quarantine, parallel, inflight')
     console = main(stage2=stage, probe_args=(flag,), shared=Shared(),
                    console_factory=lambda *args: client(*args, mode))
     if quarantine:

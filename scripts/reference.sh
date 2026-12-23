@@ -65,6 +65,11 @@ if [ "${OB_PSCI_PARALLEL:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/psci_parallel.patch
     tag="$tag-parallel"
 fi
+if [ "${OB_PSCI_INFLIGHT:-0}" = 1 ]; then
+    test "${OB_PSCI_PARALLEL:-0}" = 1 || { echo "OB_PSCI_INFLIGHT exige OB_PSCI_PARALLEL=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/psci_inflight.patch
+    tag="$tag-inflight"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

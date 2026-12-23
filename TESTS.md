@@ -2,6 +2,29 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="psci-inflight"></a>
+
+## Commandes en cours et FIQ désordonnées · 23 décembre 2026
+
+**87 scénarios ciblés réussis, dont 6 nouveaux.** La campagne reprend les [81 contrôles précédents](#psci-parallel). Le nouveau profil exécute aussi 16 contrôles communs, comptés une seule fois dans le total. La suite intégrale et la charge longue sont distinctes.
+
+- Quatre essais couvrent les expirations avant et après l’arbitrage d’entrée de la MMU et de hv_init_secondary.
+- Un essai reprend quatre secondaires en ordre inverse puis vérifie la disponibilité du CPU 2.
+- Un démarrage Mu vérifie trois absents, une relance par cible et trois FIQ tardives. Les [limites du banc](audit/psci-inflight.md) précisent les interventions de l’émulateur.
+
+Après [construction](BUILD.md), adapter les chemins au banc. La suite générale accepte aussi OB_MU_PSCI_INFLIGHT et utilise OB_MU_HALT pour activer le démarrage Mu.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    ref=build/ref.nCJK9D
+    python3 -B tests/psci_overlap.py "$ref" --inflight -v
+    python3 -B tests/test_mu_combined.py inflight "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.MUc8Xk
+)
+```
+
 <a name="psci-parallel"></a>
 
 ## Appels PSCI simultanés et IPI retardées · 23 décembre 2026

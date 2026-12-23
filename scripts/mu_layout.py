@@ -4,20 +4,31 @@ import sys
 _profile = None
 
 
-def use_rendezvous(*, quarantine=False, parallel=False):
+def use_rendezvous(*, quarantine=False, parallel=False, inflight=False):
     # Chaque lancement choisit son image avant de construire les tables de hooks.
     global _profile
     if _profile or 'mu_handoff' in sys.modules:
         raise RuntimeError('profil EL2 déjà chargé')
-    _profile = 'parallel' if parallel else 'quarantine' if quarantine else 'rendezvous'
+    if inflight:
+        _profile = 'inflight'
+    else:
+        _profile = 'parallel' if parallel else 'quarantine' if quarantine else 'rendezvous'
+
+
+def init_callback(entry):
+    return 0x78340 if _profile == 'inflight' else entry
 
 
 def site(offset):
     """Traduire les sites des sondes. Exclure les données en lecture seule et la RAM du banc."""
     if not _profile:
         return offset
-    quarantine = _profile in ('quarantine', 'parallel')
-    if _profile == 'parallel' and 0x40560 <= offset < 0x78000:
+    quarantine = _profile in ('quarantine', 'parallel', 'inflight')
+    if _profile == 'inflight':
+        shifts = {0x4ff98: 0x78478, 0x77e60: 0x7851c, 0x77ea4: 0x78560}
+        if offset in shifts:
+            return shifts[offset]
+    if _profile in ('parallel', 'inflight') and 0x40560 <= offset < 0x78000:
         # La boucle de réception charge la cible avec LDAR puis contrôle
         # la réservation avant BLR. Les six points ne se déplacent pas ensemble.
         receiver = {0x597b0: 0x59bd4, 0x597cc: 0x59bf4, 0x59800: 0x59c28,
