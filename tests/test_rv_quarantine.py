@@ -6,6 +6,11 @@ import sys
 import unittest
 
 sys.path.insert(0, 'scripts')
+from mu_layout import mixed_site, use_rendezvous
+MIXED = __name__ == '__main__' and '--mixed' in sys.argv
+if MIXED:
+    sys.argv.remove('--mixed')
+    use_rendezvous(mixed=True)
 from mu_boot import arm, map_ram, platform_vm, uni
 from mu_console import PC, PS
 from mu_handoff import HOST, LAB, RESULT, STACK, STOP, call, load_host
@@ -22,6 +27,12 @@ SEND, UART, TRANSLATE = 0x5a718, 0x5c3cc, 0x1d4d8
 PARK, PANIC, EXIT, LOG = 0x18e5c, 0x3ce20, 0x7964, 0x6042c
 LR, X0 = arm.UC_ARM64_REG_LR, arm.UC_ARM64_REG_X0
 TARGET = 13
+if MIXED:
+    IMAGE = replace(LAB, manifest='audit/t6040-mixed.sha256',
+                    begin=0x8fb48, end=0x950b0, relocate=0x5aa10)
+    SEND, UART, LOG = 0x5a76c, 0x5c424, 0x60484
+PROXY, LOCK, SWITCH, PANIC, TRANSLATE, SEND, UART, LOG = map(
+    mixed_site, (PROXY, LOCK, SWITCH, PANIC, TRANSLATE, SEND, UART, LOG))
 
 
 class Quarantine(unittest.TestCase):
@@ -143,10 +154,46 @@ class Quarantine(unittest.TestCase):
 
     def test_mixed_missing(self):
         self.add_cpu(10, 11)
+        if MIXED:
+            self.until(WAIT, PARK)
+            self.isolated((1 << TARGET) | (1 << 10))
+            self.assertEqual(self.vm.mem_read(GATES+40, 4), struct.pack('<I', 11))
+            self.assertEqual(self.events, [(s, True, False) for s in (10, TARGET, TARGET)] +
+                             [(s, True, True) for s in (10, TARGET)])
+            return
         self.until(WAIT, PANIC)
         self.lock_state(LOCKED)
         self.assertEqual(u64(self.vm, MISSING), 0)
         self.assertEqual(u64(self.vm, MASK), (1 << TARGET) | (1 << 10))
+
+    if MIXED:
+        def rejected(self):
+            self.until(WAIT, PANIC)
+            self.lock_state(LOCKED)
+            self.assertEqual(u64(self.vm, MISSING), 0)
+            self.assertEqual(u64(self.vm, OBSERVED), 0)
+            self.assertEqual(self.vm.mem_read(GLOBAL, 4), bytes(4))
+
+        def test_no_stop_request(self):
+            self.add_cpu(TARGET, 11)
+            self.rejected()
+
+        def test_slot_hole(self):
+            self.add_cpu(8, 11)
+            self.rejected()
+
+        def test_partial_launch(self):
+            self.add_cpu(10, 16)
+            self.rejected()
+
+        def test_not_started(self):
+            self.add_cpu(10, 11)
+            self.vm.mem_write(STARTED+10, bytes(1))
+            self.rejected()
+
+        def test_untracked_bit(self):
+            self.vm.mem_write(MASK, struct.pack('<Q', (1 << 63) | (1 << TARGET)))
+            self.rejected()
 
     def test_nested_lock(self):
         call(self.vm, LOCK)

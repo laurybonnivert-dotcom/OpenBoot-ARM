@@ -186,7 +186,10 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None):
     print('HOB', check_stacks(resources(vm.mem_read, hob), True))
     if stage2:
         translation.verify_guest()
-    print('m1n1 EL2h → ERET → Mu EL1h → shell → sonde ACPI → shell OK')
+    if getattr(console, 'stalled_in_guest', False):
+        print('m1n1 EL2h → Mu EL1h → shell → charge interrompue par le banc')
+    else:
+        print('m1n1 EL2h → ERET → Mu EL1h → shell → sonde ACPI → shell OK')
     return console
 
 

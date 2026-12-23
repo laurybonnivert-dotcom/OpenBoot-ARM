@@ -1,0 +1,29 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -728,12 +728,19 @@
+         return false;
+
+-    /* Ne couvrir que les secondaires du profil dont l'arrêt a été demandé. */
+-    u64 retiring = 0;
++    /* Un arrêt demandé peut coïncider avec une autre cible encore active.
++     * Seule la quarantaine terminale est permise. Ne jamais fabriquer OFF. */
++    u64 retiring = 0, active = 0;
+     for (int i = 0; i < MAX_CPUS; ++i) {
+-        if ((missing & BIT(i)) && i != boot_cpu_idx && ob_vcpu(i) > 0 &&
+-            __atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE) &&
+-            __atomic_load_n(&ob_gates[i], __ATOMIC_ACQUIRE) == OB_STOP_REQUESTED)
++        if (!(missing & BIT(i)))
++            continue;
++        if (i == boot_cpu_idx || ob_vcpu(i) <= 0 ||
++            !__atomic_load_n(&hv_started_cpus[i], __ATOMIC_ACQUIRE))
++            return false;
++        unsigned state = __atomic_load_n(&ob_gates[i], __ATOMIC_ACQUIRE);
++        if (state == OB_STOP_REQUESTED)
+             retiring |= BIT(i);
+-    }
+-    return retiring == missing;
++        else if (state == OB_COMMITTED)
++            active |= BIT(i);
++    }
++    return retiring && (retiring | active) == missing;
+ }

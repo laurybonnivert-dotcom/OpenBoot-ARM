@@ -2,24 +2,38 @@
 import sys
 
 _profile = None
+_mixed = False
 
 
-def use_rendezvous(*, quarantine=False, parallel=False, inflight=False):
+def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=False):
     # Chaque lancement choisit son image avant de construire les tables de hooks.
-    global _profile
+    global _profile, _mixed
     if _profile or 'mu_handoff' in sys.modules:
         raise RuntimeError('profil EL2 déjà chargé')
-    if inflight:
+    _mixed = mixed
+    if inflight or mixed:
         _profile = 'inflight'
     else:
         _profile = 'parallel' if parallel else 'quarantine' if quarantine else 'rendezvous'
 
 
 def init_callback(entry):
-    return 0x78340 if _profile == 'inflight' else entry
+    return mixed_site(0x78340) if _profile == 'inflight' else entry
+
+
+def mixed_site(pc):
+    # Différence entre les ELF inflight et mixed. La nouvelle boucle est
+    # dans hv_rendezvous. L’alignement du vGIC absorbe le décalage suivant.
+    if _mixed and 0x190e8 <= pc < 0x7c000:
+        return pc + (0x18 if pc < 0x40980 else 0x20)
+    return pc
 
 
 def site(offset):
+    return mixed_site(_site(offset))
+
+
+def _site(offset):
     """Traduire les sites des sondes. Exclure les données en lecture seule et la RAM du banc."""
     if not _profile:
         return offset
