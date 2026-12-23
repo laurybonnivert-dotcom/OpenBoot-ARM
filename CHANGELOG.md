@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · relève du shell par le CPU 1
+
+La [sonde de relève](audit/shell-failover.md) sauvegarde son contexte avant la charge. Le CPU 1 peut terminer la sonde, répondre à une commande du shell puis en traiter une deuxième après le retour tardif du CPU 0. Le nouveau profil m1n1 coupe CNTP avant le retrait de chaque secondaire qui revient en EL2. Les [59 contrôles ciblés](TESTS.md#shell-failover) passent en émulation et sur le banc local. La relève reste limitée à la boucle préparée.
+
 ## 23 décembre · limite de temps du banc Mu
 
 Après un second arrêt pendant CPU_ON, le banc utilise un chronomètre hôte séparé et attend la fin de son fil avant la reprise du primaire. Le [contrôle de la limite hôte](tests/test_watch_deadline.py) réussit sur une boucle infinie suivie d’une nouvelle entrée. Les délais de l’invité restent inchangés.

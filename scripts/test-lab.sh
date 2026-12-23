@@ -215,3 +215,16 @@ if [ -n "${OB_MU_WATCH_STALL:-}" ]; then
         run_watch_case primary_watch "$mode" 12
     done
 fi
+if [ -n "${OB_MU_FAILOVER:-}" ]; then
+    run_failover_case() {
+        probe=$1
+        shift
+        OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -u -B "tests/test_$probe.py" "$@" \
+            "$OB_MU_FAILOVER" "$tree" "${OB_MU_UART:?OB_MU_FAILOVER exige le FD UART}" "$out"
+    }
+    run_failover_case timer_watch thaw 11 13
+    run_failover_case timer_watch overlap 11,2,5 16
+    for mode in normal frozen late; do
+        run_failover_case shell_failover "$mode"
+    done
+fi

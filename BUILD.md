@@ -271,3 +271,26 @@ Les [essais simultanés](TESTS.md#timer-multi) réutilisent cette construction. 
 ## Surveillance du CPU 0 et gel complet
 
 Les [essais de gel](TESTS.md#watch-primary) utilisent le même profil minuteur et le même FD UART. Chaque test recompile la sonde `--timer-watch` avec son journal étendu et le gestionnaire secondaire. Ne pas réutiliser une ancienne sonde précompilée. Pour activer le contrôle de la limite de temps hôte et les sept essais Mu dans `scripts/test-lab.sh`, renseigner `OB_MU_WATCH_STALL` avec le dossier de référence m1n1 du profil t6040-timer et garder les paramètres Mu et UART habituels. Le banc espace les tranches secondaires de 250 ms par défaut.
+
+<a name="build-failover"></a>
+
+## Relève du shell et désactivation de CNTP
+
+Reprendre les prérequis du [profil minuteur](#hv-timer-build), le même FD UART et le même arbre Mu. La construction suivante applique en plus [la désactivation de CNTP](port/timer_park.patch). Elle est réservée à l’émulation sans VHE.
+
+~~~sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    sh scripts/reference.sh t6040-halt
+~~~
+
+Conserver le chemin de la première ligne dans la variable `park`. Vérifier les deux images avec le [manifeste](audit/t6040-park.sha256). Le profil historique conserve ses empreintes et ses adresses.
+
+~~~sh
+manifest="$PWD/audit/t6040-park.sha256"
+(cd "$park/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+sh scripts/mu_probe.sh "$mu" --failover
+~~~
+
+Le [banc de relève](TESTS.md#shell-failover) recompile la sonde EFI à chaque essai. Utiliser `OB_MU_FAILOVER="$park"` avec les paramètres Mu et UART de `scripts/test-lab.sh` pour activer les cinq essais. Le script limite `OB_TIMER_PARK=1` à ces essais.

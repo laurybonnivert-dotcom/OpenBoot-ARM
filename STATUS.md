@@ -6,7 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
-## 23 décembre · gel complet et défaillance du CPU 0
+## 23 décembre · relève du shell de Mu
+
+La [sonde de relève](audit/shell-failover.md) rend la main au shell sur le CPU 1 si le CPU 0 ne publie plus de lots pendant deux secondes. Les CPU 2 à 11 continuent à calculer. Le témoin sans panne conserve la console sur le CPU 0. La reprise suppose un point de retour préparé et un remplaçant fonctionnel.
+
+Pour les secondaires, le profil expérimental coupe CNTP avant la confirmation du retrait en EL2. Les fonctions de démarrage de m1n1 et les commandes privées de retrait restent liées au CPU 0. Aucun démarrage physique.
+
+## 23 décembre · gel complet et défaillance du CPU 0 sans relève
 
 Le [rapport de surveillance](audit/watch-primary.md) distingue les pannes de réarmement des gels où calcul et interruptions s’arrêtent ensemble. Mu a traité trois pannes successives. Dans un autre essai, le CPU 11 était toujours figé quand les CPU 2 et 5 ont cessé de réarmer leur minuteur. Tous deux se sont retirés avant le retour tardif du CPU 11. Les neuf CPU sains ont continué à progresser.
 

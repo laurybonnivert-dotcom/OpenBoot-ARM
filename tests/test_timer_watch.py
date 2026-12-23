@@ -16,13 +16,15 @@ from test_mu_smc import ROUTE
 from mu_boot import COMMANDS, require
 from mu_console import PC, PS
 from mu_handoff import HOST, main
-from mu_layout import site
+from mu_layout import TIMER_PARK, site
 from mu_retry import RETURN
 from mu_start import STARTED, X0
 from mu_stop import ACTIVE, OBSERVED
 from mu_sync import BHL, IN_GUEST, UNLOCKED, check_lock, u64
 
 PARK = HOST+site(0x18e5c)
+PARKING = 14
+REMOVE_GUEST = 0x1168 if TIMER_PARK else 0x1160
 LOSS = timer.base.uclib.uc_ob_loss
 LOSS.argtypes = [ctypes.c_void_p, ctypes.c_uint]
 LOSS.restype = ctypes.c_uint64
@@ -68,7 +70,7 @@ class WatchedCore(PeriodicCore):
         vm = self.vm
         # Comme à l'admission, TCG sans CF_PARALLEL décompose les opérations
         # atomiques. Sérialiser uniquement les deux LDCLRAL et le LDSETAL.
-        operations = ((0x1160, 0xf8e91169, IN_GUEST, 11, 9),
+        operations = ((REMOVE_GUEST, 0xf8e91169, IN_GUEST, 11, 9),
                       (0x18e30, 0xf8e81128, IN_GUEST, 9, 8),
                       (0x18e78, 0xf8e83128, OBSERVED, 9, 8))
         timer.base.LINE(vm._uch, 1)
@@ -79,6 +81,9 @@ class WatchedCore(PeriodicCore):
                 require(vm.mem_read(pc, 4) == struct.pack('<I', word) and
                         vm.reg_read(X0+base) == address and vm.reg_read(X0+bit) == 1 << self.slot,
                         'opération atomique de retrait inconnue')
+                if TIMER_PARK and offset == REMOVE_GUEST:
+                    require(vm.cpr_read(*timer.CTL) == 0 and
+                            recovery.gate(vm, self.slot) == PARKING, 'CNTP actif avant le retrait')
                 with vm.shared_ram.mask_lock:
                     self.until(pc, pc+4)
             self.until(vm.reg_read(PC), PARK)
@@ -121,9 +126,10 @@ class WatchedCore(PeriodicCore):
         if target and client.ipi[self.cpu].is_set():
             self.retire()
             self.counter.verify(vm)
+            expected_ctl = 5 if self.cpu == client.blocked else 7
             require(vm.reg_read(PC) == PARK and vm.reg_read(PS) & 0x3cf == 0x3c9 and
                     recovery.gate(vm, self.slot) == HALTED and
-                    vm.cpr_read(*timer.CTL) == (5 if self.cpu == client.blocked else 7) and
+                    vm.cpr_read(*timer.CTL) == (0 if TIMER_PARK else expected_ctl) and
                     self.counter.total == u64(vm, self.page+176) and
                     u64(vm, OBSERVED) & (1 << self.slot), 'retrait EL2 incomplet')
             self.snapshot = bytes(vm.mem_read(self.page, 4096))

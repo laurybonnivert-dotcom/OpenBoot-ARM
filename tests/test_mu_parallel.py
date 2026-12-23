@@ -55,12 +55,14 @@ class Clock:
 
 
 class Shared:
+    extra_regions = ()
+
     def __init__(self):
         self.regions = {}
         self.mask_lock = threading.Lock()
 
     def map(self, vm, address, length):
-        if address not in (HOST, POOL, RAM, END-0x10000000):
+        if address not in (HOST, POOL, RAM, END-0x10000000) + self.extra_regions:
             vm.mem_map(address, length)
             return
         buf = mmap.mmap(-1, length)

@@ -44,6 +44,9 @@ typedef struct {
 } TIMER_REPORT;
 _Static_assert(WATCH_LOG + 11 * sizeof(TIMER_REPORT) <= 4096, "journal hors page");
 
+#ifdef OB_FAILOVER
+extern UINTN ObCheckpoint(UINTN primary);
+#else
 static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
                           const UINTN *ids, UINTN *retired, UINTN *expired)
 {
@@ -114,6 +117,7 @@ static EFI_STATUS monitor(UINTN primary, const EFI_PHYSICAL_ADDRESS *pages,
     return requested == *retired ? EFI_SUCCESS : EFI_TIMEOUT;
 }
 #endif
+#endif
 
 static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *entry)
 {
@@ -148,7 +152,7 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
 #ifdef OB_TIMER_WATCH
     if (bytes > WATCH_LOG - 256) return EFI_BAD_BUFFER_SIZE;
     // Commande de panne, dernier EOIR et suivi du CPU 0 par chaque secondaire.
-    for (UINTN i = 184; i <= 224; i += 8)
+    for (UINTN i = 184; i <= 248; i += 8)
         FIELD(page, i) = 0;
     for (UINTN i = 0; i < 11 * sizeof(TIMER_REPORT); i += 8)
         FIELD(page, WATCH_LOG + i) = 0;
@@ -214,6 +218,17 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     }
 
 #ifdef OB_TIMER_WATCH
+#ifdef OB_FAILOVER
+    // Seul le CPU 1 décide du retour. Les autres pages restent autonomes.
+    FIELD(pages[0], 232) = 1;
+    UINTN owner = ObCheckpoint(primary);
+    CHAR8 backup[] = "OB_MU_SHELL_CPU1\r\n";
+    CHAR8 normal[] = "OB_MU_SHELL_CPU0\r\n";
+    if ((owner != 1 && owner != 2) || FIELD(primary, 144) != owner)
+        return EFI_DEVICE_ERROR;
+    UINTN len = sizeof(backup)-1;
+    return serial->Write(serial, &len, owner == 2 ? backup : normal);
+#else
     UINTN retired = 0, expired = 0;
     EFI_STATUS result = monitor(primary, pages, ids, &retired, &expired);
     if (result == EFI_TIMEOUT) {
@@ -223,9 +238,11 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
         return EFI_ERROR(rc) ? rc : EFI_TIMEOUT;
     }
     if (EFI_ERROR(result)) return result;
+#endif
 #elif defined(OB_LOAD)
     ObLoad(primary);
 #endif
+#ifndef OB_FAILOVER
     UINTN offline = 0, silent = 0, waiting = 0;
     for (UINTN i = 0; i < 11; ++i) {
         INTN state = psci(INFO64, ids[i], 0, 0);
@@ -298,6 +315,7 @@ EFI_STATUS ProbePsci(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     }
     EFI_STATUS rc = serial->Write(serial, &size, message);
     return EFI_ERROR(rc) || !failed ? rc : EFI_TIMEOUT;
+#endif
 #elif defined(OB_PARALLEL)
     // Publier les cinq entrées avant d’attendre la première confirmation.
     const UINTN ids[] = {0x10103, 0x10200, 0x10201, 0x10202, 0x10203};

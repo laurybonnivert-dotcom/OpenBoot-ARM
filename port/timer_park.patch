@@ -1,0 +1,10 @@
+--- a/src/smp_halt.h
++++ b/src/smp_halt.h
+@@ -59,4 +59,7 @@
+     sysop("msr daifset, 15");
++    /* Profil sans VHE. Couper la source locale avant de publier le retrait. */
++    sysop("msr cntp_ctl_el0, xzr");
++    sysop("isb");
+     __atomic_store_n(&hv_started_cpus[cpu], false, __ATOMIC_RELEASE);
+     __atomic_and_fetch(&hv_cpus_in_guest, ~BIT(cpu), __ATOMIC_ACQ_REL);
+     __atomic_store_n(gate, OB_HALTED, __ATOMIC_RELEASE);
