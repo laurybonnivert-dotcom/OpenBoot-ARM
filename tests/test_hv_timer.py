@@ -15,6 +15,7 @@ import test_hv_irq as base
 from mu_boot import COMMANDS, PASS, UART, arm, require, uni
 from mu_console import COMMAND, PC, PROMPT, PS, Console
 from mu_handoff import ENTER, ERET, HOST, Profile, call, main
+from mu_layout import TIMER_PARK
 from mu_init import CNTHCTL, ID_READS, Init
 from mu_stage2 import HCR, PAGE, POOL, VTCR, VTTBR
 from test_mu_parallel import Shared
@@ -49,7 +50,9 @@ def assemble():
 
 class Timed(base.Native, Init):
     trace_prefix = 'hv-timer.'
-    profile = Profile('audit/t6040-timer.sha256', 0x8fc10, 0x95178, 0x5ba4c, 0x45268,
+    profile = Profile('audit/t6040-park.sha256' if TIMER_PARK else 'audit/t6040-timer.sha256',
+                      0x8fc28 if TIMER_PARK else 0x8fc10, 0x95190 if TIMER_PARK else 0x95178,
+                      0x5ba4c, 0x45268,
                       0x65478, 0x6c724, 0x614e0, 0x47f94)
     guest_hcr = Init.guest_hcr
     initial_cnthctl = 0xc03
@@ -110,6 +113,9 @@ class Timed(base.Native, Init):
         super().verify_guest()
         require(self.id_reads == set(ID_READS), 'lectures ID manquantes')
         self.check_psci(all_on=self.all_on, retired=self.retired)
+        self.verify_timer()
+
+    def verify_timer(self):
         deadlines = self.deadlines + [self.vm.cpr_read(*CVAL)]
         require(self.vm.cpr_read(*CTL) == 1 and
                 all(0 < a < b for a, b in zip(deadlines, deadlines[1:])), 'réarmement Mu')

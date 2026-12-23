@@ -93,6 +93,11 @@ if [ "${OB_HV_TIMER:-0}" = 1 ]; then
     cp port/lab_timer.h "$out/m1n1_windows/src/"
     tag="$tag-timer"
 fi
+if [ "${OB_TIMER_PARK:-0}" = 1 ]; then
+    test "${OB_HV_TIMER:-0}" = 1 || { echo "OB_TIMER_PARK exige OB_HV_TIMER=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/timer_park.patch
+    tag="$tag-park"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

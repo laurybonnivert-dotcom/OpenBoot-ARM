@@ -2,6 +2,35 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="shell-failover"></a>
+
+## Relève du shell UEFI et minuteur des cœurs retirés · 23 décembre 2026
+
+**59 contrôles ciblés réussis.** La série comprend 47 contrôles locaux et EL2 dont le délai hôte, la reprise sur le primaire avec le profil précédent, cinq essais de minuteur depuis hv_init, le gel non confirmé du CPU 5 et les cinq essais ci-dessous. Les répétitions ne sont pas cumulées.
+
+Construire le [profil avec arrêt de CNTP](BUILD.md#build-failover). Les variables `mu`, `fd` et `acpi` sont les mêmes que dans les [essais de gel](#watch-primary). Les parenthèses isolent les paramètres du profil.
+
+~~~sh
+. scripts/env.sh
+(
+    set -eu
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_LOAD_REST_MS=250
+    python3 -u -B tests/test_timer_watch.py thaw 11 13 "$park" "$mu" "$fd" "$acpi"
+    python3 -u -B tests/test_timer_watch.py overlap 11,2,5 16 "$park" "$mu" "$fd" "$acpi"
+    for mode in normal frozen late; do
+        python3 -u -B tests/test_shell_failover.py "$mode" "$park" "$mu" "$fd" "$acpi"
+    done
+)
+~~~
+
+Les deux premiers essais exigent un minuteur désactivé avant le retrait du masque invité et à l’entrée en attente EL2. Les trois suivants vérifient l’identité du CPU à chaque invite, le vecteur de Mu, la consommation de la commande UART et sa réponse, la progression individuelle des dix travailleurs et leurs sommes finales.
+
+- `normal` termine la charge sur demande du banc. Le shell reste sur le CPU 0 et aucune alerte ne doit apparaître.
+- `frozen` suspend le CPU 0 après deux intervalles. Le CPU 1 doit rendre le shell et répondre à `echo OB_REPRISE_OK` pendant le gel.
+- `late` laisse revenir le CPU 0 après la première commande. Il doit rejoindre WFE en EL1 avec CNTP coupé. Le CPU 1 doit encore répondre à `echo OB_CPU1_SEUL`.
+
+Consulter le [rapport et les limites](audit/shell-failover.md). Les mesures sont propres au banc.
+
 <a name="watch-primary"></a>
 
 ## Pannes successives, gel complet et surveillance du primaire · 23 décembre 2026

@@ -32,7 +32,11 @@ ObLoad:
     add x5, x0, #8
     br x5
 3:
+#ifdef OB_FAILOVER
+    br x8
+#else
     ret
+#endif
 ObLoadEnd:
 
 #ifdef OB_TIMER_LOAD
@@ -46,10 +50,17 @@ ObTimerStart:
     isb
     movz x10, #0xf, lsl #32
     movk x10, #0x3000, lsl #16
+#ifdef OB_FAILOVER
+    // Mu a déjà configuré cette banque sur le primaire.
+    mov w11, #1
+    ldr x9, [x0, #152]
+    cbnz x9, 6f
+#endif
     mov w9, #255
     str w9, [x10, #4]
     mov w11, #1
     str w11, [x10]
+6:
     mrs x12, cntfrq_el0
     mov x13, #50
     udiv x12, x12, x13
@@ -59,6 +70,9 @@ ObTimerStart:
     isb
     add x9, x0, #32
     br x9
+#ifdef OB_FAILOVER
+#include "mu_resume.S"
+#endif
     .space 0xa80-256-(.-ObTimerStart)
     ldr w13, [x10, #12]
     str w13, [x10, #16]
@@ -72,9 +86,15 @@ ObTimerStart:
     str x14, [x0, #192]
     eret
 4:
-    // Surveillance locale du primaire. N'écrire que dans notre propre page.
+    // Chaque secondaire conserve le diagnostic dans sa propre page.
     ldr x15, [x0, #168]
     cbz x15, 7f
+#ifdef OB_FAILOVER
+    // Le compteur de calcul cesse volontairement au retour dans Mu.
+    add x16, x15, #144
+    ldar x16, [x16]
+    cbnz x16, 9f
+#endif
     add x15, x15, #136
     ldar x16, [x15]
     cbz x16, 7f
@@ -103,6 +123,32 @@ ObTimerStart:
     b.ne 7f
     str x17, [x0, #216]
 7:
+#ifdef OB_FAILOVER
+    // L’arbitre désigné publie une seule décision, après son EOIR.
+    ldr x13, [x0, #232]
+    cbz x13, 9f
+    ldr x15, [x0, #168]
+    cbz x15, 9f
+    add x16, x15, #144
+    ldar x13, [x16]
+    cbnz x13, 9f
+    ldr x13, [x0, #216]
+    cbnz x13, 8f
+    ldr x13, [x15, #240]
+    cbz x13, 9f
+    stlr x11, [x16]                 // 1, fin normale du CPU 0
+    b 9f
+8:
+    mov x7, #2
+    stlr x7, [x16]                  // 2, seul le CPU 1 peut revenir
+    mov x0, x15
+    add x8, x0, #512
+    msr elr_el1, x8
+    mov x13, #0x3c5
+    msr spsr_el1, x13
+    eret
+9:
+#endif
 #endif
     msr cntp_tval_el0, x12
     msr cntp_ctl_el0, x11

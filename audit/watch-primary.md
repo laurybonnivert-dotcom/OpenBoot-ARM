@@ -1,6 +1,6 @@
 # Pannes successives et surveillance du CPU 0 · 23 décembre 2026
 
-**Les onze secondaires ont continué à calculer et à acquitter leurs interruptions pendant les 18,102 s de gel du primaire.** La détection fonctionne dans la sonde EFI en émulation. Aucun secondaire ne prend la direction du shell UEFI. [Reproduire les sept essais](../TESTS.md#watch-primary).
+**Les onze secondaires ont continué à calculer et à acquitter leurs interruptions pendant les 18,102 s de gel du primaire.** La détection fonctionne dans la sonde EFI en émulation. Dans cette variante, aucun secondaire ne prend la direction du shell UEFI. Le [profil suivant](shell-failover.md) prépare la relève et la coupure du minuteur au retrait. [Reproduire les sept essais](../TESTS.md#watch-primary).
 
 ## Gel du primaire
 
