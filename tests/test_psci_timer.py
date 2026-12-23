@@ -103,11 +103,18 @@ class PeriodicCore(ActiveCore):
         super().setup_cpu(cpu, client, page)
         self.vm.cpr_write(3, 4, 12, 0, 0, VECTOR)
 
+    def prepare_timer(self, client):
+        self.counter = Counter(self.vm, self.slot, self.page+0xa80)
+
+    def advance_timer(self, client):
+        self.vm.emu_start(self.vm.reg_read(PC), 0, count=2000000)
+        return True
+
     def start_active(self, client):
         try:
             thread = super().start_active(client)
             vm = self.vm
-            self.counter = Counter(vm, self.slot, self.page+0xa80)
+            self.prepare_timer(client)
             hook(vm, lambda cpu, *_: cpu.emu_stop(), self.page+8)
             vm.ctl_flush_tb()
             timer.TICKS(vm._uch, client.budget)
@@ -115,7 +122,8 @@ class PeriodicCore(ActiveCore):
                 if client.abort.is_set():
                     return thread
                 require(time.monotonic() < client.deadline, 'secondaire sans fin')
-                vm.emu_start(vm.reg_read(PC), 0, count=2000000)
+                if not self.advance_timer(client):
+                    return thread
                 if client.rest:
                     client.abort.wait(client.rest)
             self.counter.verify(vm)
@@ -138,6 +146,7 @@ class GuestClock:
 
 
 class TimedLoad(Load):
+    expect_timeout = False
     clock_type = GuestClock
     core_type = PeriodicCore
 
@@ -172,12 +181,15 @@ class TimedLoad(Load):
         if self.elapsed:
             timer.TICKS(self.vm._uch, 0)
 
+    def expect_tick(self, cpu):
+        return True
+
     def check_sample(self, current):
         require(self.vm.reg_read(PS) & 31 == 9, 'mesure hors EOIR')
         ticks = [self.counter.total, *(u64(self.vm, page+176) for page in self.pages[1:])]
         if hasattr(self, 'previous_ticks'):
             for cpu, (old, new) in enumerate(zip(self.previous_ticks, ticks)):
-                require(new > old, f'minuteur CPU {cpu} sans progression')
+                require(new > old or not self.expect_tick(cpu), f'minuteur CPU {cpu} sans progression')
         self.previous_ticks = ticks
 
     def run_guest(self, entry):
@@ -189,7 +201,8 @@ class TimedLoad(Load):
             # Le FD de référence signale déjà cette image DXE avant la sonde.
             known = b'Image at 009FD50C000 start failed: 00000001'
             require(before.count(b'start failed:') == before.count(known) <= 1 and
-                    b'start failed:' not in after, 'nouvel échec EFI')
+                    after.count(b'start failed:') == after.count(b'start failed: Time out') ==
+                    int(self.expect_timeout), 'échec EFI inattendu')
         except BaseException:
             self.abort.set()
             print(f'Arrêt à {self.vm.reg_read(PC):#x}, {len(self.calls)} SMC, '

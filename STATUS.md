@@ -6,6 +6,10 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · perte ponctuelle et retrait d’un cœur en charge
+
+Les [58 contrôles ciblés](TESTS.md#timer-watch) ont réussi. Le [modèle du minuteur](audit/timer-watch.md) réémet le signal après une perte isolée. Après arrêt du réarmement, Mu a fait retirer les CPU 11 et 2 dans deux essais distincts. Aucune interruption globale du calcul observée. Le CPU 5 est resté déclaré actif lorsque le banc a retenu son signal d’arrêt. L’IPI reste simulée et le retrait logique laisse la cible alimentée en attente EL2. Les pannes simultanées et le retour tardif après expiration restent ouverts.
+
 ## 23 décembre · démarrage PSCI et minuteurs en charge
 
 Les onze CPU secondaires sont passés de `OFF` à `ON_PENDING` puis `ON` dans le même démarrage de Mu. Le [rapport par cœur](audit/psci-timer.md) recense 48 204 PPI 17 acquittés et douze résultats exacts en 181,00 s. Les 180 contrôles de progression sont positifs sur les douze CPU. Le shell reprend. En émulation, le CPU 0 utilise le pilote de Mu et chaque secondaire exécute une routine EL1 avec son propre vecteur. La charge est cadencée. Les [158 contrôles ciblés](TESTS.md#psci-timer) ont réussi séparément. Le routage AICv3 physique reste à valider.

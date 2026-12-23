@@ -19,11 +19,12 @@ case "${2:-}" in
         compile -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
         compile $delay -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;
-    --psci|--recovery|--parallel|--active|--halt|--load|--timer-load)
+    --psci|--recovery|--parallel|--active|--halt|--load|--timer-load|--timer-watch)
         option=-DOB_MU_PSCI
         if [ "$2" = --halt ]; then option=-DOB_HALT; fi
         timer=
         if [ "$2" = --timer-load ]; then timer=-DOB_TIMER_LOAD; fi
+        if [ "$2" = --timer-watch ]; then timer="-DOB_TIMER_LOAD -DOB_TIMER_WATCH"; fi
         if [ "$2" = --load ] || [ -n "$timer" ]; then option=-DOB_LOAD; fi
         if [ "$2" = --active ]; then option=-DOB_ACTIVE; fi
         if [ "$2" = --parallel ]; then option=-DOB_PARALLEL; fi

@@ -54,6 +54,7 @@ class Timed(base.Native, Init):
     guest_hcr = Init.guest_hcr
     initial_cnthctl = 0xc03
     all_on = False
+    retired = None
     trace_points = (START, BIND, ENTER, SYNC, IRQ, FIQ, IAR, EOI, 0x784c,
                     0x7480, 0x7500, 0x3d2cc, 0x18dec, 0x1db00)
 
@@ -108,7 +109,7 @@ class Timed(base.Native, Init):
     def verify_guest(self):
         super().verify_guest()
         require(self.id_reads == set(ID_READS), 'lectures ID manquantes')
-        self.check_psci(all_on=self.all_on)
+        self.check_psci(all_on=self.all_on, retired=self.retired)
         deadlines = self.deadlines + [self.vm.cpr_read(*CVAL)]
         require(self.vm.cpr_read(*CTL) == 1 and
                 all(0 < a < b for a, b in zip(deadlines, deadlines[1:])), 'réarmement Mu')

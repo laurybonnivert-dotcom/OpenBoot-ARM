@@ -2,7 +2,11 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [PSCI et minuteurs sur 12 cœurs pendant 181 secondes](TESTS.md#psci-timer) · 158 contrôles ciblés réussis**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Surveillance des minuteurs en charge](TESTS.md#timer-watch) · 58 contrôles ciblés réussis**
+
+**Mu détecte la panne d’un minuteur et demande le retrait du seul cœur concerné.** En émulation, après deux secondes sans interruption sur un secondaire qui calcule encore, la sonde EFI demande son arrêt à m1n1. Les onze autres cœurs continuent à calculer et à recevoir leurs interruptions. La cible reste en attente en EL2. [Mesures et limites](audit/timer-watch.md).
+
+Une perte isolée du signal est récupérée à la même échéance, sans retrait. Si le signal d’arrêt ne parvient pas à la cible, Mu signale un délai dépassé et conserve sa page réservée.
 
 **Mu a démarré les onze cœurs secondaires via PSCI, puis les douze cœurs ont calculé sous interruptions périodiques.** Le [test de charge en émulation](audit/psci-timer.md) a enregistré 48 204 interruptions de minuteur et 3 329 748 992 itérations. Les douze calculs sont exacts. Sur 180 intervalles, chaque cœur a progressé et reçu des interruptions. Mu est revenu au shell UEFI.
 
@@ -75,9 +79,9 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Tester les pannes pendant la charge.** Déplacer la détection des trois blocages du banc vers Mu pendant le calcul. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
+1. **Tester les pannes pendant la charge.** Étendre la détection de Mu aux arrêts complets du calcul et aux pannes simultanées. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
-3. **Étendre la livraison autonome.** Interrompre le réarmement du minuteur d’un cœur en plein calcul. Ajouter le SPI 89 à cette charge, saturer les registres de liste et retirer une cible pendant une livraison.
+3. **Étendre la livraison autonome.** Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles

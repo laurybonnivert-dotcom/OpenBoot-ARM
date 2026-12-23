@@ -83,9 +83,11 @@ class Load(Eleven):
 
     def sample_load(self):
         vm = self.vm
-        for job in self.jobs:
+        for cpu, job in enumerate(self.jobs, 1):
             if job.done():
                 job.result()
+                if not self.participating(cpu):
+                    continue
                 raise ValueError('fin de calcul avant le signal du banc')
         now = time.monotonic()
         require(now < self.deadline, 'délai de charge dépassé')
@@ -97,17 +99,20 @@ class Load(Eleven):
                 return
             self.started = now
         else:
-            if any(new <= old for new, old in zip(current, self.previous)):
+            if any(new <= old and self.participating(cpu)
+                   for cpu, (new, old) in enumerate(zip(current, self.previous))):
                 raise Stalled(now-self.started, self.previous, current)
             self.samples += 1
             self.max_gap = max(self.max_gap, now-self.last)
             if self.samples % 30 == 0:
-                print(f'{now-self.started:.2f} s, progression des 12 CPU vérifiée', flush=True)
+                print(f'{now-self.started:.2f} s, progression des CPU actifs vérifiée', flush=True)
         self.check_sample(current)
         self.last, self.previous = now, current
         if now-self.started >= self.seconds:
             self.elapsed = now-self.started
-            for page in self.pages:
+            for cpu, page in enumerate(self.pages):
+                if not self.participating(cpu):
+                    continue
                 vm.mem_write(page+144, struct.pack('<Q', 1))
 
     def check_sample(self, current):
@@ -136,13 +141,16 @@ class Load(Eleven):
         require(self.elapsed >= self.seconds and self.samples > 0, 'durée incomplète')
         rounds = []
         for i, page in enumerate(self.pages):
+            if not self.participating(i):
+                rounds.append(None)
+                continue
             value, count, stop, primary, n = struct.unpack('<5Q', self.vm.mem_read(page+128, 40))
             require(count >= self.previous[i] and n == 4096*count and stop == 1 and
                     primary == (i == 0) and value == (page+n*(n+1)//2) % (1 << 64),
                     f'calcul erroné CPU {i}')
             rounds.append(count)
         print(f'Charge EL1h {self.elapsed:.2f} s, {self.samples} intervalles, '
-              f'intervalle maximal {self.max_gap:.2f} s, lots de 4096 par CPU 0–11 {rounds}, total {sum(rounds)*4096} itérations')
+              f'intervalle maximal {self.max_gap:.2f} s, lots de 4096 par CPU 0–11 {rounds}, total {sum(filter(None, rounds))*4096} itérations')
 
 
 if __name__ == '__main__':

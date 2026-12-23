@@ -185,3 +185,10 @@ if [ -n "${OB_MU_PSCI_TIMER:-}" ]; then
     OB_UC_EL2=timer python3 -B tests/test_psci_timer.py "${OB_LOAD_SECONDS:-5}" \
         "$OB_MU_PSCI_TIMER" "$tree" "${OB_MU_UART:?OB_MU_PSCI_TIMER exige le FD UART}" "$out"
 fi
+if [ -n "${OB_MU_TIMER_WATCH:-}" ]; then
+    for mode in loss stall withhold; do
+        OB_UC_EL2=timer python3 -B tests/test_timer_watch.py "$mode" "${OB_WATCH_CPU:-11}" \
+            "${OB_WATCH_SECONDS:-10}" "$OB_MU_TIMER_WATCH" "$tree" \
+            "${OB_MU_UART:?OB_MU_TIMER_WATCH exige le FD UART}" "$out"
+    done
+fi

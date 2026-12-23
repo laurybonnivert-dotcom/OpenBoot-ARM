@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · détection et retrait en charge
+
+Le moteur de laboratoire réévalue le signal de minuteur tant que l’échéance est atteinte et la source démasquée. La nouvelle sonde EFI surveille les acquittements du PPI 17 et la progression des calculs. Elle interroge PSCI après la demande d’arrêt et distingue le retrait confirmé du délai dépassé. Ajout des [essais de perte, de panne et de signal retenu](TESTS.md#timer-watch). Le contrôle PSCI distingue l’affinité hors ligne du domaine encore alimenté.
+
 ## 23 décembre · onze démarrages PSCI et douze minuteurs sous charge
 
 Ajout de `--timer-load` à la sonde EFI et d’un [test depuis hv_init](TESTS.md#psci-timer) avec les onze entrées secondaires et 50 appels SMC. Correction de la vérification des échéances dans les boucles de calcul du moteur `--timer`. Contrôle du réarmement par cœur, des douze sommes finales et des états PSCI actifs. Charge de 181,00 s terminée en émulation, 48 204 PPI 17 acquittés, retour au shell. Les 158 contrôles ciblés ont réussi.
