@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · onze démarrages PSCI et douze minuteurs sous charge
+
+Ajout de `--timer-load` à la sonde EFI et d’un [test depuis hv_init](TESTS.md#psci-timer) avec les onze entrées secondaires et 50 appels SMC. Correction de la vérification des échéances dans les boucles de calcul du moteur `--timer`. Contrôle du réarmement par cœur, des douze sommes finales et des états PSCI actifs. Charge de 181,00 s terminée en émulation, 48 204 PPI 17 acquittés, retour au shell. Les 158 contrôles ciblés ont réussi.
+
 ## 23 décembre · minuteur local et interruptions concurrentes
 
 Ajout du profil facultatif `OB_HV_TIMER` et du moteur `--timer`. hv_init autorise le compteur et le minuteur hors VHE. Le vGIC reçoit le PPI 17 sur chaque cœur admissible. L’interface GICC conserve un seuil de priorité propre à chaque cœur. Cinq nouveaux démarrages couvrent la saisie série, le réarmement, la livraison simultanée immédiate ou différée et le témoin sans événement. [125 contrôles ciblés](TESTS.md#hv-timer) réussis en émulation. Les deux constructions m1n1 sont identiques.

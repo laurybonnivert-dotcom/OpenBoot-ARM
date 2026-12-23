@@ -257,3 +257,7 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
 ```
 
 Utiliser le dossier indiqué en première ligne par `reference.sh` comme référence pour [les cinq scénarios](TESTS.md#hv-timer). Deux constructions distinctes ont donné les mêmes [empreintes](audit/t6040-timer.sha256). Le test assemble la [sonde secondaire](port/timer_guest.S) avec Clang et extrait sa section de code avec le `llvm-objcopy` local du projet. Les piles, le contrôleur et les adresses de laboratoire ne conviennent pas au démarrage physique.
+
+## Charge avec admission PSCI et minuteurs
+
+La [même image m1n1](#hv-timer-build) convient aux deux tests. Relancer `sh scripts/build-emulator.sh --timer` pour prendre en compte le contrôle des échéances dans les boucles de calcul. Le [test en charge](TESTS.md#psci-timer) compile automatiquement la sonde `--timer-load` avec la bibliothèque ArmSmcLib vérifiée et la routine de [calcul EL1](port/mu_load.S). Les autres modes de la sonde conservent leurs options de compilation.

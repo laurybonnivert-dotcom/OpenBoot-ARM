@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · démarrage PSCI et minuteurs en charge
+
+Les onze CPU secondaires sont passés de `OFF` à `ON_PENDING` puis `ON` dans le même démarrage de Mu. Le [rapport par cœur](audit/psci-timer.md) recense 48 204 PPI 17 acquittés et douze résultats exacts en 181,00 s. Les 180 contrôles de progression sont positifs sur les douze CPU. Le shell reprend. En émulation, le CPU 0 utilise le pilote de Mu et chaque secondaire exécute une routine EL1 avec son propre vecteur. La charge est cadencée. Les [158 contrôles ciblés](TESTS.md#psci-timer) ont réussi séparément. Le routage AICv3 physique reste à valider.
+
 ## 23 décembre · minuteur et douze cœurs depuis hv_init
 
-[125 contrôles ciblés](TESTS.md#hv-timer) réussis. Le [profil minuteur](audit/interrupts.md#hv-timer) atteint le shell de Mu, lit une commande par ConIn et réarme CNTP. Deux essais à douze cœurs confirment la présence simultanée de douze PPI 17 et du SPI 89 avant leur acquittement. Le CPU 0 exécute Mu. Les onze sondes secondaires démarrent dans un état préparé par le banc. Le démarrage PSCI et la charge prolongée restent des campagnes distinctes.
+[125 contrôles ciblés](TESTS.md#hv-timer) réussis. Le [profil minuteur](audit/interrupts.md#hv-timer) atteint le shell de Mu, lit une commande par ConIn et réarme CNTP. Deux essais à douze cœurs confirment la présence simultanée de douze PPI 17 et du SPI 89 avant leur acquittement. Le CPU 0 exécute Mu. Les onze sondes secondaires démarrent dans un état préparé par le banc. Ces scénarios de simultanéité restent des témoins distincts du nouvel essai de charge.
 
 Lors d’une répétition avec seuil fermé, les onze secondaires ont atteint la barrière sans le primaire. La préparation des moteurs précède désormais hv_start et une première barrière synchronise leur départ. La cause exacte de cet arrêt isolé reste à confirmer.
 

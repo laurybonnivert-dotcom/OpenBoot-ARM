@@ -78,6 +78,7 @@ class SmpWatch:
 class Secondary(p.Machine):
     # Le profil de récupération publie aussi la commande MMU.
     bounded = False
+    native_gic = False
 
     @classmethod
     def setUpClass(cls):
@@ -213,7 +214,10 @@ class Secondary(p.Machine):
         reg = {29: arm.UC_ARM64_REG_FP, 30: LR}.get(rt, X0+rt)
         if key == VTR:
             self.assertNotEqual(rt, 31)
-            vm.reg_write(reg, 7)
+            if self.native_gic:
+                self.assertEqual(vm.cpr_read(3, 4, 12, 11, 1), 7)
+            else:
+                vm.reg_write(reg, 7)
             self.trace.append((key, 7))
         else:
             value = 0 if rt == 31 else vm.reg_read(reg)
@@ -224,7 +228,8 @@ class Secondary(p.Machine):
                 self.apple.append(key)
             else:
                 self.trace.append((key, value))
-        vm.reg_write(PC, pc+4)
+        if not self.native_gic or key not in (VTR, *GIC):
+            vm.reg_write(PC, pc+4)
 
     def initialize_secondary(self):
         vm = self.vm

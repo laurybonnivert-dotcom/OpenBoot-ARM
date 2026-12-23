@@ -2,6 +2,25 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="psci-timer"></a>
+
+## Démarrage PSCI et interruptions périodiques en charge · 23 décembre 2026
+
+**158 contrôles ciblés réussis.** La régression reprend les [125 contrôles du profil minuteur](#hv-timer), 14 contrôles PSCI, 10 des secondaires, 7 de retrait et deux charges courtes. L’ancienne charge et le parcours avec minuteurs ont rendu la main au shell. La mesure de trois minutes a été lancée à part pour limiter les interférences.
+
+Le [test combiné](tests/test_psci_timer.py) réutilise la [construction du profil minuteur](BUILD.md#hv-timer-build). Relancer la construction du moteur `--timer` pour mettre à jour la boucle TCG, même si le dossier existe déjà. Renseigner la référence m1n1, l’arbre Mu assemblé, le FD UART et le dossier ACPI du profil t6040-lab. Lancer les deux commandes de test séparément des autres campagnes.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --timer
+OB_UC_EL2=timer python3 -B tests/test_psci_timer.py 5 "$ref" "$mu" "$fd" "$acpi"
+OB_UC_EL2=timer OB_LOAD_REST_MS=250 python3 -u -B tests/test_psci_timer.py 180 "$ref" "$mu" "$fd" "$acpi"
+```
+
+Le test accepte de 1 à 600 secondes. Le pilote de Mu traite le PPI 17 dès la boucle d’admission. Les onze secondaires exécutent les commandes SMP, entrent en EL1 et programment un minuteur local. Les interruptions du primaire déclenchent les mesures après le premier lot de chaque cœur. À chaque intervalle, le compteur de calcul et celui des interruptions doivent tous les deux augmenter sur chaque CPU. Le test vérifie les acquittements, les douze sommes, les états PSCI, les tables ACPI et le retour au shell.
+
+Le [rapport de charge](audit/psci-timer.md) détaille les 180 intervalles observés en 181,00 s et la limite du modèle des minuteurs. Les pauses de 250 ms concernent les onze secondaires. Dans `scripts/test-lab.sh`, fournir `OB_MU_PSCI_TIMER` et `OB_MU_UART`. La durée par défaut est de cinq secondes, réglable via `OB_LOAD_SECONDS`.
+
 <a name="hv-timer"></a>
 
 ## Minuteur autonome depuis hv_init · 23 décembre 2026

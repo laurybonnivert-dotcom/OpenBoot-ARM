@@ -3,21 +3,34 @@ import sys
 
 _profile = None
 _mixed = False
+_timer = False
+
+# Points PSCI et SMP déplacés dans le binaire t6040-timer épinglé.
+_TIMER = {
+    0x189e4: 0x18a08, 0x18afc: 0x18b20, 0x18c58: 0x18c7c,
+    0x1f9a8: 0x1fe58, 0x224d8: 0x22b90, 0x40088: 0x4091c, 0x46c6c: 0x480e8,
+    0x597b0: 0x5ac30, 0x597cc: 0x5ac50, 0x59800: 0x5ac84,
+    0x59820: 0x5acac, 0x5982c: 0x5acbc, 0x59834: 0x5acc4,
+    0x77c30: 0x790cc, 0x4ff98: 0x794d4, 0x77e60: 0x79578, 0x77ea4: 0x795bc,
+}
 
 
-def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=False):
+def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=False, timer=False):
     # Chaque lancement choisit son image avant de construire les tables de hooks.
-    global _profile, _mixed
+    global _profile, _mixed, _timer
     if _profile or 'mu_handoff' in sys.modules:
         raise RuntimeError('profil EL2 déjà chargé')
-    _mixed = mixed
-    if inflight or mixed:
+    _timer = timer
+    _mixed = mixed or timer
+    if inflight or _mixed:
         _profile = 'inflight'
     else:
         _profile = 'parallel' if parallel else 'quarantine' if quarantine else 'rendezvous'
 
 
 def init_callback(entry):
+    if _timer:
+        return 0x7939c
     return mixed_site(0x78340) if _profile == 'inflight' else entry
 
 
@@ -30,6 +43,10 @@ def mixed_site(pc):
 
 
 def site(offset):
+    if _timer and offset in _TIMER:
+        return _TIMER[offset]
+    if offset in (0x189e4, 0x18afc, 0x18c58):
+        return offset
     return mixed_site(_site(offset))
 
 

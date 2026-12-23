@@ -181,3 +181,7 @@ if [ -n "${OB_MU_HV_TIMER:-}" ]; then
     OB_UC_EL2=timer python3 -B tests/test_hv_timer.py "$OB_MU_HV_TIMER" "$tree" \
         "${OB_MU_UART:?OB_MU_HV_TIMER exige le FD UART}" "$out"
 fi
+if [ -n "${OB_MU_PSCI_TIMER:-}" ]; then
+    OB_UC_EL2=timer python3 -B tests/test_psci_timer.py "${OB_LOAD_SECONDS:-5}" \
+        "$OB_MU_PSCI_TIMER" "$tree" "${OB_MU_UART:?OB_MU_PSCI_TIMER exige le FD UART}" "$out"
+fi

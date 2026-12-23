@@ -79,7 +79,7 @@ class Init(Start):
         require(tuple(self.visits) == ORDER, 'ordre de hv_init')
         self.interval = u64(vm, TICK)
 
-    def check_psci(self):
+    def check_psci(self, *, all_on=False):
         vm = self.vm
         for ptr, expected in ((CLUSTERS, 3), (CORE_COUNT, 12)):
             require(vm.mem_read(ptr, 4) == struct.pack('<I', expected), 'taille topologie PSCI')
@@ -87,14 +87,15 @@ class Init(Start):
             require(struct.unpack('<qi', vm.mem_read(LOCKS+16*i, 12)) == (-1, 0), 'verrou PSCI')
             domain = struct.unpack('<IIIBBH', vm.mem_read(PARENTS+16*i, 16))
             expected = (0, 12, 0xffffffff, 0, 2, 0) if not i else (
-                (i-1)*4, 4, 0, 0 if i == 1 else 2, 1, i)
+                (i-1)*4, 4, 0, 0 if all_on or i == 1 else 2, 1, i)
             require(domain == expected, 'domaine PSCI')
         for i, affinity in enumerate(self.affinities):
             node = struct.unpack('<QI', vm.mem_read(CPU_NODES+128*i, 12))
             require(node == (affinity | 1 << 31, 1+i//4), 'MPIDR ou parent PSCI')
             data = struct.unpack('<8I', vm.mem_read(CORE_DATA+32*i, 32))
-            require(data == (int(i != 0), 3, 2 if i else 0, i, i//4, 0, affinity & 0xffff, i%4),
-                    'état initial du CPU PSCI')
+            offline = i != 0 and not all_on
+            require(data == (int(offline), 3, 2 if offline else 0, i, i//4, 0, affinity & 0xffff, i%4),
+                    f'état du CPU PSCI {i} {data[:3]}')
 
     def setup_hv(self):
         vm = self.vm
