@@ -45,7 +45,7 @@ Le [README de Windows-on-M1](https://github.com/paulsmir/windows-on-m1/tree/c507
 
 ## Relais logiciel d’une interruption de niveau · 23 décembre 2026
 
-Le [modèle C](../port/aic_relay.c) s’exécute uniquement dans le [banc ARM64](../tests/test_arm64.py). La paire AIC 601 et SPI 89 est fictive. Le banc donne à aic_ack une structure de version 3 et des décalages de registres synthétiques. Il applique à la table des pointeurs la seule relocation requise par aic_set_mask, vérifiée dans l’image épinglée. Aucune adresse physique du Mac n’est utilisée.
+Le premier essai du [modèle C](../port/aic_relay.c) s’exécute dans le [banc ARM64](../tests/test_arm64.py). La paire AIC 601 et SPI 89 est fictive. Le banc donne à aic_ack une structure de version 3 et des décalages de registres synthétiques. Il applique à la table des pointeurs la seule relocation requise par aic_set_mask, vérifiée dans l’image épinglée. Aucune adresse physique du Mac n’est utilisée.
 
 1. Le banc enregistre la route de niveau dans m1n1, lit un événement matériel simulé, vérifie les deux identifiants et masque la source dans la RAM émulée.
 2. Le modèle consulte la topologie de la MADT via ob_irouter_plan. Il réserve une boîte par SPI. Une demande en attente ne peut pas être remplacée. Seule la cible encore admissible peut la prendre. Les douze destinations sont testées, y compris les UID 8 à 11 correspondant aux emplacements hôtes 10 à 13.
@@ -55,3 +55,26 @@ Le [modèle C](../port/aic_relay.c) s’exécute uniquement dans le [banc ARM64]
 Le banc orchestre ces fonctions séparément. La lecture des registres libres reste constante entre sélection et écriture. La simulation suppose une gestion sérialisée par le destinataire, une route stable et une source de niveau masquée jusqu’à la fin. Elle ne modélise ni la livraison matérielle de l’IPI, ni la ligne VI, ni l’acquittement réel par Mu. Il reste à gérer les changements de route, une cible retirée définitivement, la concurrence sur les registres de liste et une nouvelle assertion pendant la livraison.
 
 Les [fonctions de routage](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/hv_irq_routes.c) et [aic.c](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/aic.c) sous MIT sont inchangés dans la branche 896c1cba. Le [vGIC de référence](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/hv_vgic.c) est sous BSD-2-Clause-Patent ou MIT. La branche de développement modifie le chemin de livraison. Les tests hv_vgic_diag des deux révisions sont rejoués séparément. Le [pilote Linux](https://github.com/torvalds/linux/blob/master/drivers/irqchip/irq-apple-aic.c) sert de comparaison pour les interruptions matérielles et les IPI. Aucun code de pilote ni dépendance supplémentaire n’est intégré.
+
+<a name="mu-relay"></a>
+
+## Du relais m1n1 au gestionnaire EFI · 23 décembre 2026
+
+Le [profil facultatif](../port/relay_vgic.patch) intègre le [relais](../port/relay_vgic.c) dans m1n1. Les numéros 601 et 89 sont fictifs. Le profil ne crée aucune liaison au démarrage. Le banc appelle ob_spi_bind pour une seule route de niveau, après vérification de la puce, de l’AIC, du distributeur, de l’affinité et des conflits de numéros.
+
+1. Mu charge la [sonde](../port/irq_probe.c) depuis le shell. Elle vérifie d’abord les tables ACPI puis enregistre un gestionnaire avec HardwareInterrupt. Le [banc](../tests/test_mu_relay.py) observe l’écriture d’activation dans le distributeur de Mu avant de produire un événement AIC.
+2. Le [moteur EL2](../tests/aic_controller.py) exécute hv_exc_irq et aic_ack de l’image relocalisée. Le relais masque 601, consulte IROUTER et réserve la demande. Sur le CPU 0, m1n1 écrit le registre de liste et calcule VI. Un événement de mauvais type, d’un autre die ou de numéro 89 sans route ne peut pas produire ce SPI.
+3. Quand VI est levée, le banc simule l’entrée IRQ EL1h. Le pilote GICv2 de Mu lit IAR puis le gestionnaire appelle EndOfInterrupt. Deux accès MMIO invoquent les fonctions IAR1 et EOIR1 du vGIC de m1n1. Le banc ne fournit pas la valeur 89 à la lecture. Il contrôle le résultat de m1n1 et observe l’écriture de Mu.
+4. Le relais réarme 601 après l’EOIR du bon CPU si le SPI reste activé et le CPU admissible. La sonde se désinscrit. Le témoin sans événement expire après une boucle bornée. Les deux exécutions reviennent au shell.
+
+### Ce que le banc reproduit
+
+Les deux images complètes s’exécutent dans deux machines distinctes. Mu démarre depuis le FD. Le banc appelle des fonctions du binaire m1n1 avec une structure AIC factice et un distributeur préparé en mémoire. Il simule les registres de liste, le masque de priorité, la ligne VI via une copie de HCR et le signal IPI. L’écriture directe de VI dans le HCR d’Unicorn a bloqué le premier essai. Les tests limitent désormais le temps d’exécution. Le minuteur de saisie du shell reste injecté séparément.
+
+La livraison distante vers le CPU invité 11 est testée séparément en EL2. Le banc observe la demande d’IPI vers l’emplacement 13 puis appelle le drainage sur cet emplacement. Une cible retirée laisse la source masquée. La réaffectation, une nouvelle assertion physique pendant le masquage, les courses entre plusieurs producteurs et la livraison sans pont depuis hv_start restent à vérifier. Aucun essai physique.
+
+### Sources et reproductibilité
+
+Les douze références amont ont été contrôlées. Le profil garde [57541fa9](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73), artwork 80d14f8b et rust-fatfs 4eccb50d. La [branche de travail amont](https://github.com/paulsmir/m1n1_windows/compare/57541fa9930776f68beefdf5470b7ac2a25faf73...896c1cba5723694f5f20952a03e8a2bed79a55ca) modifie notamment la sélection des registres libres. Ici le relais garde l’indice sélectionné jusqu’à l’écriture locale. Les fonctions AIC et de routage restent celles de la référence MIT. Le vGIC conserve son en-tête BSD-2-Clause-Patent ou MIT.
+
+Le [pilote GICv2 EDK II](https://github.com/tianocore/edk2/blob/master/ArmPkg/Drivers/ArmGicDxe/GicV2/ArmGicV2Dxe.c) et la [documentation Asahi](https://github.com/AsahiLinux/docs/blob/main/docs/hw/soc/aic.md) servent de comparaison. La sonde utilise l’en-tête HardwareInterrupt de EmbeddedPkg fourni avec Mu de laboratoire (BSD-2-Clause-Patent). Aucune nouvelle dépendance à télécharger pour les [essais](../TESTS.md#aic-relay).

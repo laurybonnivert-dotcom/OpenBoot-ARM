@@ -2,6 +2,28 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="aic-relay"></a>
+
+## Relais m1n1 vers Mu · 23 décembre 2026
+
+**82 contrôles ciblés réussis.** Cette campagne reprend 71 contrôles et ajoute les 11 essais du relais. Le total de 123 ci-dessous correspond à une autre sélection. Les campagnes se recoupent.
+
+| Groupe | Nombre | Résultat |
+|---|---:|---|
+| Régressions | 71 | 9 contrôles locaux, 5 amont IRQ, 22 ARM64, 14 de quarantaine mixte et 21 de concurrence PSCI sur le profil inflight. |
+| [m1n1 en EL2](tests/test_aic_controller.py) | 9 | Liaison, collision de numéros, priorité, saturation, ordre des EOIR, doublon, IPI différée, cible retirée, quarantaine. |
+| [Mu complet](tests/test_mu_relay.py) | 2 | Une activation et une désactivation du SPI dans chaque essai. Avec IRQ, un seul couple IAR/EOIR pour 89. Sans IRQ, expiration EFI attendue. Retour au shell dans les deux cas. |
+
+Après [compilation du profil](BUILD.md#relay-build), remplacer les trois variables par le dossier de référence, l’arbre Mu assemblé et le FD de laboratoire UART. Les tests vérifient les empreintes des images avant exécution.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=1 python3 -B tests/test_aic_controller.py "$ref" -v
+OB_UC_EL2=1 python3 -B tests/test_mu_relay.py "$ref" "$mu" "$fd"
+```
+
+Dans scripts/test-lab.sh, OB_MU_AIC_RELAY sélectionne le répertoire du nouveau profil. OB_MU_UART active aussi les deux essais Mu avec les prérequis habituels. Le [banc](audit/interrupts.md#mu-relay) reste assisté. La charge longue et la suite intégrale ne font pas partie de cette sélection.
+
 <a name="rv-mixed"></a>
 
 ## Rendez-vous pendant le calcul et relais logiciel · 23 décembre 2026

@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · interruption de niveau reçue par Mu
+
+Le profil facultatif OB_AIC_RELAY intègre le relais au vGIC de m1n1. Il réserve le registre de liste sélectionné, conserve la demande en cas de saturation et limite le démasquage au bon EOIR. Ajout de la sonde EFI et du témoin sans événement. [82 contrôles ciblés](TESTS.md#aic-relay) réussis. Aucune modification du démarrage du Mac.
+
 ## 23 décembre · rendez-vous sous charge et relais AICv3
 
 Ajout du profil facultatif OB_RV_MIXED pour les absents en états COMMITTED et STOP_REQUESTED. Essai prolongé avec Mu en émulation puis trois blocages injectés. Ajout du modèle ARM64 de relais d’une interruption de niveau et du suivi de la fin d’interruption. Les [123 scénarios ciblés](TESTS.md#rv-mixed) incluent onze cas nouveaux. Aucun déploiement matériel.

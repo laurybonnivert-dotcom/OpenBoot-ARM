@@ -1,0 +1,78 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -770,2 +770,8 @@
+            __atomic_load_n(&ob_gates[cpu], __ATOMIC_ACQUIRE) == OB_COMMITTED;
++}
++
++bool ob_spi_online(int cpu)
++{
++    return ob_switchable(cpu) &&
++           !__atomic_load_n(&hv_guest_quarantine_active, __ATOMIC_ACQUIRE);
+ }
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -30,2 +30,3 @@
+ #include "aic_regs.h"
++#include "relay_vgic.h"
+ #include "adt.h"
+@@ -273,2 +274,3 @@
+     hv_vgic3_drain_sgi_mask(pending_sgis);
++    ob_spi_drain();
+ #else
+@@ -308,2 +310,3 @@
+     }
++    ob_spi_drain();
+ }
+@@ -2266,2 +2269,4 @@
+     u32 reason = aic_ack();
++    if (ob_spi_source(reason))
++        return;
+     int irq = FIELD_GET(AIC_EVENT_NUM, reason);
+@@ -2283,3 +2288,3 @@
+                     const struct hv_irq_route *route = hv_irq_route_from_vintid(intd);
+-                    if (route && HV_IRQ_PACE_UNMASK_NOW(route, intd))
++                    if (route && !ob_spi_bound(intd) && HV_IRQ_PACE_UNMASK_NOW(route, intd))
+                         aic_set_mask(route->hw_irq, false);
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -22,2 +22,3 @@
+ #include "topology.h"
++#include "relay_vgic.h"
+ #include "hv_runtime_diag.h"
+@@ -668,3 +669,4 @@
+                         }
+-                        aic_set_mask(route->hw_irq, false);
++                        if (ob_spi_can_enable(irq_num))
++                            aic_set_mask(route->hw_irq, false);
+                         u32 transition = __atomic_add_fetch(&irq_route_transition_count, 1,
+@@ -2120,3 +2122,4 @@
+
+-void hv_vgic3_inject_irq(u32 vintid, u8 priority, bool active, bool pending, bool hw_status, u64 hw_irq){
++static void ob_inject_lr(int free_lr, u32 vintid, u8 priority, bool active, bool pending, bool hw_status, u64 hw_irq)
++{
+     u64 val = 0;
+@@ -2140,3 +2143,2 @@
+     u64 elrsr = mrs(ICH_ELRSR_EL2);
+-    int free_lr = hv_vgic3_get_free_lr();
+     hv_vgic3_write_lr(free_lr, val);
+@@ -2161,2 +2163,7 @@
+ //
++void hv_vgic3_inject_irq(u32 vintid, u8 priority, bool active, bool pending, bool hw_status, u64 hw_irq)
++{
++    ob_inject_lr(hv_vgic3_get_free_lr(), vintid, priority, active, pending, hw_status, hw_irq);
++}
++
+ // Decide whether the virtual IRQ line should be raised, honouring the guest's priority
+@@ -2327,3 +2334,6 @@
+     bool enabled = distributor->gicd_interrupt_set_enable_regs[intd / 32] & BIT(intd % 32);
+-    if (hv_irq_route_level_eoi_target(intd, enabled, &hw_irq) &&
++    if (ob_spi_bound(intd)) {
++        if (trace_lr >= 0)
++            ob_spi_end(intd, enabled);
++    } else if (hv_irq_route_level_eoi_target(intd, enabled, &hw_irq) &&
+         HV_IRQ_PACE_UNMASK_NOW(hv_irq_route_from_vintid(intd), intd))
+@@ -2490 +2500,4 @@
+ #include "topology.c"
++#include "irouter.c"
++#include "aic_relay.c"
++#include "relay_vgic.c"

@@ -75,6 +75,12 @@ if [ "${OB_RV_MIXED:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/rv_mixed.patch
     tag="$tag-mixed"
 fi
+if [ "${OB_AIC_RELAY:-0}" = 1 ]; then
+    test "${OB_RV_MIXED:-0}" = 1 || { echo "OB_AIC_RELAY exige OB_RV_MIXED=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/relay_vgic.patch
+    cp port/irouter.[ch] port/aic_relay.[ch] port/relay_vgic.[ch] "$out/m1n1_windows/src/"
+    tag="$tag-relay"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"
