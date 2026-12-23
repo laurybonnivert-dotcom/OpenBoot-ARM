@@ -1,6 +1,6 @@
 # Tests d’OpenBoot ARM
 
-La [suite avec les onze entrées et le primaire actif](#active-mu) compte 270 contrôles au 22 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
+La [suite avec arrêt et charge](#halt-mu) compte 282 contrôles au 23 décembre 2026. Les résultats des étapes précédentes se recouvrent et ne s’additionnent pas.
 
 ## Tests du 21 décembre 2026
 
@@ -380,3 +380,32 @@ Pour la suite complète, reprendre la [commande du témoin SMP](#smp-recovery) e
 - Le scénario race vérifie la confirmation entre le résultat de la consultation et la lecture de la page. La sonde effectue 51 appels SMC, contre 50 pour chacun des quatre autres scénarios. Le [rapport](audit/mu-active.md) précise les états observés, le rôle de l’horloge simulée et les limites.
 
 Le total de **270 contrôles** comprend 237 tests unitaires ou d’intégration, neuf scénarios QEMU et vingt-quatre démarrages de Mu. Les répétitions ne sont pas cumulées.
+
+<a name="halt-mu"></a>
+
+## Arrêt après autorisation et charge EL1h · 22 décembre 2026
+
+Reprendre la [suite avec le primaire actif](#active-mu) en ajoutant `export OB_MU_HALT=build/ref.vprUmN` avant le lancement. Le script exige les profils témoins. Par défaut, la charge dure cinq secondes et chaque moteur secondaire attend 250 ms entre deux tranches de calcul. La durée de repos est configurable de 0 à 500 ms avec `OB_LOAD_REST_MS`. La mesure longue utilise `OB_LOAD_SECONDS=180` et `OB_LOAD_REST_MS=0`. Cette configuration sollicite fortement le processeur hôte et peut accélérer les ventilateurs. Pour la reproduire, lancer les contrôles ciblés ci-dessous en adaptant les chemins des constructions locales.
+
+```sh
+(
+    set -e
+    . scripts/env.sh
+    export OB_UC_EL2=1
+    ref=build/ref.vprUmN
+    (cd "$ref/m1n1_windows/build" && shasum -a 256 -c ../../../../audit/t6040-halt.sha256)
+    python3 -B tests/test_mu_retire.py "$ref" -v
+    set -- "$ref" build/mu.anrejl4x build/mu-profile.x7xmff6l/J614s-lab.fd build/t6040-acpi.EP8tSw
+    for mode in publishing silent unconfirmed; do
+        python3 -B tests/test_mu_halt.py "$mode" "$@"
+    done
+    OB_LOAD_REST_MS=0 python3 -B tests/test_mu_load.py 180 "$@"
+    python3 -B tests/test_mu_stall.py "$@"
+)
+```
+
+Les [sept tests directs](tests/test_mu_retire.py) incluent deux rendez-vous, avec et sans retour du secondaire. Le second s’arrête au diagnostic de panique. Les [trois démarrages en panne](tests/test_mu_halt.py) vérifient le masque, les pages, les affinités et le retour au shell. Le [quatrième démarrage](tests/test_mu_load.py) vérifie les calculs et la progression des douze moteurs. Le [rapport de charge](audit/mu-halt.md) détaille les mesures et la simulation des interruptions.
+
+Au premier essai court, Unicorn a levé une exception à la sortie du calcul. Le banc arrête désormais chaque moteur secondaire par un point d’arrêt explicite sur WFE et vérifie l’instruction. La première suite de régression exécutée en même temps que la charge de trois minutes a dépassé le délai de cinq secondes dans le scénario témoin `admitted`. Le CPU 1 n’a pas observé le compteur du primaire avancer à temps. Lancer les deux campagnes séparément pour limiter les interférences de l’hôte.
+
+Le 23 décembre, la suite complète a réussi en une passe avec les pauses de 250 ms et une consigne de cinq secondes. Le calcul à douze cœurs a duré 5,19 s. Le [contre-test](tests/test_mu_stall.py) a identifié le seul CPU 11 à 2,08 s depuis le début de la mesure. L’arrêt du banc à ce diagnostic est le résultat attendu. Le total de **282 contrôles** comprend 244 tests unitaires ou d’intégration, neuf scénarios QEMU, 28 démarrages Mu et cette contre-épreuve. La charge longue du 22 décembre et les répétitions sont exclues du décompte.

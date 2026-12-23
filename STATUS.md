@@ -1,6 +1,6 @@
-# OpenBoot ARM · 22 décembre 2026
+# OpenBoot ARM · 23 décembre 2026
 
-v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 270 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
+v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 282 contrôles réussis avec le transfert assisté depuis hv_init. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 
 Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la définition UART. Le code Windows reste adapté au J313. Le prototype ne permet pas de lancer Windows sur le Mac. Aucun réglage de sécurité ou de démarrage modifié.
 
@@ -127,3 +127,7 @@ Le [profil t6040-pending](audit/mu-pending.md) surveille la période entre la r�
 ## Onze secondaires et CPU 0 actif
 
 Avec [t6040-active](audit/mu-active.md), chacun des onze moteurs secondaires voit le compteur du CPU 0 avancer pendant le lancement. La sonde UEFI confirme onze écritures en EL1h. Sur les essais en panne, dix secondaires répondent et Mu retrouve le shell. Une expiration avant autorisation finale isole le CPU 11 en EL2. Après autorisation, Mu conserve sa page même si PSCI indique encore ON_PENDING. La reprise tardive et la confirmation entre deux lectures sont vérifiées. Les [270 contrôles](TESTS.md#active-mu) restent des essais hors matériel. Les IRQ, les caches et l’arrêt confirmé d’un cœur autorisé qui ne répond plus restent ouverts.
+
+## 23 décembre · retrait et charge
+
+Le profil [t6040-halt](audit/mu-halt.md) est compilé deux fois à l’identique. La cible confirme son retrait en EL2. Sans réponse, Mu retrouve le shell et conserve la page. Un rendez-vous obligatoire qui échoue atteint encore le diagnostic de panique. La [suite complète](TESTS.md#halt-mu) passe avec les pauses de 250 ms, y compris les scénarios admitted et race. Le contre-test détecte le blocage du CPU 11 alors que les onze autres progressent. La charge continue de 180,39 s a été mesurée séparément le 22 décembre.
