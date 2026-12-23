@@ -147,3 +147,11 @@ Le profil t6040-pending vérifie le délai lors du tick, des SMC et de l’arriv
 ## 22 décembre · onze entrées avec le primaire actif et contrôle après admission
 
 Ajout du profil t6040-active, d’une seconde échéance et du contrôle final dans hv_enter_guest. Le CPU 0 poursuit la sonde Mu pendant le démarrage des onze secondaires. La sonde distingue une cible isolée, une publication PSCI retardée et une écriture EL1h manquante. Elle relit l’état si la confirmation arrive entre deux lectures. Huit tests directs et cinq démarrages portent le [total à 270 contrôles](TESTS.md#active-mu).
+
+## 22 décembre · arrêt après autorisation et charge prolongée
+
+Ajout local du [profil t6040-halt](audit/mu-halt.md). La sonde distingue un retrait confirmé d’une absence de réponse. Les douze moteurs ont progressé sur 168 intervalles. La régression est en pause et le contre-test sous charge reste à exécuter.
+
+## 23 décembre · régression multicœur
+
+Les [282 contrôles](TESTS.md#halt-mu) passent. Le banc détecte le CPU 11 figé en cours de calcul. Les essais courants espacent les tranches de travail des secondaires pour limiter la charge du Mac.

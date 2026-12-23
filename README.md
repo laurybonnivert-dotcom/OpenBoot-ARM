@@ -2,7 +2,7 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**22 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · 270 contrôles réussis en laboratoire**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [282 contrôles réussis en laboratoire](TESTS.md#halt-mu)**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -10,7 +10,9 @@ Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Un
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
-**Les onze secondaires démarrent en parallèle pendant que le CPU 0 reste actif dans Mu.** Le [profil t6040-active](audit/mu-active.md) vérifie que chaque secondaire voit avancer le compteur du primaire. Les onze entrent en EL1h et écrivent chacun sur leur page. En cas de blocage après admission, m1n1 peut encore isoler la cible avant l’autorisation finale. Au-delà, Mu signale la confirmation manquante et garde la page pour une éventuelle reprise.
+**Les douze cœurs émulés ont calculé ensemble pendant 180,39 secondes.** Après le [démarrage parallèle des onze secondaires](audit/mu-active.md), le CPU 0 reste actif dans Mu. Les douze compteurs avancent sur les 168 intervalles mesurés et les douze résultats sont exacts. Le shell reprend après la charge.
+
+Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d’un secondaire déjà autorisé. Seul le cœur visé peut confirmer son retrait en EL2. S’il ne revient pas, Mu signale l’absence de confirmation. Sa page et sa pile restent réservées dans tous les cas.
 
 ## État actuel
 
@@ -48,7 +50,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
 | [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et suivre une IRQ du contrôleur à Mu. |
-| [Blocage après autorisation finale](audit/mu-active.md) | La cible peut rester dans le masque avec ON_PENDING ou être ON sans écrire. La sonde retrouve le shell dans les deux cas. | Confirmer l’arrêt avant de retirer la cible ou de réutiliser sa page. Vérifier les rendez-vous de m1n1 si le cœur ne reprend jamais. |
+| [Cœur sans retour en EL2](audit/mu-halt.md) | Le shell reprend, mais un rendez-vous obligatoire avec une cible toujours absente atteint le chemin de panique de m1n1. | Déterminer comment abandonner l’opération avant toute modification partagée. Conserver le bit du cœur absent et ses réservations. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
@@ -57,7 +59,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 ## Prochaines étapes techniques
 
-1. **Vérifier la progression après l’entrée.** Exécuter une charge durable sur les douze cœurs, tester les appels PSCI concurrents et mesurer les délais avec un minuteur indépendant.
+1. **Tester les pannes pendant la charge.** Après détection du blocage du CPU 11 par le banc, faire réagir Mu pendant le calcul. Exercer des appels PSCI concurrents et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier sur plusieurs cœurs les invalidations du TLB, la libération du verrou et la quarantaine en cas d’échec.
 3. **Automatiser les interruptions.** Brancher le minuteur émulé sur le contrôleur virtuel, tester la reprise de la console après une commande invalide et vérifier le routage multicœur.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
@@ -70,7 +72,7 @@ Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hô
 sh scripts/test.sh
 ```
 
-La [dernière suite complète](TESTS.md#active-mu) compte **237 tests unitaires ou d’intégration, 9 scénarios QEMU et 24 démarrages de Mu**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#active-mu) avec `OB_MU_RETRY=1`, `OB_MU_STOP`, `OB_MU_SMP`, `OB_MU_PENDING`, `OB_MU_ACTIVE` et `OB_QEMU=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
+La [dernière suite complète](TESTS.md#halt-mu) compte **244 tests unitaires ou d’intégration, 9 scénarios QEMU, 28 démarrages de Mu et un essai de blocage en cours de calcul**. Pour la reproduire, préparer les images avec [BUILD.md](BUILD.md), reconstruire la variante Unicorn avec `sh scripts/build-emulator.sh --el2`, puis suivre la [procédure du profil compilé](TESTS.md#halt-mu) avec `OB_MU_RETRY=1`, `OB_MU_STOP`, `OB_MU_SMP`, `OB_MU_PENDING`, `OB_MU_ACTIVE`, `OB_MU_HALT` et `OB_QEMU=1`. Les chemins de compilation sont propres au banc. Les images et journaux de VM sont exclus de Git.
 
 ## Références et suivi
 
