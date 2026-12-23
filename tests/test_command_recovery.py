@@ -28,7 +28,8 @@ CASES = {
     'normal': (0, ()), 'single': (1, ()), 'dual': (2, (1,)),
     'late': (2, (1,)), 'timer': (2, (1,)), 'arbiter': (0, (2,)),
     'triple': (3, (1, 2)), 'before': (3, (1,)), 'after': (2, (1,)),
-    'stack': (2, (1,)),
+    'stack': (2, (1,)), 'lost': (3, (1,)), 'loststack': (3, (1,)),
+    'revoked': (3, (1,)), 'race': (2, (1,)), 'committed': (2, (1,)),
 }
 
 
@@ -40,7 +41,10 @@ class Candidate(Backup):
 
     def advance_timer(self, client):
         if self.cpu not in client.fault_cpus or self.cpu in client.stopped:
-            return super().advance_timer(client)
+            active = super().advance_timer(client)
+            if self.cpu == 2 and client.halted is not None:
+                return False
+            return active
         # Chaque moteur ciblé a son verrou de tranche. Le primaire ne les
         # prend que s’ils sont déjà tous disponibles au même demi-lot.
         with client.slices[self.cpu]:
@@ -101,6 +105,12 @@ class SumCommand(Failover):
         self.atomic = threading.Lock()
         self.claims = []
         self.claimed = threading.Event()
+        self.resumed = threading.Event()
+        self.revoking = threading.Event()
+        self.sealed = threading.Event()
+        self.halted = None
+        self.commits = []
+        self.moves = []
         self.hold = None
 
     def workers(self):
@@ -119,13 +129,59 @@ class SumCommand(Failover):
         vm.hook_add(uni.UC_HOOK_CODE, self.before_claim, cpu, begin=pc, end=pc)
         vm.hook_add(uni.UC_HOOK_CODE, self.after_claim, cpu, begin=pc+4, end=pc+4)
 
-        if cpu == 2 and self.scenario == 'stack':
-            restore = self.pages[0]+512
-            code = bytes(vm.mem_read(restore, 512))
+        restore = self.pages[0]+512
+        code = bytes(vm.mem_read(restore, 512))
+        commit = bytes.fromhex('07fef1c8')  # CASAL X17, X7, [X16]
+        require(code.count(commit) == 1, 'validation de pile introuvable')
+        pc = restore+code.index(commit)
+        vm.hook_add(uni.UC_HOOK_CODE, self.before_commit, cpu, begin=pc, end=pc)
+        vm.hook_add(uni.UC_HOOK_CODE, self.after_commit, cpu, begin=pc+4, end=pc+4)
+        lock = self.pages[4]+3104
+        vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.observe_lock, cpu, begin=lock, end=lock)
+        if cpu == 2 and self.scenario in ('stack', 'loststack', 'revoked'):
+            if self.scenario == 'revoked':
+                park = restore+code.index(bytes.fromhex('5f2003d5'))
+                vm.hook_add(uni.UC_HOOK_CODE, self.halt, cpu, begin=park, end=park)
             switch = bytes.fromhex('5f010091')  # MOV SP, X10
             require(code.count(switch) == 1, 'changement de pile introuvable')
             resumed = restore+code.index(switch)+4
             vm.hook_add(uni.UC_HOOK_CODE, self.pause_stack, begin=resumed, end=resumed)
+
+    def observe_lock(self, vm, access, addr, size, value, cpu):
+        require(size == 8, 'largeur du verrou')
+        self.moves.append((cpu, value))
+
+    def before_commit(self, vm, pc, size, cpu):
+        require(vm.reg_read(arm.UC_ARM64_REG_X17) == 17+cpu and
+                vm.reg_read(arm.UC_ARM64_REG_X7) == cpu+1 and
+                vm.reg_read(arm.UC_ARM64_REG_X16) == self.pages[0]+144, 'validation invalide')
+        if cpu == 2 and self.scenario == 'race':
+            # Laisser le CPU 3 atteindre sa tentative de révocation, puis
+            # faire gagner la validation du CPU 2 à une instruction près.
+            self.hold = self.work(vm)
+            require(self.revoking.wait(6), 'aucune tentative de révocation')
+        require(self.atomic.acquire(timeout=3), 'validation bloquée')
+
+    def after_commit(self, vm, pc, size, cpu):
+        try:
+            old = vm.reg_read(arm.UC_ARM64_REG_X17)
+            self.commits.append((cpu, old))
+            require(u64(vm, self.pages[0]+144) == (cpu+1 if old == 17+cpu else old),
+                    'validation incohérente')
+        finally:
+            self.atomic.release()
+        if cpu == 2 and self.scenario == 'race':
+            self.sealed.set()
+        if cpu == 2 and self.scenario == 'committed':
+            self.hold = self.work(vm)
+            require(not self.abort.wait(4.1) and u64(vm, self.pages[0]+144) == 3,
+                    'propriétaire validé révoqué')
+            self.check_pause(vm)
+
+    def halt(self, vm, pc, size, cpu):
+        require(cpu == 2 and self.halted is None, 'arrêt inattendu')
+        self.halted = (pc, self.cores[cpu].counter.total)
+        vm.emu_stop()
 
     def pause_stack(self, vm, pc, size, data):
         primary = self.pages[0]
@@ -133,10 +189,24 @@ class SumCommand(Failover):
         require(sp == u64(vm, primary+3520+104) and sp % 16 == 0 and
                 vm.reg_read(PS) & 0x3cf == 0x3c5 and not vm.cpr_read(*timer.CTL),
                 'pile ou masque de restauration incorrect')
-        frame = bytes(vm.mem_read(sp, 128))
         self.hold = self.work(vm)
+        require(u64(vm, primary+144) == 19, 'pile non attribuée au CPU 2')
+        if self.scenario == 'loststack':
+            self.halt(vm, pc, size, 2)
+            return
+        if self.scenario == 'revoked':
+            # Reprendre après la sortie de la commande, quand le CPU 3 utilise
+            # déjà la pile. Aucune lecture ou écriture sur cette pile ne passe.
+            def forbidden(*args):
+                raise AssertionError('ancien propriétaire sur la pile de Mu')
+            vm.hook_add(uni.UC_HOOK_MEM_READ | uni.UC_HOOK_MEM_WRITE, forbidden,
+                        begin=sp-4096, end=sp+4095)
+            require(self.resumed.wait(10), 'absence de relève après changement de pile')
+            self.check_pause(vm)
+            return
+        frame = bytes(vm.mem_read(sp, 128))
         require(not self.abort.wait(2.1), 'arrêt pendant la restauration')
-        require(u64(vm, primary+144) == 3 and vm.mem_read(sp, 128) == frame and
+        require(u64(vm, primary+144) == 19 and vm.mem_read(sp, 128) == frame and
                 not self.prompts and END not in self.tx, 'pile ou console modifiée')
         self.check_pause(vm)
         print('Pile restaurée, 128 octets inchangés pendant 2,1 s')
@@ -146,13 +216,22 @@ class SumCommand(Failover):
                 'travailleur arrêté pendant la suspension du CPU 2')
 
     def before_claim(self, vm, pc, size, cpu):
-        require(vm.reg_read(arm.UC_ARM64_REG_X17) == 0 and
-                vm.reg_read(arm.UC_ARM64_REG_X13) == cpu+1 and
+        expected = 19 if cpu == 3 and self.scenario in ('lost', 'loststack', 'revoked', 'race') else 0
+        require(vm.reg_read(arm.UC_ARM64_REG_X17) == expected and
+                vm.reg_read(arm.UC_ARM64_REG_X13) == cpu+17 and
                 vm.reg_read(arm.UC_ARM64_REG_X16) == self.pages[0]+144, 'opérandes CASAL')
         if cpu:
             now = vm.cpr_read(3, 3, 14, 0, 1)
-            require(now-u64(vm, self.pages[cpu]+208) >= (cpu+1)*self.clock.hz,
-                    'candidature prématurée')
+            if expected:
+                require(now-u64(vm, self.pages[cpu]+3096) >= 3*self.clock.hz,
+                        'révocation prématurée')
+                self.check_pause(vm)
+                if self.scenario == 'race':
+                    self.revoking.set()
+                    require(self.sealed.wait(2), 'validation concurrente absente')
+            else:
+                require(now-u64(vm, self.pages[cpu]+208) >= (cpu+1)*self.clock.hz,
+                        'candidature prématurée')
         if cpu == 2 and self.scenario == 'before':
             require(not self.claimed.is_set(), 'CPU 2 déjà dépassé')
             self.hold = self.work(vm)
@@ -163,15 +242,21 @@ class SumCommand(Failover):
         previous = vm.reg_read(arm.UC_ARM64_REG_X17)
         try:
             self.claims.append((cpu, previous))
-            require(u64(vm, self.pages[0]+144) == (previous or cpu+1), 'CASAL incohérent')
+            expected = vm.reg_read(arm.UC_ARM64_REG_X14)
+            require(u64(vm, self.pages[0]+144) == (cpu+17 if previous == expected else previous),
+                    'CASAL incohérent')
         finally:
             self.atomic.release()
         if not previous:
             self.claimed.set()
+        if cpu == 2 and self.scenario == 'lost':
+            self.hold = self.work(vm)
+            self.halt(vm, pc, size, cpu)
+            return
         if cpu == 2 and self.scenario == 'after':
             self.hold = self.work(vm)
             require(not self.abort.wait(2.1), 'arrêt pendant le transfert')
-            require(u64(vm, self.pages[0]+144) == 3, 'pile réattribuée')
+            require(u64(vm, self.pages[0]+144) == 19, 'pile réattribuée')
         if cpu == 2 and self.hold is not None:
             self.check_pause(vm)
 
@@ -191,6 +276,7 @@ class SumCommand(Failover):
         if self.tx.endswith(BEGIN):
             require(vm is self.vm and self.consumed == self.prefix, 'lancement hors primaire')
         if self.tx.endswith(PROMPT):
+            self.resumed.set()
             print('Invite', self.prompts, 'à', round(time.monotonic()-self.start_freeze, 3),
                   's, octets consommés', len(self.consumed))
         if self.tx.endswith(END):
@@ -215,6 +301,11 @@ class SumCommand(Failover):
         if self.samples < 2 or self.triggered:
             return
         page = self.pages[0]
+        lock = self.pages[4]+3104
+        require(u64(vm, lock) == 1 and u64(vm, lock+8) == (1 << 64)-1 and
+                not u64(vm, lock+16) and u64(vm, lock+24) and not u64(vm, lock+40),
+                'section critique ou refus du lecteur absent')
+        self.refusals = u64(vm, lock+24)
         self.done = u64(vm, page+136)
         n = self.done*SIZE
         require(0 < self.done < BATCHES and u64(vm, page+3072+8*(self.done & 1)) == total(n)
@@ -262,6 +353,25 @@ class SumCommand(Failover):
             return True
         return super().participating(cpu)
 
+    def verify_active(self):
+        super().verify_active()
+        commits = [(self.owner, self.owner+17)]
+        if self.scenario == 'revoked':
+            commits.append((2, 4))
+        require(self.commits == commits, f'validation de pile {self.commits}')
+        if self.scenario in ('lost', 'loststack', 'revoked'):
+            c = self.cores[2]
+            require(self.halted == (c.vm.reg_read(PC), c.counter.total), 'CPU 2 encore actif')
+            if self.scenario == 'revoked':
+                require(not c.vm.cpr_read(*timer.CTL), 'minuteur du perdant actif')
+        record = self.pages[4]+3104
+        lock, value, writer, misses, observed, source = struct.unpack('<6Q', self.vm.mem_read(record, 48))
+        require(self.moves == [(0, 1), (self.owner, self.owner+1), (self.owner, 0)],
+                f'transfert de verrou {self.moves}')
+        require(not lock and misses > self.refusals and value == observed == total(BATCHES*SIZE) and
+                writer == source == self.owner+1, 'lecture sous verrou incorrecte')
+        print('Validation', self.commits, 'verrou', self.moves, 'refus CPU 4', misses)
+
     def verify_return(self):
         TimedLoad.verify_return(self)
         done = self.done if self.owner else BATCHES
@@ -271,9 +381,17 @@ class SumCommand(Failover):
                 and self.consumed.count(self.prefix) == 1, 'commande rejouée ou somme incorrecte')
         expected = [(self.owner, 0)]
         if self.scenario == 'before':
-            expected.append((2, 4))
+            # Le perdant peut revoir la réservation ou la validation.
+            require(len(self.claims) == 2 and self.claims[1] in ((2, 20), (2, 4)),
+                    'retour du perdant')
+            expected.append(self.claims[1])
+        if self.scenario in ('lost', 'loststack', 'revoked'):
+            expected = [(2, 0), (3, 19)]
+        if self.scenario == 'race':
+            expected = [(2, 0), (3, 3)]
         require(self.claims == expected, f'réservations inattendues {self.claims}')
-        require((self.hold is not None) == (self.scenario in ('before', 'after', 'stack')),
+        paused = ('before', 'after', 'stack', 'lost', 'loststack', 'revoked', 'race', 'committed')
+        require((self.hold is not None) == (self.scenario in paused),
                 'suspension du transfert manquée')
         print('CASAL (CPU, valeur précédente)', self.claims)
         if self.fault_cpus:

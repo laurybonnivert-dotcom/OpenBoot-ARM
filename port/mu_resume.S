@@ -1,5 +1,5 @@
 /* Inclus dans la page privée EL1 de la sonde J614s.
- * Décision unique en +144. Le CPU 0 et son arbitre doivent passer ici
+ * Décision en +144. Le CPU 0 et ses remplaçants doivent passer ici
  * avant de toucher de nouveau à la pile ou au code déchargeable de Mu. */
     .arch_extension fp
     .space 512-256-(.-ObTimerStart)
@@ -8,8 +8,14 @@
     isb
     add x9, x0, #144
     ldar x9, [x9]
+#ifdef OB_COMMAND
+    add x13, x7, #16
+    cmp x9, x13
+    b.ne .Lrevoked
+#else
     cmp x9, x7
     b.ne .Lpark_old
+#endif
     add x9, x0, #3520
     ldp x10, x11, [x9, #112]
     msr mair_el1, x10
@@ -41,6 +47,16 @@
     ldp d12, d13, [x9, #224]
     ldp d14, d15, [x9, #240]
     ldr x10, [x9, #176]
+#ifdef OB_COMMAND
+    // SP est rétabli mais n’a jamais été déréférencé. Les interruptions
+    // restent masquées. La révocation et la validation ont la même cible.
+    .arch_extension lse
+    add x16, x0, #144
+    mov x17, x13
+    casal x17, x7, [x16]
+    cmp x17, x13
+    b.ne .Lrevoked
+#endif
     mov x0, x7
     // Restaurer la cadence de Mu (100 Hz) avec une nouvelle échéance.
     mrs x11, cntfrq_el0
@@ -52,6 +68,11 @@
     isb
     msr daif, x10
     ret
+#ifdef OB_COMMAND
+.Lrevoked:
+    cmp x7, #1
+    b.ne .Lpark_wait
+#endif
 .Lpark_old:
     mov x9, #1
     str x9, [x0, #248]

@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · propriétaire perdu après chargement de SP
+
+En émulation, le [CPU 3 reprend la commande et son verrou](audit/lock-recovery.md) si le CPU 2 se fige après attribution de la pile mais avant sa validation finale. Le retour tardif du CPU 2 aboutit à WFE sans utilisation de cette pile. La perte permanente après validation finale reste ouverte.
+
 ## 23 décembre · suppression de l’arbitre fixe
 
-Le CPU 0 peut terminer seul et trois secondaires peuvent se porter candidats. Le [test de triple panne](audit/arbiter.md) a rendu l’invite sur le CPU 3. Un CPU 2 retardé avant la réservation a perdu la course sans reprendre la pile. Les pauses de 2,1 s après la réservation et après le changement de pile ont laissé le CPU 2 propriétaire. Les [62 contrôles ciblés](TESTS.md#command-recovery) ont réussi. Il faut encore traiter une perte définitive à cet endroit.
+Le CPU 0 peut terminer seul et trois secondaires peuvent se porter candidats. Le [test de triple panne](audit/arbiter.md) a rendu l’invite sur le CPU 3. Un CPU 2 retardé avant la réservation a perdu la course sans reprendre la pile. Les pauses de 2,1 s après la réservation et après le changement de pile ont laissé le CPU 2 propriétaire. Les [62 contrôles ciblés](TESTS.md#command-recovery) ont réussi. La version suivante couvre cette perte avant validation finale.
 
 ## 23 décembre · double panne pendant une commande
 

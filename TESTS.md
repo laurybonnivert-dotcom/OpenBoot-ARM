@@ -13,7 +13,7 @@ Construire la [variante de commande](BUILD.md#build-command). Les arguments `par
 (
     set -eu
     export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_LOAD_REST_MS=250
-    for mode in normal single dual late timer arbiter triple before after stack; do
+    for mode in normal single dual late timer arbiter triple before after stack lost loststack revoked race committed; do
         python3 -u -B tests/test_command_recovery.py "$mode" "$park" "$mu" "$fd" "$acpi"
     done
 )
@@ -31,10 +31,19 @@ Construire la [variante de commande](BUILD.md#build-command). Les arguments `par
 | `before` | CPU 0 et 1 gelés, CPU 2 retenu avant la réservation jusqu’à celle du CPU 3 | 3 |
 | `after` | CPU 0 et 1 gelés, CPU 2 suspendu pendant 2,1 s juste après la réservation | 2 |
 | `stack` | CPU 0 et 1 gelés, CPU 2 suspendu pendant 2,1 s juste après la restauration de SP | 2 |
+| `lost` | CPU 0 et 1 gelés, CPU 2 arrêté après réservation | 3 |
+| `loststack` | Même double gel, CPU 2 arrêté après chargement de SP | 3 |
+| `revoked` | CPU 2 de retour après l’invite du CPU 3 | 3 |
+| `race` | CPU 2 valide au moment où le CPU 3 tente la révocation | 2 |
+| `committed` | CPU 2 suspendu pendant 4,1 s après validation finale | 2 |
 
 Le [test](tests/test_command_recovery.py) vérifie que la commande est déjà en cours, qu’un demi-lot est calculé et que le dernier lot publié est exact. Il exige un seul envoi de la commande, un seul début, un seul résultat de 140 737 496 743 936 et une réponse du shell à la commande de contrôle. Dans le cas tardif, une nouvelle commande suit le retour des deux cœurs. Les compteurs de calcul et d’interruption sont comparés pour chaque travailleur. Les sommes finales sont vérifiées séparément.
 
-**62 contrôles ciblés réussis.** La campagne comprend les dix scénarios du tableau, les cinq essais de retrait et de relève du profil précédent et les 47 contrôles locaux ou en émulation détaillés ci-dessous. Les répétitions ne sont pas cumulées.
+**67 contrôles ciblés réussis.** La campagne comprend les quinze essais de commande, les cinq essais de retrait et de relève du profil précédent et les 47 contrôles locaux ou en émulation. Les dix variantes de la sonde PSCI compilent. Les répétitions et compilations ne sont pas cumulées.
+
+Le [banc de reprise sous verrou](audit/lock-recovery.md) vérifie que le CPU 4 rencontre le verrou avant et pendant la panne, continue son travail et lit la bonne somme et le bon auteur après libération. Il contrôle séparément le propriétaire provisoire et la validation finale de la pile.
+
+**Campagne précédente, 62 contrôles ciblés réussis.** La campagne comprend les dix premiers scénarios du tableau, les cinq essais de retrait et de relève du profil précédent et les 47 contrôles locaux ou en émulation détaillés ci-dessous. Les répétitions ne sont pas cumulées.
 
 Le [rapport de triple panne](audit/arbiter.md) détaille les échéances et la réservation de la pile. Le banc vérifie l’unicité du gagnant et la progression des autres cœurs avant et après le retour de la console.
 

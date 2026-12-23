@@ -1,5 +1,7 @@
 # Relève du shell sans arbitre permanent
 
+Ce rapport décrit la [première réservation irrévocable](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/ab9477a4f14927437df262556a650981031bfbdd). La [version suivante](lock-recovery.md) distingue la réservation, le chargement de SP et la validation finale.
+
 Le 23 décembre 2026, sur douze cœurs émulés, Mu a rendu l’invite sur le CPU 3 après la perte simultanée des CPU 0, 1 et 2. Le CPU 0 a également terminé seul quand le CPU 2 était le seul cœur figé. Ces essais utilisent la [commande de calcul](command-recovery.md) qui sauvegarde sa progression par lots.
 
 ## Résultats
