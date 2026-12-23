@@ -2,6 +2,29 @@
 
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
+<a name="hv-irq"></a>
+
+## Livraison autonome depuis hv_start · 23 décembre 2026
+
+**120 contrôles ciblés réussis.** La campagne reprend les [82 contrôles du relais](#aic-relay), 11 contrôles des traductions de second niveau, 18 du démarrage et 6 de hv_init. Les trois essais supplémentaires utilisent chacun une instance Unicorn neuve pour le trajet complet de hv_start au retour au shell après exécution du script EFI.
+
+| Scénario | Ce que le test vérifie |
+|---|---|
+| Livraison immédiate | Une IRQ physique simulée entre en EL2. m1n1 lève VI. Le CPU entre en EL1h. Mu lit 89, exécute une fois le gestionnaire et émet EOIR. |
+| Seuil fermé puis rouvert | Mu sélectionne 0x80, égal à la priorité du SPI. Le registre de liste reste en attente et VI reste bas. Mu rétablit 0xff. Une seule IRQ entre en EL1h. |
+| Aucune source | La sonde active puis désactive le SPI, sans lecture AIC ni IAR/EOIR. Le shell signale l’expiration EFI attendue. |
+
+Le [test](tests/test_hv_irq.py) vérifie aussi le retour au shell, les tables ACPI, les douze réservations de pile, la libération des registres de liste et l’intégrité du code m1n1. Le témoin à deux machines est exécuté à part. Ni la suite intégrale ni la charge longue ne sont incluses.
+
+Après [construction](BUILD.md#hv-irq-build), renseigner le dossier de référence m1n1, l’arbre Mu assemblé, le FD UART et le répertoire des tables ACPI du profil t6040-lab.
+
+```sh
+. scripts/env.sh
+OB_UC_EL2=irq python3 -B tests/test_hv_irq.py "$ref" "$mu" "$fd" "$acpi"
+```
+
+Dans scripts/test-lab.sh, OB_MU_HV_IRQ désigne la référence m1n1 de ce profil. OB_MU_UART et ses prérequis habituels restent nécessaires. Le [détail technique](audit/interrupts.md#hv-irq) précise les éléments simulés.
+
 <a name="aic-relay"></a>
 
 ## Relais m1n1 vers Mu · 23 décembre 2026

@@ -5,7 +5,7 @@ import struct
 import subprocess
 import tempfile
 
-if os.environ.get('OB_UC_EL2') != '1':
+if os.environ.get('OB_UC_EL2') not in ('1', 'irq'):
     raise SystemExit('Utiliser OB_UC_EL2=1 avec la variante Unicorn --el2')
 
 from mu_layout import site, sites

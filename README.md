@@ -2,7 +2,7 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [82 contrôles ciblés réussis, dont 11 nouveaux](TESTS.md#aic-relay)**
+**23 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [120 contrôles ciblés réussis, dont 3 nouveaux démarrages](TESTS.md#hv-irq)**
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
@@ -16,7 +16,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 **Trois blocages après 180,15 secondes de calcul.** Le [banc de charge](audit/rv-mixed.md) a suspendu les CPU 9, 10 et 11 alors que les neuf autres progressaient. Seuls les CPU 9 et 11 avaient ensuite une demande d’arrêt. m1n1 a isolé l’invité et conservé les douze pages pendant les retours tardifs. Cette quarantaine est terminale.
 
-**Mu traite une interruption transmise par m1n1 en émulation.** Après activation du SPI 89 par Mu, le [relais AICv3](audit/interrupts.md#mu-relay) transforme la source fictive 601 en interruption virtuelle sur le CPU 0. Le gestionnaire EFI intervient une fois. m1n1 réarme la source après la fin d’interruption et Mu retrouve le shell. Sans événement, la sonde expire et rend la main. Le banc relie encore les deux émulateurs et simule l’entrée en exception.
+**Une seule machine émulée de `hv_start` au retour au shell.** m1n1 configure le [relais du SPI 89](audit/interrupts.md#hv-irq) avant de lancer Mu. Le processeur émulé entre lui-même dans le vecteur d’interruption de Mu. Le gestionnaire EFI intervient une fois, immédiatement ou après réouverture du masque de priorité. Sans événement, la sonde expire et rend la main. Le banc simule la source AIC 601 sur le CPU 0. Le minuteur et les interruptions concurrentes restent à intégrer.
 
 ## État actuel
 
@@ -59,7 +59,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et remplacer l’adaptation GICv2/GICv3 du banc. |
+| [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Étendre l’interface CPU de laboratoire au distributeur, puis unifier les adresses et les priorités. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
 | [Registres de hv_init](audit/mu-init.md) | Deux lectures d’identifiants et l’accès au minuteur bloquent Mu sans adaptation du banc. | Faire traiter les lectures par m1n1 et vérifier la configuration du minuteur hors VHE. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
@@ -71,7 +71,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 1. **Tester les pannes pendant la charge.** Déplacer la détection des trois blocages du banc vers Mu pendant le calcul. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Vérifier les invalidations du TLB entre cœurs et les effets locaux d’une configuration MMU déjà engagée.
-3. **Intégrer les interruptions au démarrage.** Raccorder le vGIC au même parcours que `hv_start` et faire entrer Mu en exception sans intervention du banc. Tester le changement de cible pendant une livraison et la concurrence avec le minuteur.
+3. **Étendre la livraison autonome.** Reprendre les trois essais depuis `hv_init` et relier le minuteur de la console au vGIC. Tester deux sources simultanées et le changement de cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles

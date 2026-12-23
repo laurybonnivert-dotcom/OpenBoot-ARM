@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · livraison autonome depuis hv_start
+
+Le profil OB_HV_IRQ associe la source fictive 601 au SPI 89 dans m1n1 et traite les accès GICC de Mu en EL2. La variante Unicorn --irq fournit la ligne IRQ et huit registres de liste au CPU. Ajout de trois démarrages sur une machine unique avec livraison immédiate, livraison retardée par Mu et expiration sans source. [120 contrôles ciblés](TESTS.md#hv-irq) réussis. Les deux constructions m1n1 sont identiques. Aucun essai physique.
+
 ## 23 décembre · interruption de niveau reçue par Mu
 
 Le profil facultatif OB_AIC_RELAY intègre le relais au vGIC de m1n1. Il réserve le registre de liste sélectionné, conserve la demande en cas de saturation et limite le démasquage au bon EOIR. Ajout de la sonde EFI et du témoin sans événement. [82 contrôles ciblés](TESTS.md#aic-relay) réussis. Aucune modification du démarrage du Mac.

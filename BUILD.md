@@ -226,3 +226,18 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_M
 ```
 
 Le premier chemin affiché est le répertoire de référence. Deux compilations indépendantes ont produit les mêmes [empreintes du binaire et du Mach-O](audit/t6040-relay.sha256). Les [tests du relais](TESTS.md#aic-relay) utilisent Unicorn EL2, Mu 4ce521db assemblé et le FD J614s de laboratoire avec UART. Le test construit la sonde par `sh scripts/mu_probe.sh "$mu" --irq` et la place dans le disque émulé. Aucune image à installer.
+
+<a name="hv-irq-build"></a>
+
+## IRQ de hv_start à Mu sur un moteur
+
+Le [profil expérimental](audit/interrupts.md#hv-irq) ajoute OB_HV_IRQ au profil OB_AIC_RELAY. Le moteur --irq est installé séparément dans cache/uc-irq. Le script contrôle l’archive Unicorn 2.1.4 et les trois fichiers ARM64 avant de les étendre. Les variantes uc-lab et uc-el2 restent disponibles.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --irq
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 sh scripts/reference.sh t6040-halt
+```
+
+Conserver le chemin de la première ligne de reference.sh. Les deux constructions indépendantes correspondent aux [empreintes épinglées](audit/t6040-hv-irq.sha256). Les [trois essais](TESTS.md#hv-irq) compilent automatiquement la sonde Mu avec --irq ou --irq-delay. Les adresses de laboratoire et la route fictive ne conviennent pas à un déploiement sur le Mac.
