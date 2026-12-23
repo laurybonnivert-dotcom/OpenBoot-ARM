@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · limite de temps du banc Mu
+
+Après un second arrêt pendant CPU_ON, le banc utilise un chronomètre hôte séparé et attend la fin de son fil avant la reprise du primaire. Le [contrôle de la limite hôte](tests/test_watch_deadline.py) réussit sur une boucle infinie suivie d’une nouvelle entrée. Les délais de l’invité restent inchangés.
+
 ## 23 décembre · gels et pannes successives en charge
 
 La sonde EFI mesure séparément les progrès du calcul et des interruptions. Les onze gestionnaires secondaires surveillent le compteur du CPU 0. Les [sept nouveaux scénarios](TESTS.md#watch-primary) couvrent les retraits successifs, le gel complet, le retour en EL2 après expiration et la défaillance du primaire. Un gel persistant du primaire termine le test sur les mesures des secondaires, sans annoncer de retour au shell. Les 60 contrôles ciblés ont réussi après relance. Le diagnostic d’un arrêt avant la première interruption a été enrichi.

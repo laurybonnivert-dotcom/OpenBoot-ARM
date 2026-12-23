@@ -270,4 +270,4 @@ Les [essais simultanés](TESTS.md#timer-multi) réutilisent cette construction. 
 
 ## Surveillance du CPU 0 et gel complet
 
-Les [essais de gel](TESTS.md#watch-primary) utilisent le même profil minuteur et le même FD UART. Chaque test recompile la sonde `--timer-watch` avec son journal étendu et le gestionnaire secondaire. Ne pas réutiliser une ancienne sonde précompilée. Pour activer les sept essais dans `scripts/test-lab.sh`, renseigner `OB_MU_WATCH_STALL` avec le dossier de référence m1n1 du profil t6040-timer et garder les paramètres Mu et UART habituels. Le banc espace les tranches secondaires de 250 ms par défaut.
+Les [essais de gel](TESTS.md#watch-primary) utilisent le même profil minuteur et le même FD UART. Chaque test recompile la sonde `--timer-watch` avec son journal étendu et le gestionnaire secondaire. Ne pas réutiliser une ancienne sonde précompilée. Pour activer le contrôle de la limite de temps hôte et les sept essais Mu dans `scripts/test-lab.sh`, renseigner `OB_MU_WATCH_STALL` avec le dossier de référence m1n1 du profil t6040-timer et garder les paramètres Mu et UART habituels. Le banc espace les tranches secondaires de 250 ms par défaut.

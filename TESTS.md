@@ -6,13 +6,16 @@ La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 
 
 ## Pannes successives, gel complet et surveillance du primaire · 23 décembre 2026
 
-**60 contrôles ciblés réussis après relance.** Le bilan comprend 46 contrôles locaux et EL2 (9 locaux, 6 initialisations, 10 entrées secondaires, 14 contrôles PSCI et 7 retraits), sept scénarios Mu existants et les sept ci-dessous. Sur les quatorze essais Mu, treize retrouvent le shell. Le gel persistant du primaire se termine volontairement sans shell. Un [arrêt au démarrage PSCI](audit/watch-primary.md#limites-et-diagnostic) a nécessité une relance. Le scénario concerné et la série de régression sont ensuite passés. Les répétitions ne sont pas cumulées.
+**60 contrôles ciblés réussis après relance.** Le bilan comprend 46 contrôles locaux et EL2 (9 locaux, 6 initialisations, 10 entrées secondaires, 14 contrôles PSCI et 7 retraits), sept scénarios Mu existants et les sept ci-dessous. Sur les quatorze essais Mu, treize retrouvent le shell. Le gel persistant du primaire se termine volontairement sans shell. Un premier [arrêt au démarrage PSCI](audit/watch-primary.md#limites-et-diagnostic) a nécessité une relance. Le scénario concerné et la série de régression sont ensuite passés. Les répétitions ne sont pas cumulées.
+
+**Un contrôle supplémentaire du délai hôte** a été ajouté après un deuxième arrêt à l’admission. Le [test du chronomètre](tests/test_watch_deadline.py) impose une limite de 100 ms à une boucle infinie AArch64 puis vérifie que le même moteur peut exécuter une nouvelle entrée. La limite des essais Mu reste la durée demandée plus 50 s par lancement du moteur primaire. Le délai global de secours de 75 s en plus de la durée demandée reste actif.
 
 Utiliser la [construction du profil minuteur](BUILD.md#surveillance-du-cpu-0-et-gel-complet) avec les mêmes quatre paramètres que pour les [retraits simultanés](#timer-multi). Lancer les essais séparément des autres charges.
 
 ~~~sh
 . scripts/env.sh
 export OB_UC_EL2=timer OB_LOAD_REST_MS=250
+python3 -B tests/test_watch_deadline.py
 python3 -u -B tests/test_timer_watch.py sequence 11,2,5 18 "$ref" "$mu" "$fd" "$acpi"
 python3 -u -B tests/test_timer_watch.py freeze 5 11 "$ref" "$mu" "$fd" "$acpi"
 python3 -u -B tests/test_timer_watch.py thaw 11 13 "$ref" "$mu" "$fd" "$acpi"
