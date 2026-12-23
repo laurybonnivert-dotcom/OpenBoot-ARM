@@ -10,6 +10,8 @@ Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément d
 
 [125 contrôles ciblés](TESTS.md#hv-timer) réussis. Le [profil minuteur](audit/interrupts.md#hv-timer) atteint le shell de Mu, lit une commande par ConIn et réarme CNTP. Deux essais à douze cœurs confirment la présence simultanée de douze PPI 17 et du SPI 89 avant leur acquittement. Le CPU 0 exécute Mu. Les onze sondes secondaires démarrent dans un état préparé par le banc. Le démarrage PSCI et la charge prolongée restent des campagnes distinctes.
 
+Lors d’une répétition avec seuil fermé, les onze secondaires ont atteint la barrière sans le primaire. La préparation des moteurs précède désormais hv_start et une première barrière synchronise leur départ. La cause exacte de cet arrêt isolé reste à confirmer.
+
 ## 23 décembre · IRQ depuis hv_start sur une machine unique
 
 [120 contrôles ciblés](TESTS.md#hv-irq) réussis. Une seule instance Unicorn exécute m1n1 et Mu. Dans les deux essais avec événement, le CPU 0 reçoit exactement une interruption. La sonde rétablit elle-même le seuil de priorité dans le cas différé. Le témoin sans événement expire. Les trois parcours reviennent au shell. Le [profil facultatif](audit/interrupts.md#hv-irq) suppose une plateforme préparée pour hv_start et une source AIC simulée. Ce témoin reste disponible avec son profil à un seul CPU.
