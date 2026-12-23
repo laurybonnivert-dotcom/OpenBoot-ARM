@@ -1,5 +1,9 @@
 # Journal
 
+## 23 décembre · pannes simultanées et confirmation tardive
+
+La sonde EFI garde un délai et un journal par cœur. Elle continue à interroger PSCI après expiration sans répéter la demande d’arrêt. Ajout du marqueur `OB_MU_TIMER_LATE` et de la [campagne multicœur](TESTS.md#timer-multi). Le banc mesure désormais aussi l’écart entre les interruptions du primaire. Le profil m1n1 et le FD de Mu sont inchangés. Les 63 contrôles ciblés ont réussi.
+
 ## 23 décembre · détection et retrait en charge
 
 Le moteur de laboratoire réévalue le signal de minuteur tant que l’échéance est atteinte et la source démasquée. La nouvelle sonde EFI surveille les acquittements du PPI 17 et la progression des calculs. Elle interroge PSCI après la demande d’arrêt et distingue le retrait confirmé du délai dépassé. Ajout des [essais de perte, de panne et de signal retenu](TESTS.md#timer-watch). Le contrôle PSCI distingue l’affinité hors ligne du domaine encore alimenté.

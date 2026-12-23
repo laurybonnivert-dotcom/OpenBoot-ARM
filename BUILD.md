@@ -265,3 +265,5 @@ La [même image m1n1](#hv-timer-build) convient aux deux tests. Relancer `sh scr
 ## Surveillance du réarmement par Mu
 
 Le [test de panne](TESTS.md#timer-watch) conserve le profil m1n1 [t6040-timer](#hv-timer-build) et le FD de laboratoire. Relancer `sh scripts/build-emulator.sh --timer` pour activer la nouvelle fonction `uc_ob_loss` dans le moteur local. Le script reconnaît le profil précédent et vérifie les sources d’origine. La commande `sh scripts/mu_probe.sh "$mu" --timer-watch` permet de compiler séparément la sonde que le test reconstruit automatiquement. Le mode ordinaire `--timer-load` conserve sa boucle de calcul sans surveillance.
+
+Les [essais simultanés](TESTS.md#timer-multi) réutilisent cette construction. Dans `scripts/test-lab.sh`, renseigner `OB_MU_TIMER_MULTI` avec le répertoire m1n1 du profil minuteur et garder les paramètres Mu et UART habituels. Le banc exécute successivement les modes `stall`, `late` et `withhold`. La liste `OB_WATCH_CPUS` vaut `2,5,11` par défaut. Sa dernière cible reçoit le signal retardé ou retenu. `OB_MULTI_SECONDS` vaut 15 s par essai et doit être compris entre 12 et 600 pour cette série.

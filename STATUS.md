@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · pannes simultanées et retour tardif
+
+Le [rapport de charge](audit/timer-multi.md) couvre cinq scénarios en émulation. Avec trois pannes, les CPU 2 et 5 ont confirmé leur retrait avant l’expiration du délai du CPU 11. Celui-ci a rejoint l’attente EL2 environ deux secondes après l’expiration. Les neuf autres cœurs ont produit des résultats exacts et reçu des interruptions pendant toute la charge. Sans livraison du signal au CPU 11, Mu a conservé les deux retraits confirmés et signalé l’absence de la troisième confirmation. Dans un essai séparé, les onze secondaires se sont retirés et le primaire a terminé seul. Aucun cœur retiré n’est relancé.
+
 ## 23 décembre · perte ponctuelle et retrait d’un cœur en charge
 
-Les [58 contrôles ciblés](TESTS.md#timer-watch) ont réussi. Le [modèle du minuteur](audit/timer-watch.md) réémet le signal après une perte isolée. Après arrêt du réarmement, Mu a fait retirer les CPU 11 et 2 dans deux essais distincts. Aucune interruption globale du calcul observée. Le CPU 5 est resté déclaré actif lorsque le banc a retenu son signal d’arrêt. L’IPI reste simulée et le retrait logique laisse la cible alimentée en attente EL2. Les pannes simultanées et le retour tardif après expiration restent ouverts.
+Les [58 contrôles ciblés](TESTS.md#timer-watch) ont réussi. Le [modèle du minuteur](audit/timer-watch.md) réémet le signal après une perte isolée. Après arrêt du réarmement, Mu a fait retirer les CPU 11 et 2 dans deux essais distincts. Aucune interruption globale du calcul observée. Le CPU 5 est resté déclaré actif lorsque le banc a retenu son signal d’arrêt. L’IPI reste simulée et le retrait logique laisse la cible alimentée en attente EL2. La [campagne suivante](audit/timer-multi.md) étend la surveillance à plusieurs CPU.
 
 ## 23 décembre · démarrage PSCI et minuteurs en charge
 
