@@ -20,6 +20,8 @@ VTTBR = (3, 4, 2, 1, 0)
 
 class Stage2:
     profile = LAB
+    pt_init, map_hw, get_leaf, translate = INIT, MAP, LEAF, TRANSLATE
+    map_gicc = True
     translation_ready = False
     guest_hcr = (1 << 31) | 1
 
@@ -34,7 +36,7 @@ class Stage2:
         self.initialize()
 
     def initialize(self):
-        call(self.vm, INIT)
+        call(self.vm, self.pt_init)
         self.check_registers(False)
 
     def service(self, vm, address, size, data):
@@ -56,7 +58,7 @@ class Stage2:
         require(self.hooks and length > 0 and min(ipa, pa) >= 0 and
                 max(ipa, pa)+length <= 1 << 44 and (ipa | pa | length) % PAGE == 0,
                 'plage stage 2 invalide')
-        require(call(self.vm, MAP, ipa, pa, length) == 0, 'hv_map_hw')
+        require(call(self.vm, self.map_hw, ipa, pa, length) == 0, 'hv_map_hw')
         # Le journal amont conserve les attributs [10:2] via PTE_TARGET_MASK_L4.
         # Contrôler ce format brut séparément de la résolution par hv_ipa_to_pa.
         self.maps.append((ipa, pa | 0x7fc, length, 1, 1))
@@ -69,7 +71,7 @@ class Stage2:
         return list(struct.iter_unpack('<4QI4x', self.vm.mem_read(RESULT, n*40)))
 
     def leaf(self, ipa):
-        if not call(self.vm, LEAF, ipa, RESULT, RESULT+8):
+        if not call(self.vm, self.get_leaf, ipa, RESULT, RESULT+8):
             return None
         return struct.unpack('<QB', self.vm.mem_read(RESULT, 9))
 
@@ -84,14 +86,15 @@ class Stage2:
         self.map(LOW, BACKING, LENGTH)
         for start, length in [(UART, PAGE), (0x300000000, PAGE), (PCI, 0x100000),
                               (GIC36[0], 0x10000), (GIC36[1], 12*0x20000), (0xf30000000, 0x10000)]:
-            self.map(start, start, length)
+            if self.map_gicc or start != 0xf30000000:
+                self.map(start, start, length)
         # Scinder un bloc L2 en pages L3 et rediriger uniquement la première page ADT.
         self.map(ADT, ADT_PAGE, PAGE)
         require(self.snapshot() == self.maps, 'journal de m1n1 incohérent')
         for ipa, pa in [(LOW-1, 0), (LOW, BACKING), (LOW_END-1, BACKING+LENGTH-1),
                         (LOW_END, 0), (ADT-1, ADT-1), (ADT+3, ADT_PAGE+3),
                         (ADT+PAGE, ADT+PAGE), (ADT_PAGE, 0)]:
-            require(call(vm, TRANSLATE, ipa) == pa, f'traduction IPA {ipa:#x}')
+            require(call(vm, self.translate, ipa) == pa, f'traduction IPA {ipa:#x}')
         require(self.leaf(ADT) == (ADT_PAGE | 0x7ff, 14), 'page ADT')
         require(self.leaf(LOW_END-1) == (LOW_TAIL | 0x7fd, 25), 'bloc bas')
 

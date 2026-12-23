@@ -6,9 +6,13 @@ Le prototype ajoute la reconnaissance CPU, la sélection du décalage SMP et la 
 
 Les [problèmes à déboguer](README.md#à-déboguer) sont suivis séparément des [prochaines étapes](README.md#prochaines-étapes-techniques). La révision Mu épinglée dépend d’un commit MU_BASECORE indisponible. Une référence antérieure séparée permet de poursuivre l’étude. Voir [le bilan technique](audit/port.md), [les essais](TESTS.md) et [la suite](TODO.md).
 
+## 23 décembre · IRQ depuis hv_start sur une machine unique
+
+[120 contrôles ciblés](TESTS.md#hv-irq) réussis. Une seule instance Unicorn exécute m1n1 et Mu. Dans les deux essais avec événement, le CPU 0 reçoit exactement une interruption. La sonde rétablit elle-même le seuil de priorité dans le cas différé. Le témoin sans événement expire. Les trois parcours reviennent au shell. Le [profil facultatif](audit/interrupts.md#hv-irq) suppose une plateforme préparée pour hv_start et une source AIC simulée. L’essai depuis hv_init et les essais à douze CPU restent distincts.
+
 ## 23 décembre · réception du SPI 89 dans Mu
 
-[82 contrôles ciblés](TESTS.md#aic-relay) ont réussi, dont neuf essais EL2 et deux démarrages de Mu pour le [relais intégré](audit/interrupts.md#mu-relay). La sonde EFI reçoit une interruption ou signale l’expiration attendue. Les deux essais reviennent au shell. Le profil de laboratoire utilise deux machines Unicorn, un GIC simulé et une unique route fictive. La livraison autonome depuis hv_start reste ouverte.
+[82 contrôles ciblés](TESTS.md#aic-relay) ont réussi, dont neuf essais EL2 et deux démarrages de Mu pour le [relais intégré](audit/interrupts.md#mu-relay). La sonde EFI reçoit une interruption ou signale l’expiration attendue. Les deux essais reviennent au shell. Le profil de laboratoire utilise deux machines Unicorn, un GIC simulé et une unique route fictive. Ce profil à deux machines reste disponible comme témoin de régression.
 
 ## 23 décembre · rendez-vous mixte et relais logiciel
 

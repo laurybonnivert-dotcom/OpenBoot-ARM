@@ -78,3 +78,27 @@ La livraison distante vers le CPU invité 11 est testée séparément en EL2. Le
 Les douze références amont ont été contrôlées. Le profil garde [57541fa9](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73), artwork 80d14f8b et rust-fatfs 4eccb50d. La [branche de travail amont](https://github.com/paulsmir/m1n1_windows/compare/57541fa9930776f68beefdf5470b7ac2a25faf73...896c1cba5723694f5f20952a03e8a2bed79a55ca) modifie notamment la sélection des registres libres. Ici le relais garde l’indice sélectionné jusqu’à l’écriture locale. Les fonctions AIC et de routage restent celles de la référence MIT. Le vGIC conserve son en-tête BSD-2-Clause-Patent ou MIT.
 
 Le [pilote GICv2 EDK II](https://github.com/tianocore/edk2/blob/master/ArmPkg/Drivers/ArmGicDxe/GicV2/ArmGicV2Dxe.c) et la [documentation Asahi](https://github.com/AsahiLinux/docs/blob/main/docs/hw/soc/aic.md) servent de comparaison. La sonde utilise l’en-tête HardwareInterrupt de EmbeddedPkg fourni avec Mu de laboratoire (BSD-2-Clause-Patent). Aucune nouvelle dépendance à télécharger pour les [essais](../TESTS.md#aic-relay).
+
+<a name="hv-irq"></a>
+
+## Du premier hv_start à l’EOIR dans une seule machine · 23 décembre 2026
+
+Le [profil OB_HV_IRQ](../port/lab_gicc.patch) utilise une seule instance d’Unicorn par démarrage. Aucun second moteur ne fournit la réponse IAR. Après la préparation en mémoire, un seul appel à emu_start couvre hv_start, Mu, le script du shell et le retour à l’invite. L’ancien montage à deux moteurs reste un témoin séparé.
+
+1. hv_start enregistre la route de niveau 601 vers 89 sur le CPU 0 après publication de l’ADT. Le profil de laboratoire choisit la priorité 0x80 du pilote Mu. Les deux identifiants sont fictifs.
+2. Le script du shell lance la sonde automatiquement. Lorsque Mu active le SPI, le modèle de périphérique place l’événement dans la mémoire de l’AIC et lève la ligne IRQ physique émulée. La lecture du registre d’événement abaisse la ligne. Le témoin négatif ne lève jamais la ligne.
+3. Le CPU prend le vecteur IRQ inférieur en EL2. hv_exc_irq masque la source et le vGIC écrit un registre de liste. m1n1 calcule VI dans le vrai registre HCR_EL2 du CPU émulé. Unicorn arbitre et prend le vecteur IRQ de Mu en EL1h. Le banc observe ce vecteur sans écrire le PC, le SPSR, l’ELR ou le registre IAR de l’invité.
+4. Le banc laisse l’adresse GICC de Mu sans traduction de second niveau. hv_exc_sync traite les abandons de données pour les accès 32 bits pris en charge par [l’interface CPU](../port/lab_gicc.c). IAR et EOIR passent par les fonctions du vGIC de m1n1. Mu acquitte 89 et le relais réarme 601 après l’EOIR valide.
+5. Le [cas différé](../port/irq_probe.c) ferme le masque avant l’inscription du gestionnaire. Le [test](../tests/test_hv_irq.py) constate un SPI en attente sans VI, puis VI après restauration du seuil par la sonde. L’IRQ arrive une seule fois. Le témoin sans événement revient au shell avec EFI_TIMEOUT.
+
+### Limites
+
+Le banc prépare les tables, les structures AIC et vGIC, le vecteur EL2 et HCR.IMO avant hv_start. Il simule certains registres Apple et le minuteur au démarrage. La source est générée sur l’activation du SPI par Mu. Le distributeur de Mu reste en mémoire simulée et ne configure pas dynamiquement la route de m1n1. Le profil ne traite qu’une interface CPU GICv2 minimale, un SPI de niveau et un cœur. Le registre de point binaire est mémorisé sans modéliser la préemption entre groupes. Les registres ICH ne constituent pas une émulation complète du GICv3.
+
+L’essai ne valide ni hv_init dans cette même exécution, ni le minuteur de saisie, ni la concurrence entre sources, ni l’arrivée d’une interruption Apple physique. Le FD reste dérivé du J313. Le test antérieur à deux moteurs garde sa priorité synthétique de 0x60.
+
+### Références et choix
+
+Les douze références amont sont stables. Comparaison de [m1n1 57541fa9 avec 896c1cba](https://github.com/paulsmir/m1n1_windows/compare/57541fa9930776f68beefdf5470b7ac2a25faf73...896c1cba5723694f5f20952a03e8a2bed79a55ca). Le vecteur assembleur reste inchangé. La construction garde la révision épinglée, les gitlinks artwork 80d14f8b et rust-fatfs 4eccb50d et les licences du relais précédent. Le pilote GicV2 de Mu 4ce521db (BSD-2-Clause-Patent) confirme l’ordre des accès et le seuil 0xff.
+
+La [variante locale](../scripts/uc_irq.py) étend les sources de [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4/qemu/target/arm) issues de l’archive vérifiée. Le code QEMU sous GPLv2 reste dans le cache de compilation. La comparaison avec [QEMU ARM](https://github.com/qemu/qemu/blob/master/target/arm/cpu.c) conduit à conserver l’arbitrage existant des lignes physique et virtuelle. L’extension ajoute une entrée IRQ et le stockage par CPU de huit LR, VMCR et ICH_HCR avec lecture de VTR et ELRSR. Elle ne modifie pas la décision de livraison de VI. Aucun binaire tiers publié.

@@ -146,7 +146,7 @@ def launch(vm, console, *, start=CALL, frame=0):
             vm.hook_del(hook)
 
 
-def main(*, stage2=None, probe_args=(), console_factory=None, shared=None):
+def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, startup=STARTUP):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
@@ -155,7 +155,7 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None):
     profile = getattr(stage2, 'profile', LAB)
     image = load_host(args.ref, profile)
     app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu, *probe_args], text=True).strip())
-    disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), STARTUP)
+    disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), startup)
     vm = platform_vm(disk, True, shared=shared, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
     relocate(vm, image, profile)
     if stage2:

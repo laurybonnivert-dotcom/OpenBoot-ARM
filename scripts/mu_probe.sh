@@ -13,9 +13,11 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
-    --irq)
+    --irq|--irq-delay)
+        delay=
+        if [ "$2" = --irq-delay ]; then delay=-DOB_IRQ_DELAY; fi
         compile -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
-        compile -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
+        compile $delay -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;
     --psci|--recovery|--parallel|--active|--halt|--load)
         option=-DOB_MU_PSCI

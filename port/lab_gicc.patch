@@ -1,0 +1,35 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -11,4 +11,5 @@
+ #endif
+ #include "hv.h"
++#include "relay_vgic.h"
+ #include "hv_cppc.h"
+ #include "mcc.h"
+@@ -514,4 +515,8 @@
+     //map the address of the (EL2) ADT to a fixed location so EL1 can patch it
+     ob_publish_adt(adt_base, (u64)adt, ALIGN_UP(cur_boot_args.devtree_size, SZ_16K));
++
++    /* Profil de laboratoire à un CPU. Ne jamais lancer sans route. */
++    if (!ob_spi_bind(601, 89, 0, 0x80))
++        hv_panic("OB: lab IRQ binding failed\n");
+
+     hv_enter_guest(regs[0], regs[1], regs[2], regs[3], entry);
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -2048,4 +2048,6 @@
+ #include "pmgr_ps_unused.h"
+ #endif
++#include "lab_gicc.c"
++
+ HV_EXC_BODY(hv_exc_sync)(struct exc_info *ctx)
+ {
+@@ -2105,4 +2107,8 @@
+             return;
+         case ESR_EC_DABORT_LOWER: {
++            if (ob_gicc_access(ctx)) {
++                hv_set_elr(ctx->elr + 4);
++                return;
++            }
+             bool ans_matched = false;
+             handled = hv_ans_try_handle_dabort(ctx, &ans_matched);
