@@ -1,8 +1,14 @@
 # OpenBoot ARM · 24 décembre 2026
 
+**PSCI et GICv3 sous charge en émulation.** Les [deux essais combinés](TESTS.md#psci-gic) ont rejoint le shell. Sur 60,43 secondes, les 12 calculs progressent à chacun des 60 relevés. Les CPU 1 et 2 envoient simultanément les SGI 5 et 7 au CPU 11. Le CPU 3 effectue 45 écritures GICR distantes. La cible reçoit les 60 SGI attendues et son minuteur reste actif.
+
+Le FD 42 bits reste adapté en mémoire. La prochaine étape vers Windows PE est la reproduction du FD et une trace du chargement EFI du média ARM64. Les [limites du test](audit/psci-gic.md) incluent le transport IPI émulé et une seule cible de concurrence.
+
+## 24 décembre · sélection GICv3
+
 Le [pilote GICv3 de Mu](audit/gicv3-sgi.md) a pris en charge les IRQ du primaire dans le profil expérimental. La lecture de ID_AA64PFR0_EL1 arrive à m1n1. Le pilote utilise les registres système pour les acquittements. Les cinq nouveaux démarrages rejoignent le shell et portent le bilan à [111 contrôles ciblés](TESTS.md#gicv3-sgi).
 
-Le profil utilise un FD adapté en mémoire et une lecture ID assistée dans PrePi. Les onze secondaires sont déjà admis. Il faut encore réunir PSCI, SGI et minuteurs sous charge et reproduire le FD cible avant l’essai sur média Windows PE. Aucun déploiement matériel.
+Le profil utilise un FD adapté en mémoire et une lecture ID assistée dans PrePi. Les onze secondaires sont déjà admis. Le profil combiné ci-dessus reprend ces essais avec admission PSCI. Aucun déploiement matériel.
 
 ## 24 décembre · profil IPI et ICC
 

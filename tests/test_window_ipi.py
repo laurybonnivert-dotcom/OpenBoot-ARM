@@ -8,7 +8,7 @@ import struct
 import sys
 import threading
 
-if os.environ.get('OB_UC_IPI') not in ('1', 'sgi'):
+if os.environ.get('OB_UC_IPI') not in ('1', 'sgi', 'multi'):
     raise SystemExit('Utiliser OB_UC_IPI=1 OB_UC_EL2=timer')
 import test_window_smp as w
 from test_window_auto import MASK, END

@@ -29,10 +29,15 @@ case "${2:-}" in
         compile $flags -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
         compile $flags -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;
-    --psci|--recovery|--parallel|--active|--halt|--load|--timer-load|--timer-watch|--failover|--command)
+    --psci|--recovery|--parallel|--active|--halt|--load|--smp-gic|--timer-load|--timer-watch|--failover|--command)
         option=-DOB_MU_PSCI
         if [ "$2" = --halt ]; then option=-DOB_HALT; fi
         timer=
+        acpi=
+        if [ "$2" = --smp-gic ]; then
+            timer="-DOB_TIMER_LOAD -DOB_SMP_GIC"
+            acpi=-DOB_GIC42
+        fi
         if [ "$2" = --timer-load ]; then timer=-DOB_TIMER_LOAD; fi
         if [ "$2" = --failover ]; then timer="-DOB_TIMER_LOAD -DOB_TIMER_WATCH -DOB_FAILOVER"; fi
         if [ "$2" = --command ]; then
@@ -47,7 +52,7 @@ case "${2:-}" in
         test "$(shasum -a 256 "$asm" | cut -d' ' -f1)" = 41421ccf4cbc1bfcf228f4f2f39015fe38161e8f6d879a5765c95ec3010c8d5c
         # Remplacer uniquement la directive de symbole MSVC par celle de Clang COFF.
         compile -DASM_MACRO_LIB_H_ '-DASM_FUNC(name)=.globl name ; name:' "$asm" -o "$out/smc.obj"
-        compile -DOB_MU_PSCI port/acpi_probe.c -o "$out/probe.obj"
+        compile $acpi -DOB_MU_PSCI port/acpi_probe.c -o "$out/probe.obj"
         compile "$option" $timer port/psci_probe.c -o "$out/psci.obj"
         if [ "$option" = -DOB_LOAD ]; then
             compile $timer port/mu_load.S -o "$out/load.obj"

@@ -17,6 +17,15 @@ _TIMER = {
     0x77c30: 0x790cc, 0x4ff98: 0x794d4, 0x77e60: 0x79578, 0x77ea4: 0x795bc,
 }
 
+MULTI = os.environ.get("OB_UC_IPI") == "multi"
+if MULTI:
+    _TIMER.update({
+        0x224d8: 0x22e00, 0x40088: 0x40c70, 0x46c6c: 0x4844c,
+        0x597b0: 0x5af94, 0x597cc: 0x5afb4, 0x59800: 0x5afe8,
+        0x59820: 0x5b010, 0x5982c: 0x5b020, 0x59834: 0x5b028,
+        0x77c30: 0x7b188, 0x4ff98: 0x7b590, 0x77e60: 0x7b634, 0x77ea4: 0x7b678,
+    })
+
 
 def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=False, timer=False):
     # Chaque lancement choisit son image avant de construire les tables de hooks.
@@ -33,7 +42,7 @@ def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=Fa
 
 def init_callback(entry):
     if _timer:
-        return 0x7939c
+        return 0x7b458 if MULTI else 0x7939c
     return mixed_site(0x78340) if _profile == 'inflight' else entry
 
 

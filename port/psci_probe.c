@@ -33,9 +33,11 @@ extern UINT8 ObTimerStart[], ObTimerEnd[];
 #endif
 #endif
 
-#ifdef OB_TIMER_WATCH
+#if defined(OB_TIMER_WATCH) || defined(OB_SMP_GIC)
 // Le primaire ne consulte ni la commande de panne ni son accusé (+184, +192).
 #define FIELD(page, offset) (*(volatile UINT64 *)(UINTN)((page) + (offset)))
+#endif
+#ifdef OB_TIMER_WATCH
 // Le journal reste dans la page du primaire, au-delà du vecteur EL1.
 // Les durées sont en ticks CNTPCT. Un délai dépassé reste visible après OFF.
 #define WATCH_LOG 3072
@@ -152,6 +154,10 @@ static EFI_STATUS reserve_entry(EFI_SYSTEM_TABLE *system, EFI_PHYSICAL_ADDRESS *
     if (bytes <= 0xa80-256 || bytes > 4096-256) return EFI_BAD_BUFFER_SIZE;
     code[1] = 0x1400003f; // B page+256
     *(volatile UINT64 *)(UINTN)(page+176) = 0;
+#ifdef OB_SMP_GIC
+    for (UINTN i = 184; i <= 248; i += 8)
+        FIELD(page, i) = 0;
+#endif
 #ifdef OB_TIMER_WATCH
     if (bytes > WATCH_LOG - 256) return EFI_BAD_BUFFER_SIZE;
     // Commande de panne, dernier EOIR et suivi du CPU 0 par chaque secondaire.
@@ -208,9 +214,13 @@ EFI_STATUS ProbePsci(EFI_HANDLE image, EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_P
     EFI_STATUS alloc = reserve_entry(system, &primary);
     if (EFI_ERROR(alloc)) return alloc;
     *(volatile UINT64 *)(UINTN)(primary+152) = 1;
-#ifdef OB_TIMER_WATCH
-    for (UINTN i = 0; i < 11; ++i)
+#if defined(OB_TIMER_WATCH) || defined(OB_SMP_GIC)
+    for (UINTN i = 0; i < 11; ++i) {
         FIELD(pages[i], 168) = primary;
+#ifdef OB_SMP_GIC
+        FIELD(pages[i], 192) = i+1;
+#endif
+    }
 #else
     *(volatile UINT64 *)(UINTN)(pages[0]+168) = primary;
 #endif
