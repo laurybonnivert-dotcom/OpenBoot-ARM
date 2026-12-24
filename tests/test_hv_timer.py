@@ -38,10 +38,10 @@ GATES = HOST+0xbbd160
 LR = (3, 4, 12, 12)
 
 
-def assemble():
+def assemble(*flags):
     with tempfile.TemporaryDirectory(dir='build') as d:
         obj, raw = Path(d)/'guest.o', Path(d)/'guest.bin'
-        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', 'port/timer_guest.S',
+        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', *flags, 'port/timer_guest.S',
                         '-o', obj], check=True)
         subprocess.run(['cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy',
                         '-O', 'binary', '-j', '.text', obj, raw], check=True)
@@ -49,6 +49,7 @@ def assemble():
 
 
 class Timed(base.Native, Init):
+    bind, irq, fiq, iar, eoi, panic = BIND, IRQ, FIQ, IAR, EOI, 0x3d2cc
     trace_prefix = 'hv-timer.'
     profile = Profile('audit/t6040-park.sha256' if TIMER_PARK else 'audit/t6040-timer.sha256',
                       0x8fc28 if TIMER_PARK else 0x8fc10, 0x95190 if TIMER_PARK else 0x95178,
@@ -96,15 +97,15 @@ class Timed(base.Native, Init):
                         'VI malgré le masque PMR')
                 self.steps.append('VI')
             return
-        require(off not in (0x3d2cc, 0x18dec, 0x1db00), 'sortie EL2 inattendue')
-        if off == FIQ:
+        require(off not in (self.panic, 0x18dec, 0x1db00), 'sortie EL2 inattendue')
+        if off == self.fiq:
             require(vm.cpr_read(*CTL) == 5, 'FIQ sans échéance CNTP')
             self.deadlines.append(vm.cpr_read(*CVAL))
-        if off == IAR:
+        if off == self.iar:
             require(vm.cpr_read(*HCR) & 128, 'IAR sans VI')
-            if self.arrive and IAR not in self.steps:
+            if self.arrive and self.iar not in self.steps:
                 self.arrive(vm, 0)
-        if off == EOI:
+        if off == self.eoi:
             self.steps.append(('EOI', vm.reg_read(X0)))
         else:
             self.steps.append(off)
@@ -122,13 +123,16 @@ class Timed(base.Native, Init):
 
 
 class TimerShell(base.Shell):
+    init_lr, enable_vi, end = 0x4139c, 0x41410, PROBE+0x3c
+    flags = ()
+
     def __init__(self, stage, mode):
         super().__init__(stage, mode)
         self.deliver = mode in ('normal', 'delay')
         if not self.deliver:
             return
         require(len(SLOTS) == 12 and len(set(SLOTS)) == 12, 'topologie')
-        self.code = assemble()
+        self.code = assemble(*self.flags)
         self.barrier = threading.Barrier(len(SLOTS), timeout=5)
         self.stage.arrive = self.arrive
         # Préparer les moteurs avant hv_start, hors du callback MMIO du primaire.
@@ -148,24 +152,24 @@ class TimerShell(base.Shell):
         events = []
 
         def observe(vm, pc, size, data):
-            if pc == PROBE+0x3c:
+            if pc == self.end:
                 vm.emu_stop()
                 return
-            if pc == HOST+IAR:
+            if pc == HOST+self.stage.iar:
                 self.arrive(vm, slot)
-            events.append(vm.reg_read(X0) if pc == HOST+EOI else pc)
+            events.append(vm.reg_read(X0) if pc == HOST+self.stage.eoi else pc)
 
         vm.cpr_write(*TPIDR, slot)
         vm.reg_write(arm.UC_ARM64_REG_SP, HOST+0xd00000+slot*0x4000)
         vm.cpr_write(3, 4, 12, 0, 0, base.VECTOR)
-        call(vm, 0x4139c)  # hv_vgicv3_init_list_registers
-        call(vm, 0x41410)  # hv_vgicv3_enable_virtual_interrupts
+        call(vm, self.init_lr)  # hv_vgicv3_init_list_registers
+        call(vm, self.enable_vi)  # hv_vgicv3_enable_virtual_interrupts
         vm.cpr_write(*VTCR, 0x4b594)
         vm.cpr_write(*VTTBR, POOL)
         vm.cpr_write(*CNTHCTL, self.stage.initial_cnthctl)
         vm.mem_map(PROBE, PAGE)
         vm.mem_write(PROBE, self.code)
-        for pc in (HOST+FIQ, PROBE+0xa80, HOST+IAR, HOST+EOI, PROBE+0x3c):
+        for pc in (HOST+self.stage.fiq, PROBE+0xa80, HOST+self.stage.iar, HOST+self.stage.eoi, self.end):
             vm.hook_add(uni.UC_HOOK_CODE, observe, begin=pc, end=pc)
         vm.reg_write(X0+6, 0xff-slot)
         vm.cpr_write(3, 4, 4, 0, 0, 0x3c5)
@@ -178,9 +182,9 @@ class TimerShell(base.Shell):
         try:
             self.barrier.wait()
             vm.emu_start(HOST+ERET, 0, count=100000, timeout=10000000)
-            require(vm.reg_read(PC) == PROBE+0x3c and vm.reg_read(PS) & 31 == 5,
+            require(vm.reg_read(PC) == self.end and vm.reg_read(PS) & 31 == 5,
                     f'retour EL1 CPU {slot}')
-            require(events == [HOST+FIQ, PROBE+0xa80, HOST+IAR, TIMER] and
+            require(events == [HOST+self.stage.fiq, PROBE+0xa80, HOST+self.stage.iar, TIMER] and
                     vm.reg_read(X0+4) == TIMER and vm.reg_read(X0+5) == 1, 'séquence PPI')
             require(vm.reg_read(X0+7) == 0xff-slot, 'PMR partagé entre CPU')
             require(not vm.cpr_read(*HCR) & 128 and not vm.cpr_read(*CTL) and
@@ -190,22 +194,21 @@ class TimerShell(base.Shell):
             self.barrier.abort()
             raise RuntimeError(f'CPU {slot}, PC {vm.reg_read(PC):#x}, trajet {events[:10]}') from exc
 
-    def enable(self, vm, access, addr, size, value, enable):
-        super().enable(vm, access, addr, size, value, enable)
-        if self.deliver and addr == enable and value & (1 << (SPI % 32)):
-            require(self.enables == [True] and not self.jobs, 'second départ SMP')
-            self.before = vm.cpr_read(*CVAL)
-            require(vm.cpr_read(*CTL) == 1 and 0 < self.before <= vm.cpr_read(3, 3, 14, 0, 1),
-                    'échéance Mu absente')
-            # Les onze secondaires sont déjà admis dans cette expérience.
-            for slot in SLOTS[1:]:
-                vm.mem_write(STARTED+slot, bytes([1]))
-                vm.mem_write(GATES+4*slot, struct.pack('<I', 11))
-            TICKS(vm._uch, 1)
-            # La ligne AIC, le vecteur et les douze fenêtres sont prêts.
-            # Un premier tour synchronise le départ, le second vérifie les IAR.
-            self.jobs = [self.pool.submit(self.secondary, *core) for core in self.cores]
-            self.barrier.wait()
+    def source(self, vm):
+        super().source(vm)
+        require(self.enables == [True] and not self.jobs, 'second départ SMP')
+        self.before = vm.cpr_read(*CVAL)
+        require(vm.cpr_read(*CTL) == 1 and 0 < self.before <= vm.cpr_read(3, 3, 14, 0, 1),
+                'échéance Mu absente')
+        # Les onze secondaires sont déjà admis dans cette expérience.
+        for slot in SLOTS[1:]:
+            vm.mem_write(STARTED+slot, bytes([1]))
+            vm.mem_write(GATES+4*slot, struct.pack('<I', 11))
+        TICKS(vm._uch, 1)
+        # La ligne AIC, le vecteur et les douze fenêtres sont prêts.
+        # Un premier tour synchronise le départ, le second vérifie les IAR.
+        self.jobs = [self.pool.submit(self.secondary, *core) for core in self.cores]
+        self.barrier.wait()
 
     def run(self, entry):
         if self.deliver:
@@ -224,20 +227,20 @@ class TimerShell(base.Shell):
             self.vm.emu_start(entry, 0, timeout=45000000)
         self.verify_probe()
         steps = self.stage.steps
-        expected = [START, BIND, ENTER]
+        expected = [START, self.stage.bind, ENTER]
         accesses = [8, 4, 0]
         if self.deliver:
-            expected += [0x7500, FIQ]
+            expected += [0x7500, self.stage.fiq]
             if self.mode == 'normal':
                 expected += ['VI']
             else:
                 accesses += [4, 4, 4]
-            expected += [0x7480, IRQ, 'VI', 'EL1', IAR, ('EOI', TIMER),
-                         'VI', 'EL1', IAR, ('EOI', SPI)]
+            expected += [0x7480, self.stage.irq, 'VI', 'EL1', self.stage.iar, ('EOI', TIMER),
+                         'VI', 'EL1', self.stage.iar, ('EOI', SPI)]
             accesses += [12, 16]*2
             require(self.stage.deadlines == [self.before], 'mauvaise échéance')
         elif self.mode == 'periodic':
-            expected += [0x7500, FIQ, 'VI', IAR, ('EOI', TIMER)]*2
+            expected += [0x7500, self.stage.fiq, 'VI', self.stage.iar, ('EOI', TIMER)]*2
             accesses += [12, 16]*2
             require(len(self.stage.deadlines) == 2, 'nombre de périodes')
         require(steps == expected, f'séquence primaire {steps[:30]}')

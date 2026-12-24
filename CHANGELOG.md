@@ -1,5 +1,9 @@
 # Journal
 
+## 24 décembre · mémoire partagée et distributeur virtuel
+
+Le profil optionnel `OB_HV_DIST=1` ajoute les confirmations d’arrêt et d’invalidation sur douze CPU et traite les accès GICD de Mu en EL2. La première écriture de cible à +0x820 est maintenant prise en charge. La [sonde EFI](port/irq_probe.c) vérifie la fermeture et la réouverture du distributeur ainsi que les priorités. [56 contrôles ciblés](TESTS.md#memory-vgic) ont réussi en local. Aucun changement de la configuration de démarrage du Mac.
+
 ## 23 décembre · reprise après attribution de la pile
 
 La [commande de calcul](audit/lock-recovery.md) distingue réservation et validation finale. Le CPU 3 peut remplacer un propriétaire bloqué pendant la restauration. Le CPU 4 vérifie le résultat sous le même verrou que la commande. Cinq nouveaux essais couvrent la perte durable, le retour tardif, la concurrence entre validation et révocation et une pause après validation. Les [67 contrôles ciblés](TESTS.md#command-recovery) ont réussi.
