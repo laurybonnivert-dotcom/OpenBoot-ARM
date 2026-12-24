@@ -13,7 +13,9 @@
     isb
     mrs x13, ICC_CTLR_EL1
     mrs x14, ICC_BPR1_EL1
+#ifndef OB_GICV3
     movz x8, #0x50, lsl #32
+#endif
     ldr w10, [x8, #0x180]
     mov w9, #0x8000
     str w9, [x8, #0x410]

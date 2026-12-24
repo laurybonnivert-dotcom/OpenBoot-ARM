@@ -1,5 +1,20 @@
 # Tests d’OpenBoot ARM
 
+<a name="gicv3-sgi"></a>
+
+## 24 décembre · pilote GICv3 de Mu et SGI · 111 contrôles ciblés
+
+| Série | Nombre | Résultat en émulation |
+|---|---:|---|
+| [Régressions](#ipi-icc) | 106 | Contrôles de base, mémoire, profils 36 et 42 bits, IPI et interface ICC. |
+| [Pilote GICv3 de Mu](tests/test_hv_gicv3.py) | 3 | Source absente, normale et retardée. 116 accès GICR du primaire par démarrage, aucun accès GICC. Avec livraison, douze PPI 17 et un SPI 89 acquittés une seule fois. |
+| [SGI en attente](tests/test_hv_sgi.py) | 1 | Les deux envois ciblés vers les CPU 9 et 11, puis la diffusion, donnent 15 émissions d’IPI, 13 SGI distantes traitées et une SGI locale. Les deux cibles traitent la SGI 5 avant la 7. |
+| [SGI en exécution](tests/test_hv_sgi.py) | 1 | Onze secondaires déjà en EL1 reçoivent chacun la SGI 7. Mu traite la SGI 3 du primaire. La liste vide, le cluster absent et le bloc Aff0 non pris en charge ne déclenchent aucun envoi. |
+
+Les cinq nouveaux essais retrouvent le shell UEFI. Les deux essais SGI contrôlent aussi les bits d’activation, les priorités propres à chaque trame et la suppression d’une seconde demande pendant le traitement de la première. En fin de mesure, les registres de liste sont vides et la lecture IAR1 des secondaires renvoie 1023.
+
+[Procédure](BUILD.md#sgi-build) · [Périmètre et limites](audit/gicv3-sgi.md)
+
 <a name="ipi-icc"></a>
 
 ## 24 décembre · IPI et interface CPU GICv3 · 106 contrôles ciblés

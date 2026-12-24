@@ -39,12 +39,22 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 #endif
 #ifdef OB_IRQ_DIST
     volatile UINT32 *dist = (volatile UINT32 *)GICD_BASE;
+#ifdef OB_GICV3
+    volatile UINT32 *private = (volatile UINT32 *)0x5100010000ULL;
+    const UINT32 enabled = 0x12, disabled = 0x10;
+    if (dist[0] != enabled || private[0x100/4] != (1u << 17) ||
+        private[0x180/4] != (1u << 17) || dist[0x108/4] != 0 ||
+        private[0x410/4] != 0x8000 || dist[0x458/4] != 0x8000)
+        return EFI_DEVICE_ERROR;
+#else
+    const UINT32 enabled = 1, disabled = 0;
     if (dist[0] != 1 || dist[0x100/4] != (1u << 17) ||
         dist[0x180/4] != (1u << 17) || dist[0x108/4] != 0 ||
         dist[0x410/4] != 0x8000 || dist[0x458/4] != 0x8000 ||
         dist[0x858/4] != 0x100)
         return EFI_DEVICE_ERROR;
-    dist[0] = 0;
+#endif
+    dist[0] = disabled;
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");
 #endif
 #ifdef OB_IRQ_DELAY
@@ -62,8 +72,8 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 #endif
     status = irq->RegisterInterruptSource(irq, TEST_SPI, Receive);
 #ifdef OB_IRQ_DIST
-    BOOLEAN masked = !calls && !dist[0] && dist[0x188/4] == (1u << (TEST_SPI % 32));
-    dist[0] = 1;
+    BOOLEAN masked = !calls && dist[0] == disabled && dist[0x188/4] == (1u << (TEST_SPI % 32));
+    dist[0] = enabled;
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");
 #endif
 #ifdef OB_IRQ_DELAY
@@ -85,7 +95,7 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     EFI_STATUS removed = irq->RegisterInterruptSource(irq, TEST_SPI, NULL);
     if (EFI_ERROR(removed)) return removed;
 #ifdef OB_IRQ_DIST
-    if (!masked || dist[0] != 1 || dist[0x108/4] || dist[0x188/4])
+    if (!masked || dist[0] != enabled || dist[0x108/4] || dist[0x188/4])
         return EFI_DEVICE_ERROR;
 #endif
     if (EFI_ERROR(status)) return status;

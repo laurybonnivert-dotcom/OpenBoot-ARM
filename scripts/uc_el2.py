@@ -29,7 +29,7 @@ route = legacy.replace('== EXCP_DATA_ABORT)', '''== EXCP_DATA_ABORT ||
                 env->exception.target_el''')
 poll = ''
 loop = '    if (unlikely(cpu->interrupt_request)) {'
-ipi = Path(sys.argv[1]).name == 'uc-ipi'
+ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi')
 if ipi or Path(sys.argv[1]).name == 'uc-timer':
     poll = '''#if defined(TARGET_AARCH64)
     CPUArchState *ob_env = cpu->env_ptr;

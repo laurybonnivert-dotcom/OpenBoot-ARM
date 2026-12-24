@@ -19,6 +19,7 @@ if [ "${1:-}" = --el2 ]; then dest=cache/uc-el2; fi
 if [ "${1:-}" = --irq ]; then dest=cache/uc-irq; fi
 if [ "${1:-}" = --timer ]; then dest=cache/uc-timer; fi
 if [ "${1:-}" = --ipi ]; then dest=cache/uc-ipi; fi
+if [ "${1:-}" = --sgi ]; then dest=cache/uc-sgi; fi
 if [ ! -d "$dest" ]; then
     mkdir "$dest"
     tar xzf "$archive" --strip-components=1 -C "$dest"
@@ -27,12 +28,14 @@ if [ ! -d "$dest" ]; then
     sed -i '' 's/^#if defined(__aarch64__)$/#if defined(__aarch64__) \&\& !defined(__APPLE__)/' "$dest/src/qemu/util/cacheinfo.c"
 fi
 grep -q 'defined(__aarch64__) && !defined(__APPLE__)' "$dest/src/qemu/util/cacheinfo.c"
-if [ "$dest" = cache/uc-el2 ] || [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ] || [ "$dest" = cache/uc-ipi ]; then
-    python3 -B scripts/uc_el2.py "$dest"
-fi
-if [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ] || [ "$dest" = cache/uc-ipi ]; then
-    python3 -B scripts/uc_irq.py "$dest"
-fi
+case "$dest" in
+    cache/uc-el2|cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi)
+        python3 -B scripts/uc_el2.py "$dest" ;;
+esac
+case "$dest" in
+    cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi)
+        python3 -B scripts/uc_irq.py "$dest" ;;
+esac
 # The QEMU check targets Makefiles. Ninja escapes colons in volume names.
 configure="$dest/src/qemu/configure"
 if grep 'source_path.*PWD.*grep' "$configure" | grep -Fq '[[:space:]:]'; then
