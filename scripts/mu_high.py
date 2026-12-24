@@ -8,6 +8,22 @@ from mu_console import FD_UART
 from mu_volume import GIC42, GICC42, LZMA_GUID, checksum, ffs, tables
 
 
+FD_UART42 = '9bb7882e94bd9cad34341a310a77ed4e9f18e0aa678252a3b2e40b90b8793c55'
+
+
+def verify_native(vm, fd, folder):
+    require(hashlib.sha256(fd).hexdigest() == FD_UART42 and vm.mem_read(BASE, len(fd)) == fd,
+            'FD natif différent en RAM')
+    outer = 0x16000
+    size = int.from_bytes(fd[outer+20:outer+23], 'little')
+    require(fd[outer+28:outer+44] == LZMA_GUID, 'volume 42 bits inattendu')
+    fv = lzma.decompress(fd[outer+48:outer+size], format=lzma.FORMAT_ALONE)
+    madt = bytearray(tables(folder, True, high=True)[b'APIC'])
+    madt[9] = 0  # La somme est calculée lors de l’installation.
+    require(fv.count(madt) == 1, 'MADT native absente ou répétée')
+    print('Mu 42 bits natif, FD intact en RAM, MADT embarquée vérifiée', flush=True)
+
+
 def relocate_lab(vm, folder, length):
     fd = bytes(vm.mem_read(BASE, length))
     require(hashlib.sha256(fd).hexdigest() == FD_UART, 'FD UART inconnu')

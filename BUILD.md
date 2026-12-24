@@ -359,7 +359,7 @@ OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_high.py "$sync42" "$mu"
 
 La suite de laboratoire accepte aussi `OB_MU_SYNC42="$sync42"` avec les paramètres Mu et UART habituels. Le [repli en mémoire](audit/sync42.md) reste réservé au FD UART épinglé. Aucun FD adapté n’est exporté.
 
-Pour produire les sources seules, utiliser `python3 -B scripts/mu_profile.py "$mu" --uart --gic42`. Pour reconstruire le FD dans la VM de référence disponible, la commande prévue est `bash scripts/mu-rebuild.sh --uart --gic42 "$mu" "$ref"`, avec `ref` pour le dossier de référence Linux. Cette reconstruction reste à valider. Vérifier les nouvelles empreintes et les sites de lecture des identifiants avant de tester ce FD directement.
+Pour produire les sources seules, utiliser `python3 -B scripts/mu_profile.py "$mu" --uart --gic42`. Pour reconstruire le FD dans la VM de référence disponible, la commande prévue est `bash scripts/mu-rebuild.sh --uart --gic42 "$mu" "$ref"`, avec `ref` pour le dossier de référence Linux. Le [profil natif validé en émulation](#winpe-build) exige son empreinte et son propre site de lecture PrePi.
 
 <a name="ipi-build"></a>
 
@@ -441,3 +441,37 @@ done
 ```
 
 Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="$multi"` pour inclure cet essai. La durée `OB_MULTI_SECONDS` vaut 12 secondes par défaut. Choisir un multiple de quatre entre 8 et 600 pour enchaîner des cycles complets. [Contrôles](TESTS.md#psci-gic) · [Hypothèses du banc](audit/psci-gic.md).
+
+<a name="winpe-build"></a>
+
+## Mu 42 bits et disque Windows PE ARM64
+
+Reprendre [le moteur et le profil multi](#multi-build), les variables `mu`, `acpi` et `multi`, puis la VM Ubuntu ARM64 de référence (`ref`). La construction se fait dans une copie de travail. [L’essai du 24 décembre](audit/winpe.md) a exécuté le même script invité sous QEMU TCG, Lima étant indisponible.
+
+~~~sh
+. scripts/env.sh
+bash scripts/mu-rebuild.sh --uart --gic42 "$mu" "$ref"
+~~~
+
+Définir `fd42` avec le chemin du nouveau `J614s-lab.fd`. Utiliser uniquement le fichier dont l’empreinte correspond. Un résultat différent exige une nouvelle analyse du volume et de PrePi.
+
+Préparer séparément un [média Microsoft WinPE ARM64](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/download-winpe--windows-pe) sur une machine disposant de l’ADK et du complément WinPE. Par exemple, exécuter `copype arm64 C:\WinPE_arm64` dans son environnement de déploiement. Copier le contenu de `media` sur le SSD dans un dossier ignoré sous `cache` et définir `media` avec son chemin. Aucune ISO, clé USB ni écriture de partition requise. Le [jeu de référence](audit/winpe.md) est en anglais américain.
+
+~~~sh
+manifest="$PWD/audit/mu42.sha256"
+(cd "$(dirname "$fd42")" && shasum -a 256 -c "$manifest") || exit 1
+manifest="$PWD/audit/winpe.sha256"
+(cd "$media" && shasum -a 256 -c "$manifest") || exit 1
+(
+    set -e
+    export OB_UC_EL2=timer OB_UC_IPI=multi OB_TIMER_PARK=1
+    python3 -B tests/test_psci_gic.py 8 "$multi" "$mu" "$fd42" "$acpi"
+    python3 -B tests/test_mu_efi.py --flat "$media" "$multi" "$mu" "$fd42" "$acpi"
+    python3 -B tests/test_mu_efi.py "$media" "$multi" "$mu" "$fd42" "$acpi"
+    python3 -B tests/test_mu_efi.py --kernel "$media" "$multi" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+`--flat` vérifie le refus du volume sans GPT. Le test standard s’arrête après les trois ouvertures. `--kernel` poursuit jusqu’au premier bloc du noyau avec un délai hôte supplémentaire de 150 secondes. Le profil de contrôle est lié au WIM et au placement de `winload.efi` observés. L’adresse virtuelle du noyau peut varier.
+
+Les six tests de structure sont inclus dans `sh scripts/test.sh`. Pour ajouter le test GPT court à `scripts/test-lab.sh`, fournir `OB_MU_WINPE="$media"` et `OB_MU_FD42="$fd42"` en plus des paramètres du profil `OB_MU_MULTI`.

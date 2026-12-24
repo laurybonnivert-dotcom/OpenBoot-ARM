@@ -1,5 +1,11 @@
 # Journal
 
+## 24 décembre · Mu 42 bits et disque virtuel Windows PE ARM64
+
+- Compiler Mu avec les adresses du vGIC et de la MADT intégrées. Contrôler le FD chargé avant l’entrée de Mu et conserver le témoin UART précédent.
+- Construire le disque FAT32 en RAM avec une partition système EFI et les deux tables GPT. Comparer avec le volume direct.
+- Vérifier le chargement de `BOOTAA64.EFI`, les trois ouvertures et [le transfert au noyau](TESTS.md#winpe) après `ExitBootServices`. Aucun binaire Microsoft distribué ni démarrage physique.
+
 ## 24 décembre · PSCI et GICv3 sous charge à douze cœurs
 
 - Réunir la sonde PSCI du shell, les minuteurs privés et deux sources de SGI. Ajouter un profil de laboratoire pour les écritures distantes de priorité et d’activation des SGI.

@@ -2,11 +2,15 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Essais sous charge](TESTS.md#psci-gic)**
+**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe)**
+
+**Le premier cœur émulé atteint le point d’entrée du noyau Windows PE.** Mu a été recompilé avec les adresses 42 bits du vGIC et de la MADT. Depuis une partition EFI sur disque virtuel GPT, `BOOTAA64.EFI` ouvre le BCD, `boot.wim` et `boot.sdi`. Puis `winload.efi` quitte les services UEFI et passe la main à `ntoskrnl.exe`.
+
+**Prochaine vérification** — suivre l’initialisation du noyau jusqu’à une invite de commandes WinPE. L’essai [s’arrête à l’entrée du noyau](audit/winpe.md). Aucun démarrage physique, aucune installation. [Reproduire le test](BUILD.md#winpe-build).
+
+## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 
 **Les 12 cœurs émulés ont calculé ensemble pendant 60,43 secondes.** Depuis Mu, les onze secondaires démarrent par PSCI. Leurs minuteurs et celui du primaire restent actifs pendant les 30 paires d’envois simultanés. Les 60 SGI sont acquittées par le CPU 11. Le CPU 3 modifie les priorités et les masques de cette cible sans arrêter son minuteur. Mu revient au shell UEFI. [Détail des mesures](audit/psci-gic.md).
-
-**Windows PE reste à démarrer.** La sonde EFI utilise un firmware de laboratoire adapté en mémoire. La prochaine étape consiste à reproduire le firmware 42 bits depuis les sources, puis à tracer le chargement de `BOOTAA64.EFI` depuis un média Windows PE ARM64 virtuel. Aucun démarrage physique.
 
 ## 24 décembre · [Pilote GICv3 et premières SGI](TESTS.md#gicv3-sgi)
 
@@ -68,7 +72,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage physique sur M4 Pro, WinPE et Windows restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage complet de WinPE, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
@@ -86,6 +90,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | Un CPU émulé. L’initialisation du noyau et la console restent à vérifier. |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
@@ -113,7 +118,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | À faire | Démarrer WinPE ARM64 en simulation depuis un disque virtuel. |
+| 0.6 | Partiel | Atteindre une invite WinPE ARM64 utilisable en simulation depuis le disque virtuel. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -123,6 +128,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Conserver ce témoin, tracer la suite du démarrage et identifier la première sortie ou attente du noyau. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

@@ -1,0 +1,4 @@
+fae47d78487e781aa06466775cb461adeb7ff7f887fe2c15295bb2eb4f4954e1  EFI/Boot/bootaa64.efi
+18582af647e3d089ff560500fa90ac8bf3cd55ba56011ed9707647f73bfa6e6c  EFI/Microsoft/Boot/BCD
+cd2c00ce027687ce4a8bdc967f26a8ab82f651c9becd703658ba282ec49702bd  Boot/boot.sdi
+673bfc827157c76000abedc7ccdc39489cc85d66fe0931a871efe52279bb346e  sources/boot.wim

@@ -1,5 +1,21 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe"></a>
+
+## 24 décembre · Mu recompilé et média Windows PE ARM64
+
+| Contrôle | Résultat observé |
+|---|---|
+| FD 42 bits | 30 965 760 octets identiques dans la VM, sur le SSD et à l’adresse de départ de Mu. MADT embarquée puis active vérifiées. |
+| FAT32 sans GPT | Entrée de `BOOTAA64.EFI` atteinte. Retour `0x8000000000000002` avant les trois ouvertures. |
+| GPT, partition EFI FAT32 | Chargement à `0x10000000`. Première instruction exécutée à `0x1003e130` en EL1h. Ouvertures du BCD, du WIM et du SDI confirmées. |
+| Transfert sur le primaire | `winload.efi` à `0xd7e4c8`, `ExitBootServices` renvoie zéro, empreinte du premier bloc de `ntoskrnl.exe` vérifiée après traduction. |
+| Charge Mu séparée | 12 CPU sur 8 secondes, 50 SMC, 4 paires de SGI, 8 SGI acquittées, écritures GICR distantes puis retour au shell. |
+
+Les [commandes de reproduction](BUILD.md#winpe-build) utilisent un média local. Le [protocole](audit/winpe.md) détaille les empreintes, le témoin et les limites. Aucun test de console Windows ni de démarrage matériel.
+
+Les 15 tests ordinaires incluent 6 contrôles du média synthétique. Les 4 contrôles du profil GIC 42 bits, les 15 contrôles du volume Mu de référence et les trois scénarios GICv3 de l’ancien FD passent également.
+
 <a name="psci-gic"></a>
 
 ## 24 décembre · PSCI, SGI simultanées et GICR distant
