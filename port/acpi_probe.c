@@ -13,8 +13,13 @@ EFI_STATUS ProbePsci(EFI_HANDLE image, EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_P
 #endif
 #define ARENA 0x9f8000000ULL
 #define LIMIT 0xa00000000ULL
+#ifdef OB_GIC42
+#define DIST  0x5000000000ULL
+#define REDIST 0x5100000000ULL
+#else
 #define DIST  0xf00000000ULL
 #define REDIST 0xf10000000ULL
+#endif
 #else
 #define DIST 0x5000000000ULL
 #define REDIST 0x5100000000ULL
@@ -56,6 +61,9 @@ static EFI_STATUS check_madt(const SDT *table)
     const UINT8 *data = (const UINT8 *)table;
     UINT32 seen = 0;
     BOOLEAN redist = FALSE, dist = FALSE;
+#ifdef OB_GIC42
+    BOOLEAN its = FALSE;
+#endif
     for (UINTN pos = 44; pos < table->Length; ) {
         UINTN left = table->Length - pos;
         const UINT8 *entry = data + pos;
@@ -80,9 +88,26 @@ static EFI_STATUS check_madt(const SDT *table)
                 gic->DiscoveryRangeBaseAddress != REDIST ||
                 gic->DiscoveryRangeLength != 12 * 0x20000) return EFI_INCOMPATIBLE_VERSION;
             redist = TRUE;
+#ifdef OB_GIC42
+            for (UINTN i = 0; i < 12; ++i) {
+                UINT64 affinity = ((UINT64)(i >= 4) << 16) | ((i / 4) << 8) | (i % 4);
+                UINT64 base = gic->DiscoveryRangeBaseAddress + i * 0x20000;
+                UINT64 typer = *(volatile UINT64 *)(base + 8);
+                if ((typer >> 32) != affinity || ((typer >> 8) & 0xffff) != i ||
+                    !!(typer & 0x10) != (i == 11)) return EFI_INCOMPATIBLE_VERSION;
+            }
+        } else if (entry[0] == 15) {
+            const EFI_ACPI_6_3_GIC_ITS_STRUCTURE *gic = (const VOID *)entry;
+            if (its || entry[1] != sizeof(*gic) || gic->GicItsId ||
+                gic->PhysicalBaseAddress != 0x5200000000ULL) return EFI_INCOMPATIBLE_VERSION;
+            its = TRUE;
+#endif
         }
         pos += entry[1];
     }
+#ifdef OB_GIC42
+    if (!its) return EFI_INCOMPATIBLE_VERSION;
+#endif
     return seen == 0xfff && dist && redist ? EFI_SUCCESS : EFI_INCOMPATIBLE_VERSION;
 }
 

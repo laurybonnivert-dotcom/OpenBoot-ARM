@@ -2,13 +2,19 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [56 contrôles ciblés réussis](TESTS.md#memory-vgic)**
+**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [98 contrôles ciblés réussis](TESTS.md#sync42)**
+
+**m1n1 coordonne maintenant 16 changements de page entre douze cœurs émulés.** L’invité de test demande chaque rendez-vous par SMC. En cas de retard avant ou après le retrait, les douze cœurs restent en EL2 et la page n’est pas réutilisée. Il faut encore provoquer la sortie d’un invité qui ne coopère pas.
+
+**Mu et le vGIC utilisent les mêmes adresses hautes dans un second essai.** La sonde EFI retrouve les douze redistributeurs à partir de la MADT et vérifie leur identité. Le shell revient après une interruption normale, retardée ou absente. [Résultats et limites du profil 42 bits](audit/sync42.md).
+
+**Windows PE n’a pas encore démarré.** La MADT a été recompilée séparément. La VM de compilation étant inaccessible, le test utilise une copie de Mu adaptée en mémoire. Les prochaines validations concernent le firmware complet reconstruit, les interfaces GICv3 et le chargement EFI sur disque virtuel. Aucun démarrage physique.
+
+## 24 décembre · [Premier distributeur et mémoire partagée](TESTS.md#memory-vgic)
 
 **Mu pilote désormais le distributeur d’interruptions en émulation.** Dans deux essais à douze cœurs, les douze interruptions de minuteur et une interruption partagée étaient en attente ensemble. Chacune a été acquittée une fois. Le shell est revenu aussi quand la source partagée était absente, après le délai prévu.
 
 Dans un essai mémoire séparé, les douze cœurs ont partagé successivement deux pages physiques derrière la même adresse. Sur 16 changements, m1n1 a attendu les 12 confirmations avant chaque retrait et chaque publication. Le [banc et ses limites](audit/memory-vgic.md) détaillent les 192 invalidations et les 2 448 lectures.
-
-**Windows PE n’a pas encore démarré.** Il reste à synchroniser les sorties de l’invité depuis m1n1, à aligner les adresses du vGIC et les tables ACPI, puis à vérifier le chargement EFI depuis un disque virtuel. Aucun essai physique sur le M4 Pro.
 
 ## 23 décembre · [Reprise sous verrou après attribution de la pile](TESTS.md#command-recovery)
 
@@ -76,7 +82,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 | [Mémoire et exceptions EL2](audit/mu-sync.md) | Avec les [tables de second niveau](audit/mu-stage2.md) actives, `hv_exc_sync` et `hv_handle_dabort` exécutent la [reprise de la lecture ADT](audit/mu-retry.md). Le verrou est libéré avant ERET. | La réparation est limitée à une lecture. Le banc simule des registres EL2 et présente à Mu un identifiant Cortex-A57. |
 | [Arrêt sur refus](audit/mu-stop.md) | Le CPU quitte le masque invité et les deux voies de retour restent bloquées. Une double panne ou une restauration incomplète entraîne la quarantaine. | Le banc active explicitement cette fonction. |
 | [Restauration et reprise](audit/mu-stop.md#restauration-sous-verrou) | Après une erreur de pagination, m1n1 rétablit les entrées ADT et `boot_args` sous verrou. Le mode 2 autorise une seule nouvelle tentative. | Le défaut est injecté. Le test suppose des tables préparées et un seul CPU. |
-| [Changement de page à chaud](audit/mu-remap.md) | Après invalidation du cache de traduction (TLB), Mu relit ses paramètres sur la nouvelle page. Sans invalidation, le témoin lit l’ancienne adresse vidéo. | Le [test à douze CPU](audit/memory-vgic.md) garde les cœurs en EL2 depuis le banc. Intégrer le rendez-vous autonome. |
+| [Changement de page à chaud](audit/mu-remap.md) | Après invalidation du cache de traduction (TLB), Mu relit ses paramètres sur la nouvelle page. Sans invalidation, le témoin lit l’ancienne adresse vidéo. | Le [rendez-vous à douze CPU](audit/sync42.md) requiert encore une sortie volontaire par cœur. |
 | [Mu et ACPI](audit/mu-boot.md) | Le profil recompilé réserve douze zones mémoire. La [sonde EFI](audit/efi-probe.md) vérifie les douze entrées CPU et la [console série](audit/mu-uart.md) accepte les commandes. | Le nouveau profil utilise un minuteur émulé à durée bornée. Le firmware propre au T6040 reste à construire. |
 | [Multicœur et interruptions](audit/interrupts.md) | Un [test QEMU séparé](audit/qemu.md) obtient douze réponses et détecte un cœur manquant, une erreur de routage et une inversion de priorité. | Les douze moteurs partagent la RAM du banc Mu. L’instruction LDSETAL est synchronisée par le banc. Le routage AICv3 et le retrait d’un cœur pendant une IRQ restent à valider. |
 
@@ -107,7 +113,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Plages du vGIC](audit/mu-init.md) | Le profil compilé initialise douze redistributeurs et les trois bases 42 bits. Mu utilise encore son plan 36 bits. | Unifier les adresses et tester le routage au-delà du [SPI 89 sur le CPU 0](audit/memory-vgic.md). |
+| [Plages du vGIC](audit/mu-init.md) | La [variante 42 bits](audit/sync42.md) découvre les douze redistributeurs. Le pilote de Mu utilise GICC en mode de compatibilité. | Recompiler le FD complet et tester les registres système GICv3, les écritures GICR et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
 | [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. Deux lectures d’identifiants restent assistées. | Traiter les lectures dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
@@ -119,7 +125,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 ## Prochaines étapes techniques
 
 1. **Tester les pannes pendant la charge.** Injecter la panne au moment où la sonde publie un lot, puis après la validation finale de la pile. Vérifier comment isoler un propriétaire qui a déjà commencé à modifier des données partagées. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
-2. **Étendre le test mémoire.** Relier les confirmations à `hv_rendezvous` et bloquer la réutilisation si un cœur se présente en retard. Tester le changement sous Mu avec la MMU active.
+2. **Étendre le test mémoire.** Déclencher la sortie par IPI sans SMC préalable du secondaire. Tester sous Mu avec la MMU active et traiter la panne du coordinateur.
 3. **Étendre la livraison autonome.** Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 

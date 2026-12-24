@@ -5,9 +5,11 @@ from pathlib import Path
 import argparse
 import tempfile
 
+from mu_volume import GIC36, GIC42, GICC42
 from topology import FIXTURE, validate, cpu_tables
 
 FAMILY = Path('Silicon/Apple/T810XFamilyPkg')
+MMIO = FAMILY/'Include/Library/T810XFamilyVirtualMemoryMapDefines.h'
 DSC = FAMILY/'T810XFamilyPkg.dsc.inc'
 MADT = FAMILY/'AcpiTables/MADT_Static.aslc'
 PPTT = FAMILY/'AcpiTables/PPTT.aslc'
@@ -15,7 +17,8 @@ MEM = FAMILY/'Library/MemoryInitPeiLib/MemoryInitPeiLib.c'
 DSDT = Path('Platform/MacBookAirMid2020Pkg/AcpiTables/DSDT.asl')
 # Blobs de Mu 4ce521db. Vérifier également l'original dans la VM avant copie.
 UART = Path('Silicon/Apple/AppleSiliconPkg/Library/AppleUartSerialPortLib/AppleUartSerialPortLib.c')
-BLOBS = {UART: '1ad7fb86977ee25ff09171e7db15ea5f6ba4cdec',
+BLOBS = {MMIO: 'a882a2c5090b255ebf99e0c04af82d035c01a726',
+         UART: '1ad7fb86977ee25ff09171e7db15ea5f6ba4cdec',
          DSC: '508eb0ced889f62781da044feb58f2ebc88b8a91',
          MADT: '61c8595f61dd7da39398c2e0edfbf13fd9812a02',
          PPTT: '9bae2405005b4e29b448475087c3c88fe378f98b',
@@ -30,8 +33,29 @@ def checked(tree, path):
     return raw.decode()
 
 
-def profile(tree, out, *, uart=False):
-    src = {path: checked(tree, path) for path in BLOBS if uart or path != UART}
+def high_layout(src):
+    def replace(path, before, after):
+        if src[path].count(before) != 1:
+            raise ValueError(f'Plan Mu inattendu {path} {before}')
+        src[path] = src[path].replace(before, after)
+
+    for i, (low, high) in enumerate(zip(GIC36, GIC42, strict=True), 5):
+        key = f'APPLE_CORE_SYSTEM_MMIO_RANGE_{i}_BASE '
+        replace(MMIO, key+f'0x{low:X}', key+f'0x{high:X}')
+    for name, low, high in [('Distributor', GIC36[0], GIC42[0]),
+                            ('Redistributors', GIC36[1], GIC42[1]),
+                            ('InterruptInterface', 0xf30000000, GICC42)]:
+        key = f'.PcdGic{name}Base|'
+        replace(DSC, key+hex(low), key+hex(high))
+    replace(DSC, 'Must match CPU_IFACE_BASE_36_BIT in m1n1_windows/src/hv_vgic.c.',
+            'Interface de compatibilité du profil OpenBoot 42 bits.')
+    replace(MADT, 'FixedPcdGet32 (PcdGicRedistributorsBase)', 'FixedPcdGet64 (PcdGicRedistributorsBase)')
+    replace(MADT, '0xF20000000', hex(GIC42[2]))
+
+
+def profile(tree, out, *, uart=False, high=False):
+    src = {path: checked(tree, path) for path in BLOBS
+           if (uart or path != UART) and (high or path != MMIO)}
     if uart:
         # SerialDxe attend le nombre d’octets envoyés. Conserver le masque IRQ du demandeur.
         src[UART] = (src[UART]
@@ -66,6 +90,8 @@ def profile(tree, out, *, uart=False):
   STATIC CONST UINT32 AdtCpuIds[] = {''' + ids + '''};
   if (ARRAY_SIZE (AdtCpuIds) != PcdGet32 (PcdCoreCount)) return EFI_INVALID_PARAMETER;
   ''' + loop).replace('"/cpus/cpu%d", i);', '"/cpus/cpu%d", AdtCpuIds[i]);')
+    if high:
+        high_layout(src)
     out.mkdir()
     for path, data in src.items():
         dest = out/path
@@ -77,7 +103,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tree', type=Path)
     parser.add_argument('--uart', action='store_true')
+    parser.add_argument('--gic42', action='store_true')
     args = parser.parse_args()
     dest = Path(tempfile.mkdtemp(dir='build', prefix='mu-profile.'))
-    profile(args.tree, dest/'overlay', uart=args.uart)
+    profile(args.tree, dest/'overlay', uart=args.uart, high=args.gic42)
     print(dest)

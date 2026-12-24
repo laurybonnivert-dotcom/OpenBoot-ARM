@@ -333,3 +333,30 @@ OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_dist.py "$dist" "$mu" "
 ~~~
 
 Pour les ajouter à la suite de laboratoire, fournir `OB_MU_DIST="$dist"` avec les paramètres habituels `OB_MU_FD` et `OB_MU_UART`. Les décalages de symboles des deux tests sont liés au manifeste. Une autre image exige une nouvelle vérification des sites dans l’ELF brut.
+
+<a name="sync42-build"></a>
+
+## Rendez-vous m1n1 et plan 42 bits
+
+Reprendre les prérequis du [distributeur](#dist-build). Utiliser un répertoire neuf et conserver dans `sync42` la première ligne de la construction.
+
+~~~sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 sh scripts/reference.sh t6040-halt
+~~~
+
+Avec `mu` pour l’arbre assemblé, `uart` pour le FD UART 36 bits épinglé et `acpi` pour les tables T6040, exécuter les contrôles suivants.
+
+~~~sh
+manifest="$PWD/audit/t6040-sync42.sha256"
+(cd "$sync42/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+python3 -B tests/test_gic42.py "$mu" "$acpi"
+OB_UC_EL2=timer python3 -B tests/test_window_auto.py "$sync42"
+OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_high.py "$sync42" "$mu" "$uart" "$acpi"
+~~~
+
+La suite de laboratoire accepte aussi `OB_MU_SYNC42="$sync42"` avec les paramètres Mu et UART habituels. Le [repli en mémoire](audit/sync42.md) reste réservé au FD UART épinglé. Aucun FD adapté n’est exporté.
+
+Pour produire les sources seules, utiliser `python3 -B scripts/mu_profile.py "$mu" --uart --gic42`. Pour reconstruire le FD dans la VM de référence disponible, la commande prévue est `bash scripts/mu-rebuild.sh --uart --gic42 "$mu" "$ref"`, avec `ref` pour le dossier de référence Linux. Cette reconstruction reste à valider. Vérifier les nouvelles empreintes et les sites de lecture des identifiants avant de tester ce FD directement.

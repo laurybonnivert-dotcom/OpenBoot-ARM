@@ -1,5 +1,9 @@
 # Journal
 
+## 24 décembre · rendez-vous en EL2 et adresses hautes
+
+Le [profil sync42](audit/sync42.md) ajoute une séquence de changement de page pilotée par m1n1 sur sortie volontaire et la lecture de GICR_TYPER depuis la sonde EFI. Le générateur Mu accepte `--gic42`. Les [98 contrôles](TESTS.md#sync42) comprennent les deux profils d’adresses. La VM de compilation n’étant pas disponible, la simulation utilise une copie du FD en RAM.
+
 ## 24 décembre · mémoire partagée et distributeur virtuel
 
 Le profil optionnel `OB_HV_DIST=1` ajoute les confirmations d’arrêt et d’invalidation sur douze CPU et traite les accès GICD de Mu en EL2. La première écriture de cible à +0x820 est maintenant prise en charge. La [sonde EFI](port/irq_probe.c) vérifie la fermeture et la réouverture du distributeur ainsi que les priorités. [56 contrôles ciblés](TESTS.md#memory-vgic) ont réussi en local. Aucun changement de la configuration de démarrage du Mac.

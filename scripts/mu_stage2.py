@@ -23,6 +23,7 @@ class Stage2:
     pt_init, map_hw, get_leaf, translate = INIT, MAP, LEAF, TRANSLATE
     map_gicc = True
     map_gicd = True
+    high = False
     translation_ready = False
     guest_hcr = (1 << 31) | 1
 
@@ -87,6 +88,8 @@ class Stage2:
         self.map(LOW, BACKING, LENGTH)
         for start, length in [(UART, PAGE), (0x300000000, PAGE), (PCI, 0x100000),
                               (GIC36[0], 0x10000), (GIC36[1], 12*0x20000), (0xf30000000, 0x10000)]:
+            if self.high and start in GIC36:
+                continue
             if not self.map_gicd and start == GIC36[0]:
                 continue
             if self.map_gicc or start != 0xf30000000:

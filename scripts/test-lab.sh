@@ -186,6 +186,12 @@ if [ -n "${OB_MU_DIST:-}" ]; then
     OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_dist.py "$OB_MU_DIST" "$tree" \
         "${OB_MU_UART:?OB_MU_DIST exige le FD UART}" "$out"
 fi
+if [ -n "${OB_MU_SYNC42:-}" ]; then
+    python3 -B tests/test_gic42.py "$tree" "$out"
+    OB_UC_EL2=timer python3 -B tests/test_window_auto.py "$OB_MU_SYNC42"
+    OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_high.py "$OB_MU_SYNC42" "$tree" \
+        "${OB_MU_UART:?OB_MU_SYNC42 exige le FD UART}" "$out"
+fi
 if [ -n "${OB_MU_PSCI_TIMER:-}" ]; then
     OB_UC_EL2=timer python3 -B tests/test_psci_timer.py "${OB_LOAD_SECONDS:-5}" \
         "$OB_MU_PSCI_TIMER" "$tree" "${OB_MU_UART:?OB_MU_PSCI_TIMER exige le FD UART}" "$out"

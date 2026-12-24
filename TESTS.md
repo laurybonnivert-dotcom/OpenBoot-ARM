@@ -1,5 +1,19 @@
 # Tests d’OpenBoot ARM
 
+<a name="sync42"></a>
+
+## 24 décembre · rendez-vous coopératif et plan 42 bits · 98 contrôles
+
+| Série | Nombre | Résultat |
+|---|---:|---|
+| Régressions | 84 | 47 tests de base, dont hv_init, PSCI et retrait, puis 15 sur Mu, 8 sur la topologie, 7 sur les affinités et 7 sur le support EFI. |
+| [Profil 42 bits](tests/test_gic42.py) | 4 | Carte MMIO, compilation de la MADT, séparation des deux plans et refus du profil J313. |
+| Profil 36 bits | 4 | Un essai mémoire à douze moteurs et trois retours au shell avec le distributeur initial. |
+| [Rendez-vous m1n1](tests/test_window_auto.py) | 3 | 16 changements, 192 SMC et 192 TLBI. Deux expirations ciblées gardent les douze moteurs en EL2. Les cinq répétitions après ajustement du budget sont comptées une seule fois. |
+| [Démarrage Mu adapté en RAM](tests/test_hv_high.py) | 3 | Par essai, 3 330 accès GICD et douze lectures GICR_TYPER en ordre depuis la sonde EFI. Retour au shell avec source absente, normale et retardée. Les deux livraisons réunissent douze PPI et un SPI. |
+
+La [procédure](BUILD.md#sync42-build) distingue la compilation des tables, la simulation et la reconstruction complète de Mu qui reste à faire. Voir les [limites et l’expiration prématurée](audit/sync42.md).
+
 <a name="memory-vgic"></a>
 
 ## 24 décembre 2026 · mémoire et distributeur · 56 contrôles ciblés

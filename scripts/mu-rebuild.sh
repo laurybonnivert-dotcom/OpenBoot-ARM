@@ -4,13 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 uart=
+high=
 if [ "${1:-}" = --uart ]; then uart=--uart; shift; fi
+if [ "${1:-}" = --gic42 ]; then high=--gic42; shift; fi
 tree=${1:-build/mu.anrejl4x}
 ref=${2:-build/linux.BGpRRr}
 guest() { sh scripts/lab-vm.sh shell --workdir /tmp mu -- "$@"; }
 base=$(sed -n 's/^Workspace //p' "$ref/guest.log" | head -1)
 [[ "$base" =~ ^/home/[a-zA-Z0-9._-]+/openboot\.[A-Za-z0-9]+$ ]]
-out=$(python3 -B scripts/mu_profile.py "$tree" $uart)
+out=$(python3 -B scripts/mu_profile.py "$tree" $uart $high)
 echo "$out"
 (
   cd "$out/overlay"

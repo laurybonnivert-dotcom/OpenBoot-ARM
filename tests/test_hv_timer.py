@@ -16,7 +16,7 @@ from mu_boot import COMMANDS, PASS, UART, arm, require, uni
 from mu_console import COMMAND, PC, PROMPT, PS, Console
 from mu_handoff import ENTER, ERET, HOST, Profile, call, main
 from mu_layout import TIMER_PARK
-from mu_init import CNTHCTL, ID_READS, Init
+from mu_init import CNTHCTL, Init
 from mu_stage2 import HCR, PAGE, POOL, VTCR, VTTBR
 from test_mu_parallel import Shared
 from test_mu_psci import SLOTS, TPIDR
@@ -49,6 +49,7 @@ def assemble(*flags):
 
 
 class Timed(base.Native, Init):
+    gicc_base = 0xf30000000
     bind, irq, fiq, iar, eoi, panic = BIND, IRQ, FIQ, IAR, EOI, 0x3d2cc
     trace_prefix = 'hv-timer.'
     profile = Profile('audit/t6040-park.sha256' if TIMER_PARK else 'audit/t6040-timer.sha256',
@@ -87,8 +88,7 @@ class Timed(base.Native, Init):
         require(vm.reg_read(PS) & 31 == 9, 'vecteur hors EL2')
         if off == SYNC:
             addr = vm.cpr_read(3, 4, 6, 0, 0)
-            require(addr in (0xf30000000, 0xf30000004, 0xf30000008,
-                             0xf3000000c, 0xf30000010), 'accès hors GICC')
+            require(addr-self.gicc_base in (0, 4, 8, 12, 16), 'accès hors GICC')
             self.gicc.append(addr & 0xfff)
             return
         if off == 0x784c:
@@ -112,7 +112,7 @@ class Timed(base.Native, Init):
 
     def verify_guest(self):
         super().verify_guest()
-        require(self.id_reads == set(ID_READS), 'lectures ID manquantes')
+        require(self.id_reads == set(self.id_sites), 'lectures ID manquantes')
         self.check_psci(all_on=self.all_on, retired=self.retired)
         self.verify_timer()
 
