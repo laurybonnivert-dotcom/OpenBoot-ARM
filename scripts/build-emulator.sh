@@ -18,6 +18,7 @@ dest=cache/uc-lab
 if [ "${1:-}" = --el2 ]; then dest=cache/uc-el2; fi
 if [ "${1:-}" = --irq ]; then dest=cache/uc-irq; fi
 if [ "${1:-}" = --timer ]; then dest=cache/uc-timer; fi
+if [ "${1:-}" = --ipi ]; then dest=cache/uc-ipi; fi
 if [ ! -d "$dest" ]; then
     mkdir "$dest"
     tar xzf "$archive" --strip-components=1 -C "$dest"
@@ -26,10 +27,10 @@ if [ ! -d "$dest" ]; then
     sed -i '' 's/^#if defined(__aarch64__)$/#if defined(__aarch64__) \&\& !defined(__APPLE__)/' "$dest/src/qemu/util/cacheinfo.c"
 fi
 grep -q 'defined(__aarch64__) && !defined(__APPLE__)' "$dest/src/qemu/util/cacheinfo.c"
-if [ "$dest" = cache/uc-el2 ] || [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ]; then
+if [ "$dest" = cache/uc-el2 ] || [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ] || [ "$dest" = cache/uc-ipi ]; then
     python3 -B scripts/uc_el2.py "$dest"
 fi
-if [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ]; then
+if [ "$dest" = cache/uc-irq ] || [ "$dest" = cache/uc-timer ] || [ "$dest" = cache/uc-ipi ]; then
     python3 -B scripts/uc_irq.py "$dest"
 fi
 # The QEMU check targets Makefiles. Ninja escapes colons in volume names.

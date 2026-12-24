@@ -38,10 +38,10 @@ GATES = HOST+0xbbd160
 LR = (3, 4, 12, 12)
 
 
-def assemble(*flags):
+def assemble(*flags, source='port/timer_guest.S'):
     with tempfile.TemporaryDirectory(dir='build') as d:
         obj, raw = Path(d)/'guest.o', Path(d)/'guest.bin'
-        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', *flags, 'port/timer_guest.S',
+        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', *flags, source,
                         '-o', obj], check=True)
         subprocess.run(['cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy',
                         '-O', 'binary', '-j', '.text', obj, raw], check=True)
@@ -125,6 +125,9 @@ class Timed(base.Native, Init):
 class TimerShell(base.Shell):
     init_lr, enable_vi, end = 0x4139c, 0x41410, PROBE+0x3c
     flags = ()
+    guest_source = 'port/timer_guest.S'
+    pmr_mask = 0xff
+    delay_accesses = (4, 4, 4)
 
     def __init__(self, stage, mode):
         super().__init__(stage, mode)
@@ -132,7 +135,7 @@ class TimerShell(base.Shell):
         if not self.deliver:
             return
         require(len(SLOTS) == 12 and len(set(SLOTS)) == 12, 'topologie')
-        self.code = assemble(*self.flags)
+        self.code = assemble(*self.flags, source=self.guest_source)
         self.barrier = threading.Barrier(len(SLOTS), timeout=5)
         self.stage.arrive = self.arrive
         # Préparer les moteurs avant hv_start, hors du callback MMIO du primaire.
@@ -147,6 +150,10 @@ class TimerShell(base.Shell):
         # Aucun acquittement ne peut précéder la présence des douze PPI.
         self.barrier.wait()
 
+    def acknowledge(self, vm, slot):
+        self.arrive(vm, slot)
+        return True
+
     def prepare_secondary(self, slot):
         vm = self.vm.shared_ram.core(self.stage)
         events = []
@@ -155,8 +162,8 @@ class TimerShell(base.Shell):
             if pc == self.end:
                 vm.emu_stop()
                 return
-            if pc == HOST+self.stage.iar:
-                self.arrive(vm, slot)
+            if pc == HOST+self.stage.iar and not self.acknowledge(vm, slot):
+                return
             events.append(vm.reg_read(X0) if pc == HOST+self.stage.eoi else pc)
 
         vm.cpr_write(*TPIDR, slot)
@@ -186,7 +193,7 @@ class TimerShell(base.Shell):
                     f'retour EL1 CPU {slot}')
             require(events == [HOST+self.stage.fiq, PROBE+0xa80, HOST+self.stage.iar, TIMER] and
                     vm.reg_read(X0+4) == TIMER and vm.reg_read(X0+5) == 1, 'séquence PPI')
-            require(vm.reg_read(X0+7) == 0xff-slot, 'PMR partagé entre CPU')
+            require(vm.reg_read(X0+7) == (0xff-slot) & self.pmr_mask, 'PMR partagé entre CPU')
             require(not vm.cpr_read(*HCR) & 128 and not vm.cpr_read(*CTL) and
                     not any(vm.cpr_read(*LR, i) for i in range(8)), 'état résiduel')
             return slot
@@ -234,7 +241,7 @@ class TimerShell(base.Shell):
             if self.mode == 'normal':
                 expected += ['VI']
             else:
-                accesses += [4, 4, 4]
+                accesses += self.delay_accesses
             expected += [0x7480, self.stage.irq, 'VI', 'EL1', self.stage.iar, ('EOI', TIMER),
                          'VI', 'EL1', self.stage.iar, ('EOI', SPI)]
             accesses += [12, 16]*2

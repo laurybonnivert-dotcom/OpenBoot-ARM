@@ -1,5 +1,11 @@
 # OpenBoot ARM · 24 décembre 2026
 
+Le [profil IPI et ICC](audit/ipi-icc.md) passe [106 contrôles ciblés](TESTS.md#ipi-icc). En émulation, le primaire peut faire sortir les 11 secondaires sans appel de leur part. Une IPI manquante bloque le changement de traduction. La cause d’une expiration prématurée pendant une répétition reste à isoler.
+
+Dans un essai séparé, la sonde EFI pilote le groupe 1 sur le primaire. Onze invités secondaires acquittent leurs minuteurs par les registres système GICv3. Le pilote de Mu conserve GICC et le FD reste adapté en mémoire. Aucun essai Windows PE ni démarrage physique.
+
+## 24 décembre · profil coopératif
+
 Le [profil 42 bits](audit/sync42.md) passe [98 contrôles ciblés](TESTS.md#sync42). m1n1 synchronise les sorties volontaires et les invalidations dans un invité de test. Mu retrouve séparément les douze redistributeurs par la MADT active. La compilation isolée de la MADT est vérifiée. Le FD complet utilisé en simulation est adapté en mémoire car Lima ne peut pas accéder à l’identifiant de session macOS. Le démarrage Windows PE reste à faire.
 
 ## Étape précédente du 24 décembre

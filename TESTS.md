@@ -1,5 +1,20 @@
 # Tests d’OpenBoot ARM
 
+<a name="ipi-icc"></a>
+
+## 24 décembre · IPI et interface CPU GICv3 · 106 contrôles ciblés
+
+| Série | Nombre | Observation en émulation |
+|---|---:|---|
+| [Régressions 36 et 42 bits](#sync42) | 98 | 88 contrôles de base et de profil, 4 essais 36 bits et 6 essais du profil coopératif et de Mu en adresses hautes. |
+| [Synchronisation par IPI](tests/test_window_ipi.py) | 2 | 16 changements avec contrôle des cellules, 176 IPI et 192 TLBI. Puis 64 changements sans confirmation invitée, 704 IPI et 768 TLBI. |
+| [Pannes IPI](tests/test_window_ipi.py) | 3 | Retard avant arrêt, retard avant invalidation et route absente. Aucune publication après expiration. Si la route manque, 11 cœurs restent en EL2 et la cible en EL1 conserve son ancienne traduction. |
+| [Registres ICC et Mu](tests/test_hv_icc.py) | 3 | Source absente, normale et retardée. Trois retours au shell. Dans chaque cas avec livraison, le banc vérifie 22 accès système sur chacun des 11 secondaires, 12 PPI et un SPI acquittés une seule fois. |
+
+Un essai sans confirmation invitée a expiré au 14ᵉ changement avec 50 millions d’itérations de collecte, sans panne injectée. Les 12 entrées étaient observées en fin de mesure, avec 13 invalidations par cœur. Le budget des cas normaux passe à 100 millions. Les injections conservent 50 millions. Les cinq répétitions consécutives du banc IPI ont abouti et comptent une seule fois. La cause du retard reste ouverte. Ces budgets de boucle ne constituent pas une mesure de latence matérielle.
+
+[Reproduire les essais](BUILD.md#ipi-build) · [Périmètre du modèle et limites](audit/ipi-icc.md)
+
 <a name="sync42"></a>
 
 ## 24 décembre · rendez-vous coopératif et plan 42 bits · 98 contrôles

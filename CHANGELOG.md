@@ -1,5 +1,9 @@
 # Journal
 
+## 24 décembre · IPI et registres système GICv3
+
+Le [profil optionnel](audit/ipi-icc.md) ajoute le transport des IPI rapides entre moteurs Unicorn et le rendez-vous déclenché par le primaire dans m1n1. Le vGIC conserve les interruptions masquées et isole l’activation du groupe 1 par cœur. La sonde EFI retarde la livraison du PPI et du SPI sur le primaire. Les [106 contrôles](TESTS.md#ipi-icc) incluent huit nouveaux cas et documentent une expiration prématurée.
+
 ## 24 décembre · rendez-vous en EL2 et adresses hautes
 
 Le [profil sync42](audit/sync42.md) ajoute une séquence de changement de page pilotée par m1n1 sur sortie volontaire et la lecture de GICR_TYPER depuis la sonde EFI. Le générateur Mu accepte `--gic42`. Les [98 contrôles](TESTS.md#sync42) comprennent les deux profils d’adresses. La VM de compilation n’étant pas disponible, la simulation utilise une copie du FD en RAM.

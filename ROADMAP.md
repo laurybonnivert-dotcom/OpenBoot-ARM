@@ -13,7 +13,7 @@
 | 0.9 | Accélération graphique |
 | 1.0 | Assistant graphique d’installation |
 
-Le 24 décembre, les [essais mémoire et vGIC](audit/memory-vgic.md) couvrent une fenêtre de 16 Kio à douze CPU et le distributeur du FD de laboratoire. Le [second profil](audit/sync42.md) automatise le rendez-vous coopératif et réunit les adresses du vGIC et de la MADT en émulation. Pour passer de 0.5 à 0.6, reproduire le FD depuis les sources, tester GICv3 et vérifier la lecture du média ARM64 sur disque virtuel. Le prochain résultat attendu est une trace du chargement EFI.
+Le 24 décembre, les [essais mémoire et vGIC](audit/memory-vgic.md) couvrent une fenêtre de 16 Kio à douze CPU et le distributeur du FD de laboratoire. Le [second profil](audit/sync42.md) automatise le rendez-vous coopératif et réunit les adresses du vGIC et de la MADT en émulation. Le [profil IPI et ICC](audit/ipi-icc.md) teste la sortie forcée en EL2 et huit registres système sur les secondaires. Pour passer de 0.5 à 0.6, reproduire le FD depuis les sources, valider le pilote Mu GICv3, les SGI et les écritures GICR, puis vérifier la lecture du média ARM64 sur disque virtuel. Le prochain résultat attendu est une trace du chargement EFI.
 
 Aucune garantie de faisabilité. Toute expérimentation de démarrage physique reste soumise à autorisation explicite.
 

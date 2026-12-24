@@ -16,7 +16,11 @@ void uc_ob_irq(struct uc_struct *uc, int level)
         cpu_reset_interrupt(uc->cpu, CPU_INTERRUPT_HARD);
 }
 """
-timer = Path(sys.argv[1]).name == 'uc-timer'
+ipi = Path(sys.argv[1]).name == 'uc-ipi'
+timer = ipi or Path(sys.argv[1]).name == 'uc-timer'
+if ipi:
+    import uc_ipi
+    extension += uc_ipi.api
 if timer:
     extension += """
 /* Budget du banc. Le compteur, le seuil et les masques décident du moment. */
@@ -66,6 +70,8 @@ def replace(name, digest, marker, replacement, prior=None):
 line = '    uint32_t irq_line_state;'
 fields = '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n' + (
     '    unsigned ob_ticks;\n' if timer else '')
+if ipi:
+    fields += uc_ipi.fields
 fault = '    bool ob_drop;\n    uint64_t ob_lost_cval;\n' if timer else ''
 replace('cpu.h', '06adbe85ff2f82ccb81043c7b4c02ace765fa7b02b155114610532bc7b67508e',
         line, fields+fault+line, fields+line if timer else None)
@@ -83,7 +89,10 @@ static uint64_t ob_elrsr(CPUARMState *env, const ARMCPRegInfo *ri)
 """
 marker = 'static const ARMCPRegInfo el2_v8_cp_reginfo[] = {\n'
 
-registers += marker
+if ipi:
+    registers += uc_ipi.helpers + marker + uc_ipi.regs
+else:
+    registers += marker
 for name, crm, op2, field in [
         ('HCR', 11, 0, 'ob_ich_hcr'), ('VTR', 11, 1, None),
         ('ELRSR', 11, 5, None), ('VMCR', 11, 7, 'ob_vmcr'),

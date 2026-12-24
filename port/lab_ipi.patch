@@ -1,0 +1,192 @@
+--- a/src/lab_sync.h
++++ b/src/lab_sync.h
+@@ -5,5 +5,5 @@
+ #define OB_WINDOW_PA  0x710000000ULL
+ static struct ob_window ob_shared;
+-static u64 ob_release, ob_failed, ob_budget;
++static u64 ob_release, ob_failed, ob_budget, ob_request;
+
+ OB_S2_FN bool ob_sync_arm(u64 budget)
+@@ -13,5 +13,6 @@
+     for (unsigned i = 0; i < OB_VCPUS; ++i)
+         participants |= BIT(ob_host_cpu(i));
+-    if (smp_id() != boot_cpu_idx || ob_budget || !budget || budget > 100000000 ||
++    if (!cpu_features || !cpu_features->fast_ipi || smp_id() != boot_cpu_idx ||
++        ob_budget || !budget || budget > 100000000 ||
+         __atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE) != participants ||
+         !hv_stage2_get_leaf(OB_WINDOW_IPA, &desc, &shift) || shift != 14 ||
+@@ -45,12 +46,9 @@
+ }
+
+-OB_S2_FN bool ob_sync_smc(u64 function)
++OB_S2_FN static bool ob_join_window(u64 ticket)
+ {
+-    if (function != 0xc6004f42 || !__atomic_load_n(&ob_budget, __ATOMIC_ACQUIRE))
+-        return false;
+     unsigned cpu = smp_id();
+     bool leader = cpu == boot_cpu_idx;
+     struct ob_window *w = &ob_shared;
+-    u64 ticket = __atomic_load_n(&ob_release, __ATOMIC_ACQUIRE) + 1;
+     if (ob_vcpu(cpu) < 0 || !ticket ||
+         !(__atomic_fetch_and(&hv_cpus_in_guest, ~BIT(cpu), __ATOMIC_ACQ_REL) & BIT(cpu)))
+@@ -61,8 +59,15 @@
+         ob_sync_abort(4);
+     if (leader) {
++        __atomic_store_n(&ob_request, ticket, __ATOMIC_RELEASE);
++        sysop("dsb ishst");
++        for (unsigned i = 0; i < OB_VCPUS; ++i) {
++            unsigned dest = ob_host_cpu(i);
++            if (dest != cpu)
++                smp_send_ipi(dest);
++        }
+         ob_collect(w->stopped, ticket, 1);
+         if (__atomic_load_n(&hv_cpus_in_guest, __ATOMIC_ACQUIRE))
+             ob_sync_abort(5);
+-        // Les douze sorties coopératives précèdent le rendez-vous m1n1.
++        // Le masque vide confirme les onze sorties par IPI et la sortie SMC.
+         hv_rendezvous();
+         u64 old = OB_WINDOW_PA + ((ticket - 1) & 1) * PAGE_SIZE;
+@@ -89,2 +94,23 @@
+     return true;
+ }
++
++OB_S2_FN bool ob_sync_smc(u64 function)
++{
++    if (function != 0xc6004f42 || smp_id() != boot_cpu_idx ||
++        !__atomic_load_n(&ob_budget, __ATOMIC_ACQUIRE))
++        return false;
++    return ob_join_window(__atomic_load_n(&ob_release, __ATOMIC_ACQUIRE) + 1);
++}
++
++OB_S2_FN bool ob_ipi_armed(void)
++{
++    return __atomic_load_n(&ob_budget, __ATOMIC_ACQUIRE) != 0;
++}
++
++OB_S2_FN void ob_sync_ipi(void)
++{
++    u64 ticket = __atomic_load_n(&ob_request, __ATOMIC_ACQUIRE);
++    if (ticket && smp_id() != boot_cpu_idx &&
++        ticket != __atomic_load_n(&ob_release, __ATOMIC_ACQUIRE))
++        ob_join_window(ticket);
++}
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -925,9 +925,9 @@
+             u64 vmcr = mrs(ICH_VMCR_EL2);
+             if(is_read) {
+-                regs[rt] = (vmcr >> 24) & 0xff;
++                regs[rt] = (vmcr >> 24) & 0xf8;
+             }
+             else {
+                 vmcr &= ~(0xffUL << 24);
+-                vmcr |= (regs[rt] & 0xff) << 24;
++                vmcr |= (regs[rt] & 0xf8) << 24;
+                 msr(ICH_VMCR_EL2, vmcr);
+                 //
+@@ -951,8 +951,6 @@
+             }
+             else {
+-                vmcr &= ~BIT(9);
+-                if(regs[rt] & BIT(1))
+-                    vmcr |= BIT(9);
+-                msr(ICH_VMCR_EL2, vmcr);
++                // Mode combiné uniquement, aucune prise en charge de DIR.
++                msr(ICH_VMCR_EL2, vmcr & ~BIT(9));
+             }
+             return true;
+@@ -996,5 +994,6 @@
+             }
+             else{
+-                hv_vgic3_do_eoir1(regs[rt]);
++                if (regs[rt] < 1020)
++                    hv_vgic3_do_eoir1(regs[rt]);
+             }
+             return true;
+@@ -2049,5 +2048,8 @@
+ #endif
+ #include "lab_gicc.c"
++#include "lab_icc.h"
+ bool ob_sync_smc(u64 function);
++bool ob_ipi_armed(void);
++void ob_sync_ipi(void);
+ bool ob_read_typer(struct exc_info *ctx);
+
+@@ -2158,4 +2160,8 @@
+             hv_wdt_breadcrumb('m');
+             handled = hv_handle_msr_unlocked(ctx, FIELD_GET(ESR_ISS, ctx->esr));
++            if (handled && ob_icc_complete(ctx)) {
++                hv_set_elr(ctx->elr + 4);
++                return;
++            }
+             break;
+         //
+@@ -2386,4 +2392,9 @@
+ {
+     hv_exit_count(XC_FIQ);
++    if (ob_ipi_armed() && (mrs(SYS_IMP_APL_IPI_SR_EL1) & IPI_SR_PENDING)) {
++        hv_handle_local_ipi();
++        ob_sync_ipi();
++        return;
++    }
+     if (ob_timer_fiq())
+         return;
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -359,5 +359,5 @@
+ static u16 num_cpus;
+ static bool vgic_inited;
+-static u64 igrpen1;
++static bool group1_masked[MAX_CPUS];
+
+ static bool handle_vgic_its_access(struct exc_info *ctx, u64 addr, u64 *val, bool write, int width)
+@@ -1919,4 +1919,6 @@
+ int hv_vgicv3_enable_virtual_interrupts(void)
+ {
++    if (ob_vcpu(smp_id()) >= 0)
++        group1_masked[smp_id()] = false;
+     //set VMCR to reset values, then enable virtual group 0 and 1 interrupts
+     msr(ICH_VMCR_EL2, 0);
+@@ -2207,9 +2209,13 @@
+     bool signal = false;
+
+-    // Group 1 is always enabled: VMCR.VENG1 is kept clear so the hardware interface
+-    // cannot signal behind the emulated running priority
+-    // (see hv_vgicv3_enable_virtual_interrupts).
++    // Le masque logiciel conserve les LR de ce CPU pendant la désactivation.
++    if (!hv_vgic3_get_igrpen1()) {
++        hv_write_hcr(mrs(HCR_EL2) & ~HCR_VI);
++        return;
++    }
+     for(int lr = 0; lr < hv_vgic3_num_lrs(); lr++){
+         u64 lr_val = hv_vgic3_read_lr(lr);
++        if (!(lr_val & ICH_LR_GRP1))
++            continue;
+         // Exact State == Pending (0b01), not merely the pending bit: a
+         // pending+active LR (0b11) must not re-signal while it is active.
+@@ -2229,4 +2235,6 @@
+
+ int hv_vgic3_do_iar1(void){
++    if (!hv_vgic3_get_igrpen1())
++        return 1023;
+     //
+     // found_lr must be a signed int: it used to be `u8 found_lr = -1`, which holds 255,
+@@ -2357,13 +2365,12 @@
+
+ void hv_vgic3_set_igrpen1(u64 reg){
+-    igrpen1 = reg;
+-    if(reg == 0){
+-        for(int lr = 0; lr < hv_vgic3_num_lrs(); lr++)
+-            hv_vgic3_write_lr(lr, 0);
+-    }
++    int cpu = smp_id();
++    if (ob_vcpu(cpu) >= 0)
++        group1_masked[cpu] = !(reg & 1);
+     hv_vgic3_update_vi();
+ }
+
+ u64 hv_vgic3_get_igrpen1(void){
+-    return igrpen1;
++    int cpu = smp_id();
++    return ob_vcpu(cpu) >= 0 && !group1_masked[cpu];
+ }

@@ -29,7 +29,8 @@ route = legacy.replace('== EXCP_DATA_ABORT)', '''== EXCP_DATA_ABORT ||
                 env->exception.target_el''')
 poll = ''
 loop = '    if (unlikely(cpu->interrupt_request)) {'
-if Path(sys.argv[1]).name == 'uc-timer':
+ipi = Path(sys.argv[1]).name == 'uc-ipi'
+if ipi or Path(sys.argv[1]).name == 'uc-timer':
     poll = '''#if defined(TARGET_AARCH64)
     CPUArchState *ob_env = cpu->env_ptr;
     if (ob_env->ob_ticks && arm_current_el(ob_env) == 1) {
@@ -39,6 +40,16 @@ if Path(sys.argv[1]).name == 'uc-timer':
     }
 #endif
 '''
+if ipi:
+    route = route.replace('== EXCP_HYP_TRAP)', '== EXCP_HYP_TRAP || cpu->exception_index == EXCP_UDEF)')
+    route = route.replace('|| smc0)', '''|| smc0 ||
+                 (cpu->exception_index == EXCP_UDEF && (env->exception.syndrome >> 26) == 0x18))''')
+    poll = poll.replace('if (ob_env->ob_ticks &&', 'if ((ob_env->ob_ticks || ob_env->ob_receiver) &&')
+    poll = poll.replace('        ob_poll_timer(ob_env);', '''        extern void ob_poll_ipi(CPUArchState *);
+        if (ob_env->ob_receiver)
+            ob_poll_ipi(ob_env);
+        if (ob_env->ob_ticks)
+            ob_poll_timer(ob_env);''')
 # Éviter qu'une boucle liée par tb_add_jump ne contourne le contrôle CNTP.
 previous = poll.replace('        *last_tb = NULL;\n', '')
 text = source.read_text()
