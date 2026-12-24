@@ -1,5 +1,27 @@
 # Tests d’OpenBoot ARM
 
+<a name="psci-gic"></a>
+
+## 24 décembre · PSCI, SGI simultanées et GICR distant
+
+| Mesure en émulation | Essai court | Essai long |
+|---|---:|---:|
+| Durée sur l’hôte | 12,07 s | 60,43 s |
+| Appels SMC dans Mu | 50 | 50 |
+| Relevés avec progression des 12 calculs et minuteurs | 12 | 60 |
+| Itérations de calcul vérifiées | 204 988 416 | 1 104 093 184 |
+| PPI 17 acquittés sur les 12 CPU | 3 670 | 16 497 |
+| Envois simultanés depuis les CPU 1 et 2 | 6 paires | 30 paires |
+| SGI acquittées sur le CPU 11 | 12 | 60 |
+| Écritures GICR du CPU 3 vers le CPU 11 | 9 | 45 |
+| IPI acquittées après regroupement | 17 | 80 |
+
+Les 94 contrôles de régression relancés avec ces deux essais ont réussi. Ils couvrent les 88 vérifications de base et de profil décrites [ici](#sync42), un démarrage [PSCI avec minuteurs](tests/test_psci_timer.py) de trois secondes et les cinq essais [GICv3 et SGI](#gicv3-sgi). Le total de cette campagne est de 96 contrôles. Les autres essais historiques restent documentés séparément.
+
+Les deux démarrages contrôlent les 11 transitions ON_PENDING vers ON, les erreurs de route, les priorités, les calculs finaux et le retour au shell. Les 113 accès GICR du primaire et les tables ACPI actives ont été contrôlés dans chaque essai. Aucun accès GICC. Les nombres de PPI et d’IPI dépendent de l’ordonnancement. Le test exige chaque SGI attendue, sans livraison parasite.
+
+[Reproduction](BUILD.md#multi-build) · [Scénario, diagnostics et limites](audit/psci-gic.md) · [Test](tests/test_psci_gic.py)
+
 <a name="gicv3-sgi"></a>
 
 ## 24 décembre · pilote GICv3 de Mu et SGI · 111 contrôles ciblés

@@ -2,13 +2,17 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [111 contrôles ciblés réussis](TESTS.md#gicv3-sgi)**
+**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Essais sous charge](TESTS.md#psci-gic)**
+
+**Les 12 cœurs émulés ont calculé ensemble pendant 60,43 secondes.** Depuis Mu, les onze secondaires démarrent par PSCI. Leurs minuteurs et celui du primaire restent actifs pendant les 30 paires d’envois simultanés. Les 60 SGI sont acquittées par le CPU 11. Le CPU 3 modifie les priorités et les masques de cette cible sans arrêter son minuteur. Mu revient au shell UEFI. [Détail des mesures](audit/psci-gic.md).
+
+**Windows PE reste à démarrer.** La sonde EFI utilise un firmware de laboratoire adapté en mémoire. La prochaine étape consiste à reproduire le firmware 42 bits depuis les sources, puis à tracer le chargement de `BOOTAA64.EFI` depuis un média Windows PE ARM64 virtuel. Aucun démarrage physique.
+
+## 24 décembre · [Pilote GICv3 et premières SGI](TESTS.md#gicv3-sgi)
 
 **Mu sélectionne son pilote GICv3 en émulation.** Le primaire acquitte le minuteur et l’interruption partagée par les registres système. Les cinq nouveaux démarrages retrouvent le shell UEFI sans accès à l’ancienne interface GICC.
 
 **La sonde EFI envoie des interruptions logicielles aux 11 secondaires et au primaire.** Les essais vérifient les destinataires, l’ordre des priorités et les écritures locales dans les douze redistributeurs. Deux demandes identiques en attente donnent une seule livraison par cible. [Mesures et limites du profil GICv3](audit/gicv3-sgi.md).
-
-**Windows PE n’a pas encore démarré.** Le [firmware de laboratoire](audit/sync42.md) reste adapté en mémoire. Les prochains essais réuniront les SGI, les minuteurs et le démarrage PSCI sous charge avant le chargement EFI sur disque virtuel. Aucun démarrage physique.
 
 ## 24 décembre · [Synchronisation par IPI et premiers essais ICC](TESTS.md#ipi-icc)
 
@@ -119,7 +123,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Plages du vGIC](audit/mu-init.md) | Le [profil GICv3](audit/gicv3-sgi.md) couvre les écritures locales et la découverte des douze trames. | Recompiler le FD complet, vérifier les écritures distantes, le sommeil et le routage du SPI. |
+| [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
 | [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. La lecture ID_AA64MMFR0_EL1 de PrePi reste assistée dans le profil GICv3. | Traiter cette lecture dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
@@ -132,12 +136,12 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 1. **Tester les pannes pendant la charge.** Injecter la panne au moment où la sonde publie un lot, puis après la validation finale de la pile. Vérifier comment isoler un propriétaire qui a déjà commencé à modifier des données partagées. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Isoler la cause de [l’expiration au 14ᵉ changement](TESTS.md#ipi-icc) et mesurer les délais avec un compteur indépendant. Tester sous Mu avec la MMU active et traiter la panne du coordinateur.
-3. **Étendre la livraison autonome.** Combiner PSCI, minuteurs et SGI de plusieurs émetteurs. Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
+3. **Étendre la livraison autonome.** Étendre la [charge PSCI et SGI](audit/psci-gic.md) à plusieurs cibles simultanées. Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles
 
-Depuis la racine du dépôt, lancer les neuf tests locaux hors ligne sur l’hôte de développement.
+La [procédure de charge à douze cœurs](BUILD.md#multi-build) nécessite les images du laboratoire. Pour les neuf tests locaux hors ligne, lancer depuis la racine du dépôt la commande suivante.
 
 ```sh
 sh scripts/test.sh

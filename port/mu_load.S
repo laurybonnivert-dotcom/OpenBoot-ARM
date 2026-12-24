@@ -45,6 +45,9 @@ ObLoadEnd:
 .globl ObTimerStart
 .globl ObTimerEnd
 ObTimerStart:
+#ifdef OB_SMP_GIC
+#include "mu_gic_load.S"
+#else
     add x9, x0, #0x800
     msr vbar_el1, x9
     isb
@@ -173,5 +176,6 @@ ObTimerStart:
     msr cntp_ctl_el0, x11
     isb
     eret
+#endif
 ObTimerEnd:
 #endif

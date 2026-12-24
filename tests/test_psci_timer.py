@@ -29,16 +29,18 @@ class Platform(timer.Timed):
     all_on = True
     step, path = 0, ()
     quiet = Host.quiet
+    aliases = ((0x20ca0, 0xd53de229), (0x20fb4, 0xd53de328))
+    fiq_regs = (0x20df8, 0x20e00, 0x21124, 0x2112c)
 
     def enable(self):
         super().enable()
         self.host = self
         self.shadow = {}
         # FIQ Apple lors de la reprise des SMC. CNTP reste géré par le moteur.
-        for offset, op in ((0x20ca0, 0xd53de229), (0x20fb4, 0xd53de328)):
+        for offset, op in self.aliases:
             require(struct.unpack_from('<I', self.text, offset)[0] == op, 'alias EL02')
             self.listen(offset, self.read_alias, op)
-        for offset in (0x20df8, 0x20e00, 0x21124, 0x2112c):
+        for offset in self.fiq_regs:
             op, = struct.unpack_from('<I', self.text, offset)
             require(op in (0xd53df168, 0xd51df168), 'registre FIQ inconnu')
             self.listen(offset, self.apple, op)
@@ -65,9 +67,11 @@ class Platform(timer.Timed):
 
 class Counter:
     """Contrôler le cycle complet FIQ, vecteur invité, IAR, EOIR, puis réarmement."""
+    fiq, iar, eoi = timer.FIQ, timer.IAR, timer.EOI
+
     def __init__(self, vm, slot, vector, sample=None):
         self.slot, self.sample = slot, sample
-        self.route = (HOST+timer.FIQ, vector, HOST+timer.IAR, HOST+timer.EOI)
+        self.route = (HOST+self.fiq, vector, HOST+self.iar, HOST+self.eoi)
         self.phase = self.total = self.last = 0
         hook(vm, self.observe, *self.route)
 
@@ -165,6 +169,8 @@ def run_bounded(vm, entry, seconds):
 class TimedLoad(Load):
     expect_timeout = False
     primary_counter = Counter
+    use_gicc = True
+    known_dxe = b'009FD50C000'
     clock_type = GuestClock
     core_type = PeriodicCore
 
@@ -222,7 +228,12 @@ class TimedLoad(Load):
                 'retour de Mu')
         before, after = self.tx.split(PASS, 1)
         # Le FD de référence signale déjà cette image DXE avant la sonde.
-        known = b'Image at 009FD50C000 start failed: 00000001'
+        known = b'Image at ' + self.known_dxe + b' start failed: 00000001'
+        if known in before:
+            prefix = before.split(known, 1)[0].rsplit(b'Loading driver ', 1)
+            require(len(prefix) == 2 and prefix[1].startswith(b'at 0x' + self.known_dxe + b' ') and
+                    prefix[0].rsplit(b'Loading driver ', 1)[-1].startswith(
+                        b'CB933912-DF8F-4305-B1F9-7B44FA11395C\r\n'), 'image DXE inconnue')
         require(before.count(b'start failed:') == before.count(known) <= 1 and
                 after.count(b'start failed:') == after.count(b'start failed: Time out') ==
                 int(self.expect_timeout), 'échec EFI inattendu')
@@ -243,8 +254,9 @@ class TimedLoad(Load):
             raise
         self.counter.verify(self.vm)
         self.sent = self.counter.total
+        expected = [8, 4, 0]+[12, 16]*self.sent if self.use_gicc else []
         require(self.sent == len(self.stage.deadlines) and
-                self.stage.gicc == [8, 4, 0]+[12, 16]*self.sent, 'séquence GICC primaire')
+                self.stage.gicc == expected, 'séquence GICC primaire')
         counts = [self.sent, *(c.counter.total for c in self.cores.values())]
         print('PPI 17 acquittés CPU 0–11', counts, 'total', sum(counts))
 

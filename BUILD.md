@@ -413,3 +413,31 @@ done
 ~~~
 
 La suite de laboratoire accepte aussi `OB_MU_SGI="$sgi"` avec ses paramètres Mu habituels. Le [profil](audit/gicv3-sgi.md) réserve les écritures des redistributeurs à l’expérience en émulation.
+
+<a name="multi-build"></a>
+
+## Charge PSCI, SGI et minuteurs à douze cœurs
+
+Depuis la racine sur macOS ARM64, garder les variables `mu`, `uart` et `acpi` du [profil IPI](#ipi-build). Le moteur `uc-multi` utilise le même paquet Unicorn 2.1.4 et un répertoire de compilation distinct. La première ligne de la construction m1n1 donne le répertoire à affecter à `multi`.
+
+```sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --multi
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 OB_HV_SGI=1 OB_HV_SMP_GIC=1 \
+    sh scripts/reference.sh t6040-halt
+```
+
+Après avoir défini `multi`, vérifier les deux empreintes et lancer les essais en série.
+
+```sh
+manifest="$PWD/audit/t6040-multi.sha256"
+(cd "$multi/m1n1_windows/build" && shasum -a 256 -c "$manifest") || exit 1
+for seconds in 12 60; do
+    OB_UC_EL2=timer OB_UC_IPI=multi OB_TIMER_PARK=1 OB_LOAD_REST_MS=250 \
+        python3 -B tests/test_psci_gic.py "$seconds" "$multi" "$mu" "$uart" "$acpi" || exit 1
+done
+```
+
+Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="$multi"` pour inclure cet essai. La durée `OB_MULTI_SECONDS` vaut 12 secondes par défaut. Choisir un multiple de quatre entre 8 et 600 pour enchaîner des cycles complets. [Contrôles](TESTS.md#psci-gic) · [Hypothèses du banc](audit/psci-gic.md).

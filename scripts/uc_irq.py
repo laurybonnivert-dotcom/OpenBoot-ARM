@@ -16,11 +16,26 @@ void uc_ob_irq(struct uc_struct *uc, int level)
         cpu_reset_interrupt(uc->cpu, CPU_INTERRUPT_HARD);
 }
 """
-ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi')
+ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi', 'uc-multi')
 timer = ipi or Path(sys.argv[1]).name == 'uc-timer'
 if ipi:
     import uc_ipi
     extension += uc_ipi.api
+    if Path(sys.argv[1]).name == 'uc-multi':
+        # Plusieurs émetteurs vers un même bit IPI atomique, câblés avant exécution.
+        extension = extension.replace(' || target->ob_receiver', '')
+        # Des moteurs distincts accèdent à la même RAM. Garder les RMW LSE
+        # atomiques dans TCG, y compris face à la consommation par le destinataire.
+        tcg_file = Path(sys.argv[1]) / 'src/qemu/accel/tcg/translate-all.c'
+        original = 'tcg_ctx->tb_cflags = cflags;'
+        parallel = 'tcg_ctx->tb_cflags = cflags | CF_PARALLEL;'
+        text = tcg_file.read_text()
+        intact = text.replace(parallel, original)
+        if hashlib.sha256(intact.encode()).hexdigest() != (
+                'd9e5abf75d9305ff96f50f8626f956893aba6c1c1b6b9a1bc365481a0015c19a'):
+            raise ValueError('traducteur TCG inconnu')
+        if text == intact:
+            tcg_file.write_text(intact.replace(original, parallel))
 if timer:
     extension += """
 /* Budget du banc. Le compteur, le seuil et les masques décident du moment. */
@@ -92,7 +107,7 @@ marker = 'static const ARMCPRegInfo el2_v8_cp_reginfo[] = {\n'
 if ipi:
     helpers = uc_ipi.helpers
     extra = ''
-    if Path(sys.argv[1]).name == 'uc-sgi':
+    if Path(sys.argv[1]).name in ('uc-sgi', 'uc-multi'):
         helpers = helpers.replace('bool group1 = ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7);',
                                   'bool group1 = (ri->crm == 11 && ri->opc2 == 5) || '
                                   '(ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7));')

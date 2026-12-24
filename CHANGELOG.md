@@ -1,5 +1,11 @@
 # Journal
 
+## 24 décembre · PSCI et GICv3 sous charge à douze cœurs
+
+- Réunir la sonde PSCI du shell, les minuteurs privés et deux sources de SGI. Ajouter un profil de laboratoire pour les écritures distantes de priorité et d’activation des SGI.
+- Conserver les opérations atomiques dans le moteur parallèle et connecter les routes après restauration des contextes. Contrôler les IPI indépendamment des SGI livrées.
+- [Deux retours au shell](TESTS.md#psci-gic) après 12 et 60 secondes de charge. Images m1n1 reproduites deux fois. Aucun lancement de Windows PE ni déploiement matériel.
+
 ## 24 décembre · sélection GICv3 par Mu et SGI
 
 Le [profil SGI](audit/gicv3-sgi.md) confie à m1n1 la lecture d’identification du contrôleur par DXE et permet les écritures GICR locales. La [sonde EFI](port/sgi_probe.c) utilise ICC_SGI1R pour les envois ciblés, la diffusion et la livraison locale. La conversion entre indice ACPI et emplacement hôte couvre les cœurs 10 à 13. [111 contrôles ciblés](TESTS.md#gicv3-sgi) en émulation.

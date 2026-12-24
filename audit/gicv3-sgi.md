@@ -32,7 +32,7 @@ La [gestion locale des trames](../port/lab_gicr.h) décode des accès alignés d
 
 ## Limites avant Windows PE
 
-Les cinq essais utilisent le primaire pour Mu et des programmes EL1 dédiés sur les secondaires déjà admis. Le modèle expose un sous-ensemble du groupe 1, un seul SPI fictif routé vers le primaire et le minuteur 17. Les SGI et les interruptions de minuteur ont été testées dans des scénarios distincts. Restent à valider le démarrage PSCI dans le même essai, les envois simultanés depuis plusieurs émetteurs, les écritures vers une autre trame, la mise en veille, le routage SPI et la saturation des registres de liste. Le média utilisé contient la sonde EFI. Aucun chargeur Windows exécuté et aucun démarrage physique.
+Les cinq essais utilisent le primaire pour Mu et des programmes EL1 dédiés sur les secondaires déjà admis. Le modèle expose un sous-ensemble du groupe 1, un seul SPI fictif routé vers le primaire et le minuteur 17. Les SGI et les interruptions de minuteur ont été testées dans des scénarios distincts. Le [banc combiné](psci-gic.md) vérifie ensuite le démarrage PSCI, deux émetteurs simultanés et les écritures vers une autre trame. La mise en veille, le routage SPI et la saturation des registres de liste restent à valider. Le média utilisé contient la sonde EFI. Aucun chargeur Windows exécuté et aucun démarrage physique.
 
 ## Comparaisons et révisions
 
