@@ -73,6 +73,12 @@ Pour distinguer processus et activité utilisateur, le banc relève au plus 32 n
 
 Le diagnostic de 280 secondes a observé 25 passages par `IopLoadDriver` et les retours nuls de `IopInitializeBootDrivers`, `IopInitializeSystemDrivers` et `IoInitSystem` aux RVA `0xb0184c`, `0xb00a74` et `0x647474`. Après `NtCreateUserProcess` puis `PspInsertProcess` pour `smss.exe`, le vecteur a traité 9 392 appels SVC depuis EL0. D’autres insertions ont été observées pour `csrss.exe`, `wininit.exe`, `winlogon.exe` et `services.exe`. Le délai a expiré sans invite vérifiée. Le processus a culminé à 2 954 Mio. Il n’y a eu aucun piège WFI pendant cet essai. Le test isolé vérifie séparément le piège EL1, le WFI d’EL2 et son réveil à l’échéance de CNTV.
 
+## Console Windows PE
+
+Après 620 secondes d’exécution du noyau, le banc avait enregistré 158 495 SVC depuis EL0 et 342 731 acquittements de la PPI 18. Le pic résident a atteint 2 951 Mio. Les sondes ont vu `winpeshl.exe`, `Conhost.exe`, `cmd.exe`, un autre `Conhost.exe` puis `wpeinit.exe`. L’affichage GOP de la VM montrait une fenêtre de commande avec `X:\Windows\System32>wpeinit`. Le diagnostic a expiré pendant l’initialisation. Cette image sert de témoin négatif.
+
+Le contrôle visuel de `--continue` exige les quatre noms de programme, la validation du stockage et le passage en EL0. Il vérifie les empreintes des pixels de la première invite et de la commande de démarrage dans la fenêtre de référence. Il recherche ensuite le même préfixe sur une ligne ultérieure, sans texte à droite. Il exige deux observations à la même position à au moins trois secondes d’intervalle et relit la surface après arrêt. Les mesures portent seulement sur la mémoire vidéo invitée. Le test ne lit ni l’écran ni le clavier de macOS. Un changement de police ou de géométrie peut provoquer un faux négatif.
+
 ## Sources comparées
 
 - [m1n1_windows, révision 57541fa](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73). Le code de diagnostic d’un autre noyau n’apporte pas les adresses de ce WIM. Les [symboles publics de Microsoft](https://msdl.microsoft.com/download/symbols/ntkrnlmp.pdb/9B3C83B580575E719D5592619E29C0531/ntkrnlmp.pdb) et les retours observés servent à identifier les étapes. Voir aussi la [fiche Microsoft sur 0x5C](https://learn.microsoft.com/fr-fr/windows-hardware/drivers/debugger/bug-check-0x5c--hal-initialization-failed).

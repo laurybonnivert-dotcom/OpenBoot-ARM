@@ -1,6 +1,6 @@
 # OpenBoot ARM · 24 décembre 2026
 
-**Windows PE en mode utilisateur.** Le [banc monocœur](TESTS.md#winpe-nt) a observé un retour nul des trois routines d’initialisation des pilotes et des E/S, puis des appels système depuis EL0. Sur 71 appels au chargement intégré, 70 ont renvoyé zéro. Le refus de `sacdrv` n’a pas interrompu la séquence. Le diagnostic de 280 s a atteint `services.exe` avec un pic de 2 954 Mio. Le contrôleur XHC1 est absent du profil. Le test d’interruption PPI 17 a retrouvé la valeur complète de HCR_EL2 après acquittement par Mu.
+**Windows PE en mode utilisateur.** Le [banc monocœur](TESTS.md#winpe-nt) a observé un retour nul des trois routines d’initialisation des pilotes et des E/S. Sur 71 appels au chargement intégré, 70 ont renvoyé zéro. Le refus de `sacdrv` n’a pas interrompu la séquence. À 620 secondes, la fenêtre de commande affichait `X:\Windows\System32>wpeinit`. Pic résident de 2 951 Mio. Le retour à une invite vide et la saisie restent à vérifier. Le contrôleur XHC1 est absent du profil. Le test d’interruption PPI 17 a retrouvé la valeur complète de HCR_EL2 après acquittement par Mu.
 
 **Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). L’invite WinPE, le démarrage multicœur de Windows et le matériel restent à vérifier.
 

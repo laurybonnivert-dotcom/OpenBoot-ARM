@@ -22,9 +22,10 @@ Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements 
 | XHC1 absent, ancien quota d’interruptions | 70 retours nuls sur 71, dont ceux de `Ramdisk` et `disk`. Retour nul de `IopInitializeBootDrivers`, entrée dans `IopInitializeSystemDrivers`, puis arrêt sur WFI après 56 320 FIQ. Pic de 2 955 Mio. |
 | Diagnostic NT de 280 s | 70 retours nuls sur 71, 25 passages par `IopLoadDriver`, trois retours nuls des routines d’E/S, 9 392 SVC depuis EL0. 147 526 acquittements de la PPI 18 et 1 093 reprises MMIO. Délai atteint après la tentative de création de `services.exe`. |
 | Contrôles hors média | 15 tests ordinaires réussis. Génération répétée des sources Unicorn WinPE et multi à partir des sources intactes. |
+| Diagnostic interrompu à 620 s | 158 495 SVC depuis EL0, 342 731 acquittements de la PPI 18, 1 093 reprises MMIO. Fenêtre `cmd.exe` affichant `X:\Windows\System32>wpeinit`. Le contrôle d’invite vide rejette cette image. |
 | Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
 
-L’invite de commandes WinPE reste à atteindre. Aucun essai de démarrage matériel.
+La console est visible. Le retour à une invite vide après `wpeinit` et la saisie restent à confirmer. Aucun essai de démarrage matériel.
 
 <a name="winpe"></a>
 

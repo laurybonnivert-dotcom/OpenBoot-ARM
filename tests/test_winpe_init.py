@@ -105,6 +105,32 @@ def process_image(vm, process):
     return None
 
 
+def prompt_line(frame):
+    """Profil 2560×1600 épinglé, console 120 colonnes, cellules de 8 pixels."""
+    require(len(frame) == 10240*1600, 'surface vidéo incomplète')
+
+    def line(y, width):
+        return b''.join(frame[i*10240+240:i*10240+240+4*width] for i in range(y, y+13))
+
+    # Empreintes du rendu X:\Windows\System32> puis de la même ligne avec
+    # wpeinit, vérifiées sur l'image de référence avant la fin de startnet.cmd.
+    first = line(102, 160)
+    if (hashlib.sha256(first).hexdigest() !=
+            '2bad73983c7806d4c1059e790e3ac0cfff1570602ec18db384426e743f4fd463' or
+            hashlib.sha256(line(102, 216)).hexdigest() !=
+            '5f52ec30d41cb4e27c4ef08ade76f901a24608ed3d957108e70b465b42b0432e'):
+        return None
+    blank = bytes.fromhex('0c0c0c00') * 800
+    for y in range(118, 540):
+        start = y*10240+240
+        if frame[start:start+640] != first[:640] or line(y, 160) != first:
+            continue
+        # Ignorer la rangée du curseur, refuser du texte après le chevron.
+        if all(frame[i*10240+880:i*10240+4080] == blank for i in range(y, y+11)):
+            return y
+    return None
+
+
 def service_name(vm, descriptor):
     # Premier argument du site PnpInitializeBootStartDriver de ce WIM.
     # Ne journaliser que le nom de service, jamais son chemin de registre.
@@ -317,6 +343,9 @@ class Kernel(e.Loader):
         storage_services = {'Ramdisk', 'disk', 'volume', 'partmgr'}
         observe_drivers = extended or drivers or storage or user_mode
         io_returns = []
+        last_check = 0
+        candidate = None
+        programs = set()
         stop = []
         signals = []
         # Ces RVA sont propres au noyau du WIM contrôlé dans test_mu_efi.
@@ -422,6 +451,8 @@ class Kernel(e.Loader):
                 events['PspInsertProcess'] += 1
                 name = process_image(cpu, cpu.reg_read(X0))
                 shells = ('cmd.exe', 'conhost.exe', 'winpeshl.exe', 'wpeinit.exe')
+                if name and name.lower() in shells:
+                    programs.add(name.lower())
                 if name == 'smss.exe' and 'NtCreateUserProcess' in progress:
                     events['smss.exe'] += 1
                 if events['PspInsertProcess'] <= 32 or (name and name.lower() in shells):
@@ -449,8 +480,23 @@ class Kernel(e.Loader):
                            0x2124c0: 'HalpTimerClockInterrupt',
                            0xb029a8: 'IopInitializeBuiltinDriver', 0x7fdb70: 'IopLoadDriver'}
 
+            def inspect_prompt(cpu):
+                nonlocal last_check, candidate
+                now = time.monotonic()
+                if now-last_check < 3:
+                    return
+                last_check = now
+                row = prompt_line(cpu.mem_read(e.FB, 10240*1600))
+                if row is not None and candidate == row:
+                    events['invite visible'] = row
+                    print('Deux observations de l’invite vide à la ligne de pixels', row, flush=True)
+                    cpu.emu_stop()
+                candidate = row
+
             def count(cpu, pc, size, user):
                 events[observation[pc-base]] += 1
+                if extended and pc == base+0x212ecc and len(programs) == 4:
+                    inspect_prompt(cpu)
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
                     calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
 
@@ -530,7 +576,11 @@ class Kernel(e.Loader):
                     and events['IopInitializeBuiltinDriver'] >= 10, 'retours pilotes absents')
             require(events['CNTV_CVAL'] > 3, 'réarmements CNTV manquants')
             print('Dix retours nuls de IopInitializeBuiltinDriver observés')
-        require(not extended, 'fin du diagnostic sans invite Windows vérifiée')
+        if extended:
+            require(events['EL0 vérifié'] and events['invite visible'] and
+                    events['invite visible'] == prompt_line(vm.mem_read(e.FB, 10240*1600)),
+                    'fin du diagnostic sans invite Windows vérifiée')
+            print('Invite Windows PE visible après wpeinit, saisie non testée')
         print('GICv3, minuteur virtuel et mise à zéro d’une page par le noyau en émulation')
 
 
@@ -564,14 +614,14 @@ def main():
         parser.error('la vérification de phase 1 exige la MADT monocœur')
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    signal.alarm(835 if options.extended else 475 if options.user_mode else 360)
+    signal.alarm(1315 if options.extended else 475 if options.user_mode else 360)
     threading.Thread(target=watch_memory, daemon=True).start()
     console = e.run(options.media, kernel=True, loader=Kernel)
     seconds = 130 if options.drivers else 90 if options.phase1 else 45
     if options.storage:
         seconds = 160
     if options.extended or options.user_mode:
-        seconds = 620 if options.extended else 220
+        seconds = 1100 if options.extended else 220
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,

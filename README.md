@@ -4,11 +4,11 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **24 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-**Windows PE ARM64 exécute du code en mode utilisateur sur un cœur émulé.** Mu, recompilé avec le plan d’adresses 42 bits, lance `BOOTAA64.EFI` depuis une partition EFI sur disque virtuel GPT. Le chargeur ouvre le BCD, `boot.wim` et `boot.sdi`. Puis `winload.efi` quitte les services UEFI et transfère le contrôle à `ntoskrnl.exe`.
+**Windows PE ARM64 affiche la fenêtre de commande sur un cœur émulé.** La dernière capture du diagnostic de 620 secondes montre `X:\Windows\System32>wpeinit`. Le retour à une invite vide et la saisie au clavier restent à vérifier.
 
-Le noyau termine l’initialisation des pilotes de démarrage, des pilotes système et des entrées-sorties. Le banc a relevé 9 392 appels système depuis EL0 et observé les demandes de création de `smss.exe`, `csrss.exe`, `wininit.exe`, `winlogon.exe` et `services.exe` au cours du diagnostic de 280 s. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
+Mu lance `BOOTAA64.EFI` depuis un disque virtuel GPT. Après `winload.efi`, le noyau termine l’initialisation des pilotes et des entrées-sorties. Le banc a relevé 158 495 appels système depuis EL0 et les demandes de création de `winpeshl.exe`, `Conhost.exe`, `cmd.exe` et `wpeinit.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
 
-**L’invite de commandes reste à vérifier.** Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
+Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 
 ## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 

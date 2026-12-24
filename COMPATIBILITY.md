@@ -12,7 +12,7 @@ Mise à jour après clonage : voir audit/local.md pour les vérifications locale
 | Écran | GPU annoncé en mode assisté | Framebuffer initial Linux, GPU à faire | Valider stride et format avant toute accélération |
 | Entrées et réseau | Clavier, pavé et Wi-Fi documentés | Clavier et Wi-Fi Linux, pavé à préciser | Vérifier les identifiants et pilotes Windows |
 | USB | Pas de transposition établie | USB2/3 des ports TB encore TBA chez Asahi | Éviter de dépendre d’un disque USB au premier test |
-| Windows | Autonome partiel rapporté | Aucun démarrage démontré ici | [Phase 1 et premiers retours de pilotes WinPE en émulation](audit/winpe-nt.md), aucun démarrage physique |
+| Windows | Autonome partiel rapporté | Aucun démarrage démontré ici | [Console WinPE en émulation monocœur](audit/winpe-nt.md). Vérifier la saisie et la réponse à une commande. Aucun démarrage physique |
 
 Sources : [audit J313](audit/windows.md), [Asahi M4](https://asahilinux.org/docs/platform/feature-support/m4/) et [noyau Asahi, branche asahi](https://github.com/AsahiLinux/linux/tree/asahi). Les indications linux-asahi signalent des travaux Linux, sans garantie de disponibilité dans une distribution ni de pilote NT. L’installateur Asahi est indiqué indisponible pour ce modèle. Examiner les DTS Apple, les pilotes irqchip, PCIe et NVMe à révision fixe avant de retenir des paramètres. Aucun arbre Linux local audité.
 

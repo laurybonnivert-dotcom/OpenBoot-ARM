@@ -1,5 +1,10 @@
 # Journal
 
+## 24 décembre · Affichage du shell Windows PE
+
+- Suivre les demandes de création de `winpeshl.exe`, `Conhost.exe`, `cmd.exe` et `wpeinit.exe`.
+- Distinguer visuellement la commande de démarrage et le retour à une invite vide dans le framebuffer de la VM. Garder les captures locales hors Git.
+
 ## 24 décembre · Mémoire, interruptions en attente et pilotes de démarrage
 
 - Limiter la banque haute du profil WinPE à 1 792 Mio et tester que la fenêtre basse reste isolée.
