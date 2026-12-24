@@ -7,6 +7,8 @@ import uuid
 
 FD_HASH = '05ff7b323099356e60f9b04de32220da1c26a482160a23814c45d01c6f70de8c'
 LZMA_GUID = uuid.UUID('ee4e5898-3914-4259-9d6e-dc7bd79403cf').bytes_le
+GIC42 = (0x5000000000, 0x5100000000, 0x5200000000)
+GICC42 = 0x5400000000  # 0x5300000000 est réservé à la fenêtre ADT.
 GIC36 = (0xf00000000, 0xf10000000, 0xf20000000)
 
 
@@ -22,7 +24,8 @@ def checksum(table):
     return bytes(data)
 
 
-def tables(folder, lab):
+def tables(folder, lab, *, high=False):
+    require(not high or lab, "plan 42 bits réservé au laboratoire T6040")
     manifest = 't6040-acpi' if lab else 'acpi'
     pins = {k: v for v, k in (s.split() for s in
             Path('audit', manifest + '.sha256').read_text().splitlines())}
@@ -32,13 +35,14 @@ def tables(folder, lab):
         require(hashlib.sha256(data).hexdigest() == pins[name], name)
         result[sig] = data
     if lab:
-        # Mu utilise toujours le plan invité 36 bits. Garder les 12 GICC et GICR.
+        # Valider les trois bases hautes avant toute conversion pour les anciens FD.
         m = bytearray(result[b'APIC'])
         start = 44 + 12 * 80
         for offset, old, new in zip((start+8, start+28, start+48),
-                                    (0x5000000000, 0x5100000000, 0x5200000000), GIC36):
+                                    GIC42, GIC36):
             require(struct.unpack_from('<Q', m, offset)[0] == old, 'adresse GIC')
-            struct.pack_into('<Q', m, offset, new)
+            if not high:
+                struct.pack_into('<Q', m, offset, new)
         result[b'APIC'] = checksum(m)
     return result
 

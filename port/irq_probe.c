@@ -4,6 +4,13 @@
 #include <Protocol/SerialIo.h>
 
 #define TEST_SPI 89
+#ifdef OB_GIC42
+#define GICD_BASE 0x5000000000ULL
+#define GICC_PMR  0x5400000004ULL
+#else
+#define GICD_BASE 0xf00000000ULL
+#define GICC_PMR  0xf30000004ULL
+#endif
 static EFI_HARDWARE_INTERRUPT_PROTOCOL *irq;
 static volatile UINT32 calls;
 static volatile EFI_STATUS completion = EFI_NOT_READY;
@@ -22,7 +29,7 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     EFI_STATUS status = system->BootServices->LocateProtocol(&guid, NULL, (VOID **)&irq);
     if (EFI_ERROR(status)) return status;
 #ifdef OB_IRQ_DIST
-    volatile UINT32 *dist = (volatile UINT32 *)0xf00000000ULL;
+    volatile UINT32 *dist = (volatile UINT32 *)GICD_BASE;
     if (dist[0] != 1 || dist[0x100/4] != (1u << 17) ||
         dist[0x180/4] != (1u << 17) || dist[0x108/4] != 0 ||
         dist[0x410/4] != 0x8000 || dist[0x458/4] != 0x8000 ||
@@ -34,7 +41,7 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 #ifdef OB_IRQ_DELAY
     /* GICC_PMR du seul FD de laboratoire. Laisser le SPI en attente
      * jusqu'au rétablissement du seuil par la sonde, y compris sur erreur. */
-    volatile UINT32 *pmr = (volatile UINT32 *)0xf30000004ULL;
+    volatile UINT32 *pmr = (volatile UINT32 *)GICC_PMR;
     UINT32 saved = *pmr;
     *pmr = 0x80;
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");

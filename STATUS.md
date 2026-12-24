@@ -1,6 +1,10 @@
 # OpenBoot ARM · 24 décembre 2026
 
-Le [profil mémoire et vGIC](audit/memory-vgic.md) passe [56 contrôles ciblés](TESTS.md#memory-vgic). Deux constructions indépendantes donnent les mêmes images m1n1. Les 12 moteurs observent les changements de page avec arrêt coordonné par le banc. Mu pilote le distributeur 36 bits pour le minuteur privé et un SPI de niveau. Le plan unifié 42 bits, la gestion autonome des absents et le démarrage WinPE restent ouverts.
+Le [profil 42 bits](audit/sync42.md) passe [98 contrôles ciblés](TESTS.md#sync42). m1n1 synchronise les sorties volontaires et les invalidations dans un invité de test. Mu retrouve séparément les douze redistributeurs par la MADT active. La compilation isolée de la MADT est vérifiée. Le FD complet utilisé en simulation est adapté en mémoire car Lima ne peut pas accéder à l’identifiant de session macOS. Le démarrage Windows PE reste à faire.
+
+## Étape précédente du 24 décembre
+
+Le [profil mémoire et vGIC](audit/memory-vgic.md) passe [56 contrôles ciblés](TESTS.md#memory-vgic). Deux constructions indépendantes donnent les mêmes images m1n1. Les 12 moteurs observent les changements de page avec arrêt coordonné par le banc. Mu pilote le distributeur 36 bits pour le minuteur privé et un SPI de niveau. Cette variante conserve la carte 36 bits.
 
 v0.2 en cours. Les [jalons 0.3 à 0.5](README.md#plan-davancement) sont partiellement couverts en laboratoire. Les trois images m1n1 du profil release J313 sont compilées séparément. Deux compilations du prototype T6040 ont donné les mêmes images. 309 contrôles de régression réussis, puis 10 essais distincts de quarantaine. Le témoin J313, sa variante ACPI et le profil recompilé à douze entrées atteignent le shell en émulation. Aucun démarrage physique du T6040 ni de Windows.
 

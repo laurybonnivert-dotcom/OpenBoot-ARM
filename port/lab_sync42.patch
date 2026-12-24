@@ -1,0 +1,42 @@
+--- a/src/hv_vm.c
++++ b/src/hv_vm.c
+@@ -468,2 +468,3 @@
+ #include "lab_coherence.h"
++#include "lab_sync.h"
+
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -2050,2 +2050,4 @@
+ #include "lab_gicc.c"
++bool ob_sync_smc(u64 function);
++bool ob_read_typer(struct exc_info *ctx);
+
+@@ -2109,3 +2111,3 @@
+         case ESR_EC_DABORT_LOWER: {
+-            if (ob_gicc_access(ctx)) {
++            if (ob_gicc_access(ctx) || ob_read_typer(ctx)) {
+                 hv_set_elr(ctx->elr + 4);
+@@ -2162,2 +2164,7 @@
+         case ESR_EC_SMC:
++            if (ob_sync_smc(ctx->regs[0])) {
++                ctx->regs[0] = 0;
++                hv_set_elr(ctx->elr + 4);
++                return;
++            }
+             hv_wdt_breadcrumb('s');
+--- a/src/lab_gicc.c
++++ b/src/lab_gicc.c
+@@ -3,2 +3,2 @@
+-#define OB_GICC_IPA 0xf30000000ULL
++#define OB_GICC_IPA 0x5400000000ULL
+
+@@ -32,2 +32,2 @@
+-    if (page == (0xf00000000ULL >> 12)) {
++    if (page == (0x5000000000ULL >> 12)) {
+         if (!ob_dist_access(ctx->far & 0xfff, write, &data))
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -2502,2 +2502,3 @@
+ #include "aic_relay.c"
+ #include "relay_vgic.c"
++#include "lab_typer.h"

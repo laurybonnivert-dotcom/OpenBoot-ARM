@@ -12,6 +12,7 @@ GICD = GIC36[0]
 
 class Dist(t.Timed):
     profile = DIST
+    dist_base = GICD
     map_gicd = False
     get_leaf = Tables.get_leaf
     init_sites = (0x18068, 0x55cd4, 0x5e548, 0x5ad28, 0x5b764, 0x3d830, 0x1ccd0,
@@ -22,15 +23,15 @@ class Dist(t.Timed):
                     0x7480, 0x7500, panic, 0x18dec, 0x1db00)
 
     def enable(self):
-        require(not self.leaf(GICD), 'accès direct au distributeur')
-        self.backing = self.vm.mem_read(GICD, 4096)
+        require(not self.leaf(self.dist_base), 'accès direct au distributeur')
+        self.backing = self.vm.mem_read(self.dist_base, 4096)
         self.dist = []
         self.spi_writes = []
         super().enable()
 
     def trace(self, vm, pc, size, user):
         if pc == HOST+t.SYNC:
-            off = vm.cpr_read(3, 4, 6, 0, 0)-GICD
+            off = vm.cpr_read(3, 4, 6, 0, 0)-self.dist_base
             if 0 <= off < 4096:
                 esr = vm.cpr_read(3, 4, 5, 2, 0)
                 require(vm.reg_read(t.PS) & 31 == 9 and esr >> 26 == 0x24, 'GICD hors EL2')
@@ -46,7 +47,7 @@ class Dist(t.Timed):
 
     def verify_guest(self):
         super().verify_guest()
-        require(self.vm.mem_read(GICD, 4096) == self.backing, 'écriture GICD en RAM')
+        require(self.vm.mem_read(self.dist_base, 4096) == self.backing, 'écriture GICD en RAM')
         require((4, False) in self.dist and (0, True) in self.dist and
                 (0x458, True) in self.dist, 'initialisation GICD')
         print('Accès GICD du primaire', len(self.dist))

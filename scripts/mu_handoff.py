@@ -163,6 +163,10 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, start
         translation.build()
     start = getattr(stage2, 'start', CALL)
     prepare(vm, args.fd.read_bytes(), full_start=start != CALL, profile=profile)
+    high = getattr(stage2, 'high', False)
+    if high:
+        from mu_high import relocate_lab
+        relocate_lab(vm, args.acpi, SIZES[2])
     if stage2:
         translation.activate_guest()
     console = console_factory(translation, args.ref, image) if console_factory else Console(vm)
@@ -182,7 +186,7 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, start
 
     rsdp = pointer(b'ACPI LIVE: RSDP @ ')
     hob = pointer(b'HOBLIST address in DXE = ')
-    print('ACPI', live_tables(vm.mem_read, rsdp, tables(args.acpi, True), True))
+    print('ACPI', live_tables(vm.mem_read, rsdp, tables(args.acpi, True, high=high), True))
     print('HOB', check_stacks(resources(vm.mem_read, hob), True))
     if stage2:
         translation.verify_guest()

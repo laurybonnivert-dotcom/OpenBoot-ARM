@@ -30,6 +30,7 @@ class Init(Start):
     trace_prefix = 'init.'
     translation_ready = True
     initial_cnthctl = 0xc00
+    id_sites = ID_READS
     init_sites = ORDER
     guest_hcr = 0x300800c2039  # TEA (bit 37) ignoré par le modèle du banc
 
@@ -118,7 +119,7 @@ class Init(Start):
 
     def watch_ids(self):
         self.id_reads = set()
-        for pc, info in ID_READS.items():
+        for pc, info in self.id_sites.items():
             self.init_hooks.append(self.vm.hook_add(uni.UC_HOOK_CODE, self.read_id, info,
                                                     begin=pc, end=pc))
         self.vm.ctl_flush_tb()
@@ -134,7 +135,7 @@ class Init(Start):
 
     def verify_guest(self):
         super().verify_guest()
-        require(self.id_reads == set(ID_READS), 'lectures ID manquantes')
+        require(self.id_reads == set(self.id_sites), 'lectures ID manquantes')
         print('hv_init → stage 2, PSCI, vGIC, minuteur → hv_start (plateforme simulée)')
 
 

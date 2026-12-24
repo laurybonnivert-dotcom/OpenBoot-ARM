@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 from probe import node, number, label, read
+from mu_volume import GIC42
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tests/j614s-cpus.json'
@@ -64,13 +65,15 @@ def cpu_tables(mu):
 
 def generate(mu, out):
     madt, pptt = cpu_tables(mu)
-    madt = madt.replace('0xF20000000','0x5200000000')
+    madt = madt.replace('0xF20000000', hex(GIC42[2]))
+    madt = madt.replace('FixedPcdGet32 (PcdGicRedistributorsBase)',
+                        'FixedPcdGet64 (PcdGicRedistributorsBase)')
     (out/'pptt.aslc').write_text(pptt)
     (out/'madt.aslc').write_text(madt)
     header = out/'values.h'
     values = header.read_text()
-    for key,value in [('CoreCount',12),('GicDistributorBase','0x5000000000ULL'),
-                      ('GicRedistributorsBase','0x5100000000ULL')]:
+    for key,value in [('CoreCount',12),('GicDistributorBase',f'{GIC42[0]:#x}ULL'),
+                      ('GicRedistributorsBase',f'{GIC42[1]:#x}ULL')]:
         values,n = re.subn(rf'(?m)^#define _PCD_VALUE_Pcd{key} .+$',f'#define _PCD_VALUE_Pcd{key} {value}',values)
         if n!=1:
             raise ValueError(key)

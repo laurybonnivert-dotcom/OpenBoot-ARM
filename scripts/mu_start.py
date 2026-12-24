@@ -3,6 +3,7 @@ import json
 import struct
 
 from mu_layout import site
+from mu_volume import GIC42
 from mu_boot import ADT, BASE, adt, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import CALL, ENTER, HOST, REGS, STACK, STOP, call, main
@@ -20,7 +21,6 @@ TREE_PTR, TREE_SIZE = HOST+site(0xbb0d20), HOST+site(0xbb0d40)+0x68
 HOST_TREE, ALIAS = 0x844000000, 0x5300000000
 VGIC, QUEUES, HEAP = site(0x41970), site(0x1ebf8), HOST+0x17e6c
 VBASE, NCPU, MPIDR = HOST+site(0xbaa510), HOST+site(0xbaa4e8), HOST+site(0xbaf678)
-GIC42 = (0x5000000000, 0x5100000000, 0x5200000000)
 SIZES = (0x57a0, 12*0x41d8, 0x1fff0)
 BLOCKS = (HOST+0xc00000, HOST+0xc10000, HOST+0xc50000)
 X0, X1, X2 = arm.UC_ARM64_REG_X0, arm.UC_ARM64_REG_X1, arm.UC_ARM64_REG_X2
@@ -36,6 +36,8 @@ WRITES = {0x186e0: 0xd51df16a, site(0x40b50): 0xd51ccbe8, site(0x40b54): 0xd51cc
 
 class Start(Recover):
     trace_prefix = 'start.'
+    vbase = VBASE
+    adt_count = HOST+site(0x11d840)
     start, frame = START, 0x50
     seed_guest = False
     guest_hcr = Stage2.guest_hcr | (1 << 13)  # hv_wfx_policy, WFI
@@ -54,7 +56,7 @@ class Start(Recover):
         self.affinities = [row['reg'] | (int(row['kind'] == 'P') << 16) for row in rows]
         for row, affinity in zip(rows, self.affinities):
             vm.mem_write(MPIDR+64*row['cpu_id'], struct.pack('<Q', affinity))
-        require(vm.mem_read(NCPU, 2) == bytes(2) and vm.mem_read(VBASE, 24) == bytes(24),
+        require(vm.mem_read(NCPU, 2) == bytes(2) and vm.mem_read(self.vbase, 24) == bytes(24),
                 'configuration vGIC préremplie')
         allocations = []
 
@@ -79,8 +81,8 @@ class Start(Recover):
     def check_vgic(self):
         vm = self.vm
         require(vm.mem_read(NCPU, 2) == struct.pack('<H', 12), 'nombre de CPU du vGIC')
-        require(struct.unpack('<3Q', vm.mem_read(VBASE, 24)) == GIC42, 'bases du vGIC')
-        require(vm.mem_read(HOST+site(0x11d840), 4) == struct.pack('<I', 12), 'nombre de CPU de l’ADT')
+        require(struct.unpack('<3Q', vm.mem_read(self.vbase, 24)) == GIC42, 'bases du vGIC')
+        require(vm.mem_read(self.adt_count, 4) == struct.pack('<I', 12), 'nombre de CPU de l’ADT')
         require(u64(vm, HOST+site(0xbaa4e0)) == BLOCKS[1], 'base des redistributeurs')
         for i, affinity in enumerate(self.affinities):
             expected = (affinity << 32) | (i << 8) | (0x39 if i == 11 else 0x29)
