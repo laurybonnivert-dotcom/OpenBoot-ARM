@@ -13,6 +13,8 @@
 | 0.9 | Accélération graphique |
 | 1.0 | Assistant graphique d’installation |
 
+Le 24 décembre, les [essais mémoire et vGIC](audit/memory-vgic.md) couvrent une fenêtre de 16 Kio à douze CPU et le distributeur du FD de laboratoire. Pour passer de 0.5 à 0.6, vérifier le rendez-vous autonome, le plan d’adresses commun avec ACPI et la lecture du média ARM64 sur disque virtuel. Le prochain résultat attendu est une trace du chargement EFI.
+
 Aucune garantie de faisabilité. Toute expérimentation de démarrage physique reste soumise à autorisation explicite.
 
 Le 22 décembre, le [banc QEMU](audit/qemu.md) a exécuté une application de test sous EDK2 générique. Le jalon 0.5 du portage reste ouvert jusqu’au démarrage du firmware cible.

@@ -1,5 +1,20 @@
 # Tests d’OpenBoot ARM
 
+<a name="memory-vgic"></a>
+
+## 24 décembre 2026 · mémoire et distributeur · 56 contrôles ciblés
+
+| Série | Résultat et critère |
+|---|---|
+| Régressions | 47 réussites. Neuf tests hors ligne, puis hv_init (6), secondaires (10), PSCI (14), retrait (7) et échéance de surveillance (1). |
+| Profil minuteur précédent | 5 réussites avec le profil park. Console, périodes, priorité retardée, livraison normale et absence de source. |
+| [Mémoire partagée](tests/test_window_smp.py) | 1 essai. Douze moteurs, 17 tours, 2 448 lectures incluant la cellule locale et 192 TLBI. Sur les 16 transitions, un arrêt puis une invalidation retardés empêchent de passer trop tôt à l’étape suivante. |
+| [Distributeur Mu](tests/test_hv_dist.py) | 3 essais. Le primaire effectue 3 330 accès GICD par essai. Avec et sans délai de priorité, les douze PPI 17 et le SPI 89 sont acquittés chacun une fois. Sans événement AIC, la sonde renvoie EFI_TIMEOUT sans faux succès. Les trois essais retrouvent le shell et valident ACPI et HOB. |
+
+Les [deux constructions](BUILD.md#dist-build) donnent les mêmes empreintes pour m1n1.bin et m1n1.macho. Les avertissements de compilation de fatfs, dcp_iboot et hv_exc subsistent. Les [limites du banc](audit/memory-vgic.md) excluent une validation de la cohérence matérielle ou de Windows PE.
+
+## Historique des contrôles
+
 La [suite avec arrêt et charge](#halt-mu) comprend 282 contrôles témoins. Le 23 décembre 2026, la régression étendue en a réussi **309**, puis la variante de quarantaine a réussi **10 essais supplémentaires**. Les répétitions ne sont pas cumulées.
 
 <a name="command-recovery"></a>

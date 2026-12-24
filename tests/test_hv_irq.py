@@ -131,6 +131,7 @@ class Native(Start):
 
 
 class Shell:
+    watch_enable = True
     consumed = b''
 
     @property
@@ -147,8 +148,9 @@ class Shell:
         self.acks = 0
         self.vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.write, begin=UART+32, end=UART+32)
         enable = GIC36[0]+0x100+4*(SPI//32)
-        for reg in (enable, enable+0x80):
-            self.vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.enable, enable, begin=reg, end=reg)
+        if self.watch_enable:
+            for reg in (enable, enable+0x80):
+                self.vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.enable, enable, begin=reg, end=reg)
         self.vm.hook_add(uni.UC_HOOK_MEM_READ, self.ack, begin=MMIO+0x100, end=MMIO+0x100)
         self.vm.hook_add(uni.UC_HOOK_MEM_WRITE, self.mask, begin=MMIO, end=MMIO+0xfff)
 
@@ -163,10 +165,13 @@ class Shell:
             require(size == 4, 'largeur GICD')
             self.enables.append(addr == enable)
             if self.deliver and addr == enable:
-                vector = vm.reg_read(arm.UC_ARM64_REG_VBAR_EL1)+0x280
-                vm.hook_add(uni.UC_HOOK_CODE, self.vector, begin=vector, end=vector)
-                vm.mem_write(MMIO+0x100, struct.pack('<I', (1 << 16) | HW))
-                LINE(vm._uch, 1)
+                self.source(vm)
+
+    def source(self, vm):
+        vector = vm.reg_read(arm.UC_ARM64_REG_VBAR_EL1)+0x280
+        vm.hook_add(uni.UC_HOOK_CODE, self.vector, begin=vector, end=vector)
+        vm.mem_write(MMIO+0x100, struct.pack('<I', (1 << 16) | HW))
+        LINE(vm._uch, 1)
 
     def vector(self, vm, pc, size, user):
         require(vm.reg_read(PS) & 0x9f == 0x85 and vm.cpr_read(*HCR) & 128,
@@ -182,11 +187,14 @@ class Shell:
         require(reg in (0x200, 0x400) and size == 4 and value == 1 << (HW % 32), 'masque AIC')
         self.masks.append(reg == 0x200)
 
+    def expected_masks(self):
+        return [True, False] if self.deliver else []
+
     def verify_probe(self):
         require(self.tx.endswith(PROMPT) and self.tx.count(READY) == 1, 'sonde ou shell absent')
         require(self.enables == [True, False], 'activation du SPI')
         require(self.acks == int(self.deliver), 'lecture AIC')
-        require(self.masks == ([True, False] if self.deliver else []), 'séquence AIC')
+        require(self.masks == self.expected_masks(), f'séquence AIC {self.masks}')
         require(self.tx.count(OK) == int(self.deliver), 'résultat IRQ')
         require(self.tx.count(PASS) == 1 and b'[Bds]Booting Internal UEFI Shell' in self.tx,
                 'démarrage Mu incomplet')

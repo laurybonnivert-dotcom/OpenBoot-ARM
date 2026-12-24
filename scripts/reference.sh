@@ -98,6 +98,12 @@ if [ "${OB_TIMER_PARK:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/timer_park.patch
     tag="$tag-park"
 fi
+if [ "${OB_HV_DIST:-0}" = 1 ]; then
+    test "${OB_TIMER_PARK:-0}" = 1 || { echo "OB_HV_DIST exige OB_TIMER_PARK=1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/lab_dist.patch
+    cp port/lab_dist.h port/lab_coherence.h "$out/m1n1_windows/src/"
+    tag="$tag-dist"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"

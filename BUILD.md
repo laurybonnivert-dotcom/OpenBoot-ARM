@@ -309,3 +309,27 @@ sh scripts/mu_probe.sh "$mu" --command
 Le [banc de reprise](TESTS.md#command-recovery) fabrique son disque en mémoire avec cette variante d’OBPROBE.EFI. La commande `fs2:\EFI\BOOT\OBPROBE.EFI sum 256` est saisie par le banc après la première invite. L’argument de `sum` est un nombre de lots de 65 536 entiers, compris entre 1 et 1 024. La campagne utilise 256 lots. Ne pas substituer l’image de la sonde `--failover`.
 
 La sonde `--command` utilise désormais `CASAL` et nécessite le profil ARM64 avec LSE. Son verrou privé se trouve dans la page réservée du CPU 4. Pour activer les quinze scénarios dans `scripts/test-lab.sh`, définir `OB_MU_COMMAND="$park"` avec le dossier m1n1 vérifié, en conservant les paramètres habituels de Mu et de l’UART.
+
+<a name="dist-build"></a>
+
+## Distributeur Mu et page partagée à douze cœurs
+
+Reprendre le [profil minuteur](#hv-timer-build), son émulateur, son arbre Mu et le FD UART de laboratoire. Construire dans un nouveau répertoire et affecter à `dist` le chemin affiché en première ligne.
+
+~~~sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 sh scripts/reference.sh t6040-halt
+~~~
+
+Avec `mu` pour l’arbre assemblé, `uart` pour le FD et `acpi` pour le répertoire des tables T6040, lancer les quatre [nouveaux essais](TESTS.md#memory-vgic).
+
+~~~sh
+manifest="$PWD/audit/t6040-dist.sha256"
+(cd "$dist/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+OB_UC_EL2=timer python3 -B tests/test_window_smp.py "$dist"
+OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_dist.py "$dist" "$mu" "$uart" "$acpi"
+~~~
+
+Pour les ajouter à la suite de laboratoire, fournir `OB_MU_DIST="$dist"` avec les paramètres habituels `OB_MU_FD` et `OB_MU_UART`. Les décalages de symboles des deux tests sont liés au manifeste. Une autre image exige une nouvelle vérification des sites dans l’ELF brut.

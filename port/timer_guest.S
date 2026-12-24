@@ -11,6 +11,16 @@
     mov x5, #0
     msr cntp_cval_el0, xzr
     msr cntp_ctl_el0, x2
+#ifdef OB_DIST
+    /* Le PPI a expiré pendant le masquage. Seul ISENABLER le libère. */
+    movz x8, #0xf, lsl #32
+    ldr w10, [x8, #0x180]
+    mov w9, #0x8000
+    str w9, [x8, #0x410]
+    mov w9, #0x20000
+    str w9, [x8, #0x100]
+    ldr w11, [x8, #0x180]
+#endif
     msr daifclr, #2
     isb
 1:  cbz x5, 1b
