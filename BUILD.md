@@ -386,3 +386,30 @@ OB_UC_EL2=timer OB_UC_IPI=1 OB_TIMER_PARK=1 \
 ~~~
 
 Pour la suite de laboratoire, ajouter `OB_MU_IPI="$ipi"` aux paramètres Mu, FD témoin et UART. La fenêtre mémoire réservée au premier essai reste désarmée pendant le démarrage de Mu. L’émulateur ne communique avec aucun contrôleur physique.
+
+<a name="sgi-build"></a>
+
+## Pilote GICv3 de Mu et interruptions logicielles
+
+Garder les variables `mu`, `uart` et `acpi` du [profil IPI](#ipi-build). Construire le moteur isolé, puis conserver dans `sgi` le répertoire indiqué sur la première ligne de la construction de m1n1.
+
+~~~sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --sgi
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 OB_HV_SGI=1 sh scripts/reference.sh t6040-halt
+~~~
+
+Contrôler les deux empreintes et lancer les [cinq démarrages](TESTS.md#gicv3-sgi) avec le FD UART épinglé.
+
+~~~sh
+manifest="$PWD/audit/t6040-sgi.sha256"
+(cd "$sgi/m1n1_windows/build" && shasum -a 256 -c "$manifest") || exit 1
+for test in tests/test_hv_gicv3.py tests/test_hv_sgi.py; do
+    OB_UC_EL2=timer OB_UC_IPI=sgi OB_TIMER_PARK=1 python3 -B "$test" \
+        "$sgi" "$mu" "$uart" "$acpi" || exit 1
+done
+~~~
+
+La suite de laboratoire accepte aussi `OB_MU_SGI="$sgi"` avec ses paramètres Mu habituels. Le [profil](audit/gicv3-sgi.md) réserve les écritures des redistributeurs à l’expérience en émulation.

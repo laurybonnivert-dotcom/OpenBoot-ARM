@@ -1,5 +1,11 @@
 # OpenBoot ARM · 24 décembre 2026
 
+Le [pilote GICv3 de Mu](audit/gicv3-sgi.md) a pris en charge les IRQ du primaire dans le profil expérimental. La lecture de ID_AA64PFR0_EL1 arrive à m1n1. Le pilote utilise les registres système pour les acquittements. Les cinq nouveaux démarrages rejoignent le shell et portent le bilan à [111 contrôles ciblés](TESTS.md#gicv3-sgi).
+
+Le profil utilise un FD adapté en mémoire et une lecture ID assistée dans PrePi. Les onze secondaires sont déjà admis. Il faut encore réunir PSCI, SGI et minuteurs sous charge et reproduire le FD cible avant l’essai sur média Windows PE. Aucun déploiement matériel.
+
+## 24 décembre · profil IPI et ICC
+
 Le [profil IPI et ICC](audit/ipi-icc.md) passe [106 contrôles ciblés](TESTS.md#ipi-icc). En émulation, le primaire peut faire sortir les 11 secondaires sans appel de leur part. Une IPI manquante bloque le changement de traduction. La cause d’une expiration prématurée pendant une répétition reste à isoler.
 
 Dans un essai séparé, la sonde EFI pilote le groupe 1 sur le primaire. Onze invités secondaires acquittent leurs minuteurs par les registres système GICv3. Le pilote de Mu conserve GICC et le FD reste adapté en mémoire. Aucun essai Windows PE ni démarrage physique.

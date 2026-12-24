@@ -2,13 +2,19 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [106 contrôles ciblés réussis](TESTS.md#ipi-icc)**
+**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [111 contrôles ciblés réussis](TESTS.md#gicv3-sgi)**
+
+**Mu sélectionne son pilote GICv3 en émulation.** Le primaire acquitte le minuteur et l’interruption partagée par les registres système. Les cinq nouveaux démarrages retrouvent le shell UEFI sans accès à l’ancienne interface GICC.
+
+**La sonde EFI envoie des interruptions logicielles aux 11 secondaires et au primaire.** Les essais vérifient les destinataires, l’ordre des priorités et les écritures locales dans les douze redistributeurs. Deux demandes identiques en attente donnent une seule livraison par cible. [Mesures et limites du profil GICv3](audit/gicv3-sgi.md).
+
+**Windows PE n’a pas encore démarré.** Le [firmware de laboratoire](audit/sync42.md) reste adapté en mémoire. Les prochains essais réuniront les SGI, les minuteurs et le démarrage PSCI sous charge avant le chargement EFI sur disque virtuel. Aucun démarrage physique.
+
+## 24 décembre · [Synchronisation par IPI et premiers essais ICC](TESTS.md#ipi-icc)
 
 **m1n1 peut interrompre les 11 cœurs secondaires en émulation.** Le primaire a enchaîné 64 changements de page sans attendre de réponse du code invité. Les 704 IPI ont été acquittées et les 12 cœurs ont exécuté 768 invalidations locales au total. Quand une IPI est perdue, m1n1 conserve l’ancienne page et bloque la reprise collective.
 
 **Les 11 secondaires acquittent leur minuteur via les registres système GICv3.** Dans cet essai séparé, la sonde EFI de Mu désactive puis réactive le groupe 1 sur le primaire. Les deux interruptions en attente sont conservées. Mu retrouve le shell dans les trois scénarios. [Résultats, limites et procédure](audit/ipi-icc.md).
-
-**Windows PE n’a pas encore démarré.** Le pilote de Mu utilise toujours GICC pour les acquittements sur le primaire. Le [firmware de laboratoire](audit/sync42.md) est adapté en mémoire. Il reste à reconstruire le firmware cible, valider le pilote GICv3 et tester le chargement EFI sur disque virtuel. Aucun démarrage physique.
 
 ## 24 décembre · [Premier distributeur et mémoire partagée](TESTS.md#memory-vgic)
 
@@ -113,10 +119,10 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Plages du vGIC](audit/mu-init.md) | La [variante 42 bits](audit/sync42.md) découvre les douze redistributeurs. Le pilote de Mu utilise GICC en mode de compatibilité. | Recompiler le FD complet et tester le pilote GICv3, les écritures GICR, les SGI et le routage du SPI. |
+| [Plages du vGIC](audit/mu-init.md) | Le [profil GICv3](audit/gicv3-sgi.md) couvre les écritures locales et la découverte des douze trames. | Recompiler le FD complet, vérifier les écritures distantes, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |
-| [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. Deux lectures d’identifiants restent assistées. | Traiter les lectures dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
+| [Registres de hv_init](audit/mu-init.md) | Le profil minuteur règle CNTHCTL_EL2 dans m1n1. La lecture ID_AA64MMFR0_EL1 de PrePi reste assistée dans le profil GICv3. | Traiter cette lecture dans m1n1 et vérifier le partage du minuteur avec la surveillance EL2. |
 | [Échec de la restauration](audit/mu-stop.md) | Si m1n1 ne peut pas rétablir la page initiale, les paramètres peuvent rester absents ou redirigés. L’invité reste arrêté. | Vérifier que tous les cœurs quittent l’invité avant toute réutilisation des pages. |
 | [Dépendance Mu indisponible](audit/port.md) | Mu `4ffc4744` demande MU_BASECORE `636ae5d4`, introuvable lors du dernier contrôle. Les essais utilisent Mu `4ce521db`, antérieur à ANS-DIRECT. | Retrouver la révision exacte et reproduire la compilation ANS-DIRECT séparément du témoin J313. |
 | [Indexation des CPU](audit/topology.md) | Les identifiants matériels passent de 7 à 10. L’indexation directe produit quatre erreurs sur douze. Une affinité inconnue peut être confondue avec le cœur 0. | La conversion est intégrée pour GICR_TYPER. Vérifier les MPIDR réels et le routage inverse. |
@@ -126,7 +132,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 1. **Tester les pannes pendant la charge.** Injecter la panne au moment où la sonde publie un lot, puis après la validation finale de la pile. Vérifier comment isoler un propriétaire qui a déjà commencé à modifier des données partagées. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Isoler la cause de [l’expiration au 14ᵉ changement](TESTS.md#ipi-icc) et mesurer les délais avec un compteur indépendant. Tester sous Mu avec la MMU active et traiter la panne du coordinateur.
-3. **Étendre la livraison autonome.** Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
+3. **Étendre la livraison autonome.** Combiner PSCI, minuteurs et SGI de plusieurs émetteurs. Tester un réarmement tardif à la limite du délai. Ajouter le SPI 89 à la charge, saturer les registres de liste et retirer une cible pendant une livraison.
 4. **Préparer le profil T6040.** Vérifier les réservations mémoire et les tables ACPI, puis reproduire la construction du firmware. Commencer les essais de stockage sur disque virtuel avant de poursuivre les travaux [PCIe](audit/pcie.md) et [DART/SART](audit/iommu.md).
 
 ## Reproduire les contrôles

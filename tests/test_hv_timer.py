@@ -50,6 +50,7 @@ def assemble(*flags, source='port/timer_guest.S'):
 
 class Timed(base.Native, Init):
     gicc_base = 0xf30000000
+    vi_pmr = 0xff
     bind, irq, fiq, iar, eoi, panic = BIND, IRQ, FIQ, IAR, EOI, 0x3d2cc
     trace_prefix = 'hv-timer.'
     profile = Profile('audit/t6040-park.sha256' if TIMER_PARK else 'audit/t6040-timer.sha256',
@@ -93,7 +94,7 @@ class Timed(base.Native, Init):
             return
         if off == 0x784c:
             if vm.cpr_read(*HCR) & 128:
-                require((vm.cpr_read(3, 4, 12, 11, 7) >> 24) & 255 == 0xff,
+                require((vm.cpr_read(3, 4, 12, 11, 7) >> 24) & 255 == self.vi_pmr,
                         'VI malgré le masque PMR')
                 self.steps.append('VI')
             return
@@ -128,6 +129,7 @@ class TimerShell(base.Shell):
     guest_source = 'port/timer_guest.S'
     pmr_mask = 0xff
     delay_accesses = (4, 4, 4)
+    use_gicc = True
 
     def __init__(self, stage, mode):
         super().__init__(stage, mode)
@@ -251,7 +253,7 @@ class TimerShell(base.Shell):
             accesses += [12, 16]*2
             require(len(self.stage.deadlines) == 2, 'nombre de périodes')
         require(steps == expected, f'séquence primaire {steps[:30]}')
-        require(self.stage.gicc == accesses, 'séquence GICC')
+        require(self.stage.gicc == (accesses if self.use_gicc else []), 'séquence GICC')
 
 
 class Serial:

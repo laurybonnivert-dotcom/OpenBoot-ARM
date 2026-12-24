@@ -16,7 +16,7 @@ void uc_ob_irq(struct uc_struct *uc, int level)
         cpu_reset_interrupt(uc->cpu, CPU_INTERRUPT_HARD);
 }
 """
-ipi = Path(sys.argv[1]).name == 'uc-ipi'
+ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi')
 timer = ipi or Path(sys.argv[1]).name == 'uc-timer'
 if ipi:
     import uc_ipi
@@ -90,7 +90,18 @@ static uint64_t ob_elrsr(CPUARMState *env, const ARMCPRegInfo *ri)
 marker = 'static const ARMCPRegInfo el2_v8_cp_reginfo[] = {\n'
 
 if ipi:
-    registers += uc_ipi.helpers + marker + uc_ipi.regs
+    helpers = uc_ipi.helpers
+    extra = ''
+    if Path(sys.argv[1]).name == 'uc-sgi':
+        helpers = helpers.replace('bool group1 = ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7);',
+                                  'bool group1 = (ri->crm == 11 && ri->opc2 == 5) || '
+                                  '(ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7));')
+        extra = """
+    { .name = "ICC_SGI1R_EL1", .state = ARM_CP_STATE_AA64,
+      .opc0 = 3, .opc1 = 0, .crn = 12, .crm = 11, .opc2 = 5,
+      .access = PL1_W, .type = ARM_CP_CONST, .accessfn = ob_icc },
+"""
+    registers += helpers + marker + uc_ipi.regs + extra
 else:
     registers += marker
 for name, crm, op2, field in [

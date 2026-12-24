@@ -1,0 +1,200 @@
+--- a/src/relay_vgic.h
++++ b/src/relay_vgic.h
+@@ -10,3 +10,6 @@
+ bool ob_dist_timer(u8 *priority);
+ bool ob_dist_access(u32 off, bool write, u32 *value);
++u32 ob_sgi_state(u32 reg, bool write, u32 value);
++u32 ob_local_enabled(void);
++bool ob_gicr_access(struct exc_info *ctx);
+ #endif
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -1857,5 +1857,6 @@
+         hv_vgicv3_assign_redist_affinity_value(i, last_cpu);
+         redistributors[i].rd_region.gicr_status_reg = 0;
+-        redistributors[i].rd_region.gicr_wake_reg = (BIT(2) | BIT(1)); //GICR_WAKER reset values, currently not using bits 31 or 0.
++        redistributors[i].rd_region.gicr_wake_reg = 0;
++        redistributors[i].sgi_region.gicr_igroupr0 = 0x2ffff;
+         //
+         // Generate and set the LPI configuration table here.
+@@ -1999,5 +2000,5 @@
+
+ u8 hv_vgic3_get_priority(u64 intd){
+-    return hv_vgic3_get_priority_cpu(intd, smp_id());
++    return hv_vgic3_get_priority_cpu(intd, ob_vcpu(smp_id()));
+ }
+
+@@ -2005,5 +2006,5 @@
+ {
+     if (intid < 32)
+-        return redistributors[smp_id()].sgi_region.gicr_isenabler0 & BIT(intid);
++        return ob_local_enabled() & BIT(intid);
+     if (intid >= 1024)
+         return false;
+@@ -2510,2 +2511,3 @@
+ #include "relay_vgic.c"
+ #include "lab_typer.h"
++#include "lab_gicr.h"
+--- a/src/lab_dist.h
++++ b/src/lab_dist.h
+@@ -14,5 +14,6 @@
+     u32 *word = &distributor->gicd_interrupt_set_enable_regs[OB_SPI / 32];
+     u32 mask = BIT(OB_SPI % 32);
+-    bool enable = ob_spi_set && ob_target && ob_dist_ctl;
++    bool enable = ob_spi_set && ((ob_dist_ctl & 16) ? (ob_dist_ctl & 2) :
++                                  (ob_target && (ob_dist_ctl & 1)));
+     if (!!(*word & mask) == enable)
+         return;
+@@ -31,5 +32,12 @@
+ {
+     int cpu = smp_id();
+-    if (ob_vcpu(cpu) < 0 || !__atomic_load_n(&ob_dist_ctl, __ATOMIC_ACQUIRE) ||
++    u32 ctl = __atomic_load_n(&ob_dist_ctl, __ATOMIC_ACQUIRE);
++    if (ctl & 16) {
++        if (!(ob_local_enabled() & BIT(OB_PPI)))
++            return false;
++        *priority = hv_vgic3_get_priority(OB_PPI);
++        return true;
++    }
++    if (ob_vcpu(cpu) < 0 || !ctl ||
+         !ob_ppi[cpu].enabled)
+         return false;
+@@ -49,5 +57,5 @@
+             if (cpu != boot_cpu_idx)
+                 return false;
+-            __atomic_store_n(&ob_dist_ctl, input & 1, __ATOMIC_RELEASE);
++            __atomic_store_n(&ob_dist_ctl, input & 0x13, __ATOMIC_RELEASE);
+             ob_dist_update();
+         } else
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -227,4 +227,8 @@
+         pending &= ~bit;
+
++        if (!(ob_local_enabled() & bit)) {
++            __atomic_fetch_or(&PERCPU(sgi_pending_mask), bit, __ATOMIC_RELEASE);
++            continue;
++        }
+         if (hv_vgic3_repend_live_sgi(intid)) {
+             hv_sgi_diag_note(&PERCPU(sgi_diag), HV_SGI_DIAG_REPEND);
+@@ -796,4 +800,5 @@
+         return true;
+
++#include "lab_sgi.h"
+ static bool hv_handle_msr_unlocked(struct exc_info *ctx, u64 iss)
+ {
+@@ -1003,50 +1008,6 @@
+         /* m1n1_windows change - emulate SGIs */
+         case SYSREG_ISS(ICC_SGI1R_EL1):
+-            if(is_read) {
+-                regs[rt] = 0;
+-            }
+-            else{
+-                u64 sgir_value = regs[rt];
+-                u32 aff1, aff2, aff3;
+-                u32 aff0_targets;
+-                int virq, irm, rs;
+-
+-                rs = (sgir_value >> ICH_SGI_RS_SHIFT) & ICH_SGI_RS_MASK;
+-                irm = (sgir_value >> ICH_SGI_IRQMODE_SHIFT) & ICH_SGI_IRQMODE_MASK;
+-                virq = (sgir_value >> ICH_SGI_IRQ_SHIFT ) & ICH_SGI_IRQ_MASK;
+-                aff1 = ICH_SGI_AFF1(sgir_value);
+-                aff2 = ICH_SGI_AFF2(sgir_value);
+-                aff3 = ICH_SGI_AFF3(sgir_value);
+-                aff0_targets = sgir_value & ICH_SGI_TARGETLIST_MASK;
+-
+-                for(int cpu = 0; cpu < num_cpus; cpu++){
+-                    if(irm == ICH_SGI_TARGET_OTHERS){
+-                        if(smp_id() == cpu)
+-                            continue;
+-                    } else if(irm == ICH_SGI_TARGET_LIST){
+-                        if(aff0_targets == 0)
+-                            return false;
+-                        u64 mpidr =  smp_get_mpidr(cpu);
+-
+-                        if(MPIDR_AFF3(mpidr) != aff3)
+-                            continue;
+-                        if(MPIDR_AFF2(mpidr) != aff2)
+-                            continue;
+-                        if(MPIDR_AFF1(mpidr) != aff1)
+-                            continue;
+-                        if(!(aff0_targets & BIT( MPIDR_AFF0(mpidr))))
+-                            continue;
+-                    } else{
+-                        return false;
+-                    }
+-                    //
+-                    // Use the priority the TARGET core programmed for this SGI. It was
+-                    // hardcoded to 0x20, but SGI priorities are per-redistributor and Windows
+-                    // derives IRQL from them, so an IPI delivered at a made-up priority is
+-                    // taken at the wrong IRQL - the shape of IRQL_NOT_LESS_OR_EQUAL.
+-                    //
+-                    hv_vgic3_queue_sgi(cpu, virq);
+-                }
+-            }
++            if (!is_read)
++                ob_sgi_send(regs[rt]);
+             return true;
+         /* m1n1_windows change - advertise GIC */
+@@ -2111,4 +2072,10 @@
+             return;
+         case ESR_EC_DABORT_LOWER: {
++            if (ob_gicr_access(ctx)) {
++                if (ctx->esr & ESR_ISS_DABORT_WnR)
++                    ob_private_update();
++                hv_set_elr(ctx->elr + 4);
++                return;
++            }
+             if (ob_gicc_access(ctx) || ob_read_typer(ctx)) {
+                 hv_set_elr(ctx->elr + 4);
+@@ -2392,5 +2359,6 @@
+ {
+     hv_exit_count(XC_FIQ);
+-    if (ob_ipi_armed() && (mrs(SYS_IMP_APL_IPI_SR_EL1) & IPI_SR_PENDING)) {
++    if ((ob_ipi_armed() || (cpu_features && cpu_features->fast_ipi)) &&
++        (mrs(SYS_IMP_APL_IPI_SR_EL1) & IPI_SR_PENDING)) {
+         hv_handle_local_ipi();
+         ob_sync_ipi();
+--- a/src/lab_icc.h
++++ b/src/lab_icc.h
+@@ -1,4 +1,28 @@
+ /* Le décodeur de m1n1 a déjà traité le registre. Le profil de laboratoire
+  * utilise CNTP_EL0 sans VHE et son chemin dédié de réinjection. */
++static void ob_private_update(void)
++{
++    u32 enabled = ob_local_enabled();
++    for (int lr = 0; lr < hv_vgic3_num_lrs(); ++lr) {
++        u64 v = hv_vgic3_read_lr(lr);
++        u32 id = v & ICH_LR_VIRTUAL_MASK;
++        if (!(v & ICH_LR_STATE_PENDING) || (id >= 16 && id != OB_TIMER_PPI))
++            continue;
++        if (!(enabled & BIT(id))) {
++            if (id == OB_TIMER_PPI)
++                ob_banks[smp_id()].pending = true;
++            else
++                __atomic_fetch_or(&PERCPU(sgi_pending_mask), BIT(id), __ATOMIC_RELEASE);
++            hv_vgic3_write_lr(lr, (v & ICH_LR_STATE_ACTIVE) ? v & ~ICH_LR_STATE_PENDING : 0);
++        } else if (!(v & ICH_LR_STATE_ACTIVE)) {
++            v &= ~(0xffULL << ICH_LR_PRIORITY_SHIFT);
++            hv_vgic3_write_lr(lr, v | ((u64)hv_vgic3_get_priority(id) << ICH_LR_PRIORITY_SHIFT));
++        }
++    }
++    hv_vgic3_drain_sgis();
++    ob_timer_drain(&ob_banks[smp_id()]);
++    hv_vgic3_update_vi();
++}
++
+ static bool ob_icc_complete(struct exc_info *ctx)
+ {
+@@ -7,8 +31,11 @@
+     switch (reg) {
+         case SYSREG_ISS(ICC_EOIR1_EL1):
++            hv_vgic3_drain_sgis();
+             ob_spi_drain();
+             if (ob_vcpu(smp_id()) >= 0)
+                 ob_timer_drain(&ob_banks[smp_id()]);
+             return true;
++        case SYSREG_ISS(ICC_SGI1R_EL1):
++        case SYSREG_ISS(ID_AA64PFR0_EL1):
+         case SYSREG_ISS(ICC_SRE_EL1):
+         case SYSREG_ISS(ICC_PMR_EL1):

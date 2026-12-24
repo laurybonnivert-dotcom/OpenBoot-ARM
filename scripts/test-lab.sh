@@ -197,6 +197,12 @@ if [ -n "${OB_MU_IPI:-}" ]; then
     OB_UC_EL2=timer OB_UC_IPI=1 OB_TIMER_PARK=1 python3 -B tests/test_hv_icc.py "$OB_MU_IPI" \
         "$tree" "${OB_MU_UART:?OB_MU_IPI exige le FD UART}" "$out"
 fi
+if [ -n "${OB_MU_SGI:-}" ]; then
+    for test in tests/test_hv_gicv3.py tests/test_hv_sgi.py; do
+        OB_UC_EL2=timer OB_UC_IPI=sgi OB_TIMER_PARK=1 python3 -B "$test" "$OB_MU_SGI" \
+            "$tree" "${OB_MU_UART:?OB_MU_SGI exige le FD UART}" "$out"
+    done
+fi
 if [ -n "${OB_MU_PSCI_TIMER:-}" ]; then
     OB_UC_EL2=timer python3 -B tests/test_psci_timer.py "${OB_LOAD_SECONDS:-5}" \
         "$OB_MU_PSCI_TIMER" "$tree" "${OB_MU_UART:?OB_MU_PSCI_TIMER exige le FD UART}" "$out"
