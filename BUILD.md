@@ -446,7 +446,7 @@ Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="
 
 ## Démarrer le noyau en émulation
 
-Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur après la modification de CNTV, même si une version précédente existe dans le cache. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
+Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur après les modifications de CNTV et de WFI, même si une version précédente existe dans le cache. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
 
 ~~~sh
 sh scripts/build-emulator.sh --winpe
@@ -462,11 +462,25 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_M
     (cd "$nt/m1n1_windows/build" && shasum -a 256 -c "$manifest")
     export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
     python3 -B tests/test_winpe_vectors.py "$nt" -v
+    python3 -B tests/test_winpe_irq.py "$media" "$nt" "$mu" "$fd42" "$acpi"
     python3 -B tests/test_winpe_init.py "$media" "$nt" "$mu" "$fd42" "$acpi"
 )
 ~~~
 
-Le test s’arrête au retour de `MiZeroPhysicalPage` après la prise en charge du minuteur. Ajouter `--phase1` avant `"$media"` pour contrôler le retour de `KeStartAllProcessors` sans appel PSCI `CPU_ON` puis l’entrée dans `IoInitSystem`. Utiliser `--drivers` à la place de `--phase1` pour suivre dix retours nuls de `IopInitializeBuiltinDriver`. Le profil par défaut active uniquement le premier GICC dans la MADT en RAM émulée. Utiliser `--continue` pour suivre la suite du démarrage, ou `--all-cpus --continue` pour reproduire le refus de démarrer un secondaire avec la MADT originale. Ces options ne lancent aucun autre moteur. Les limites à partir de l’entrée du noyau sont respectivement de 45 secondes pour le test court, 90 pour `--phase1` et 130 pour `--drivers` ou `--continue`. Pour le diagnostic prolongé, une expiration, un arrêt NT ou une sortie sans preuve d’invite produit un code non nul. Une alarme de 360 secondes couvre tout le lancement. Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
+Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
+
+| Option | Critère | Délai après l’entrée NT |
+|---|---|---|
+| Aucune | Première page remise à zéro après initialisation de l’horloge | 45 s |
+| `--phase1` | Retour de `KeStartAllProcessors` sans PSCI `CPU_ON`, puis entrée dans `IoInitSystem` | 90 s |
+| `--drivers` | Dix codes nuls de `IopInitializeBuiltinDriver` | 130 s |
+| `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |
+| `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
+| `--continue` | Diagnostic des pilotes système, de la veille et du passage en EL0. Toute sortie sans preuve de console reste un échec. | 620 s |
+
+Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe.
+
+Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 835 s pour le diagnostic prolongé, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
 
 <a name="winpe-build"></a>
 

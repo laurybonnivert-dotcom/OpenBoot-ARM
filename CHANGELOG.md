@@ -1,5 +1,12 @@
 # Journal
 
+## 24 décembre · Mémoire, interruptions en attente et pilotes de démarrage
+
+- Limiter la banque haute du profil WinPE à 1 792 Mio et tester que la fenêtre basse reste isolée.
+- Reproduire une PPI 17 en attente au point de contrôle de HCR_EL2 et laisser Mu terminer son traitement avant la comparaison intégrale.
+- Déclarer XHC1 absent dans la DSDT émulée du profil monocœur. Contrôler les retours du stockage et de `IopInitializeBootDrivers`.
+- Acheminer le piège WFI vers m1n1 dans le moteur WinPE. Surveiller les réveils, les tentatives de création de processus et les appels système depuis EL0.
+
 ## 24 décembre · Réarmement du minuteur virtuel
 
 - Séparer l’acquittement de la ligne FIQ par EL2 du masque CNTV lu par Windows dans le modèle Unicorn sans VHE. Conserver le masque explicitement posé par l’invité.

@@ -29,7 +29,10 @@ from unicorn import arm64_const as arm
 
 BASE, ADT, ARGS = 0x8510b4000, 0x851000000, 0x8533e8000
 RAM_BOOT_SIZE = 0x4000000
-RAM, END, FB = 0x850000000, 0xa00000000, 0x85f000000
+RAM, FB = 0x850000000, 0x85f000000
+# Le même plafond pilote les boot_args de Mu, le stage 2 et les HOB.
+# NT parcourt toute la RAM libre en arrière-plan, même sans allocations.
+END = 0x8c0000000 if os.environ.get('OB_UC_WINPE') == '1' else 0xa00000000
 DISK, UART, PCI = 0x860000000, 0x235200000, 0x690000000
 SOURCE_HASH = '50adc1f69f11e00fb760388126b07d75bda396d37ec918fc33a75ee60180e516'
 PASS, FAIL = b'OB_MU_ACPI_12_OK', b'OB_MU_ACPI_MISMATCH'
@@ -216,11 +219,15 @@ def run(fd, disk, expected, lab, out, *, rebuilt=False):
         require(len(pointers) == 1, 'adresse HOB DXE')
         ids = check_stacks(resources(vm.mem_read, int(pointers[0], 16)), rebuilt)
         print(profile, 'HOB réservés', ids, flush=True)
+    save_frame(vm, out/(profile+'.bmp'))
+    print(profile, sizes, milestones[-1].decode(), flush=True)
+
+
+def save_frame(vm, path):
     pixels = vm.mem_read(FB, 10240*1600)
     header = struct.pack('<2sIHHIIiiHH6I', b'BM', 54+len(pixels), 0, 0, 54, 40,
                          2560, -1600, 1, 32, 0, len(pixels), 0, 0, 0, 0)
-    (out/(profile+'.bmp')).write_bytes(header + pixels)
-    print(profile, sizes, milestones[-1].decode(), flush=True)
+    path.write_bytes(header + pixels)
 
 
 def main():

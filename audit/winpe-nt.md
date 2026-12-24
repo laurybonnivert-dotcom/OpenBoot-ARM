@@ -37,7 +37,7 @@ Le premier modèle écrivait IMASK dans le même registre pour la FIQ de m1n1 et
 
 Le test synthétique exécute les instructions MSR et MRS des deux côtés et vérifie que le réarmement par CVAL seul conserve ENABLE. Le profil émulé ne démontre pas que le même mécanisme existe sur le matériel Apple. La génération des sources Unicorn a été contrôlée à partir de l’archive intacte puis une deuxième fois sur les mêmes fichiers.
 
-Après séparation du masque, l’essai instrumenté a atteint 2 071 acquittements de la PPI 18 et au moins dix entrées dans `IopInitializeBuiltinDriver`. Le seuil de surveillance de 4 Gio de mémoire résidente a ensuite arrêté le diagnostic (code 91). L’hypothèse d’un épuisement du quota initial de 3 000 interruptions, partagé avec le chargeur, justifie de mesurer la suite avec un quota distinct. Dès l’entrée dans le noyau, le banc accorde au plus 256 interruptions par seconde de délai hôte, sous forme d’un quota global. Le minuteur du système invité détermine leur cadence.
+Après séparation du masque, l’essai instrumenté a atteint 2 071 acquittements de la PPI 18 et au moins dix entrées dans `IopInitializeBuiltinDriver`. Le seuil de surveillance de 4 Gio de mémoire résidente a ensuite arrêté le diagnostic (code 91). L’hypothèse d’un épuisement du quota initial de 3 000 interruptions, partagé avec le chargeur, justifie de mesurer la suite avec un quota distinct. Dès l’entrée dans le noyau, ce premier banc accordait au plus 256 interruptions par seconde de délai hôte, sous forme d’un quota global. Le minuteur du système invité détermine leur cadence.
 
 Le mode `--drivers` mesure les retours dans `PnpInitializeBootStartDriver` au RVA `0xb0a260` immédiatement après l’appel à `IopInitializeBuiltinDriver`. Il vérifie W0, le nombre d’entrées et les réarmements de CNTV. Dix retours nuls ne démontrent ni dix pilotes distincts ni la fin de `IopInitializeBootDrivers`.
 
@@ -46,6 +46,32 @@ Le premier essai `--drivers` a mesuré 17 096 FIQ de CNTV et autant d’acquitte
 La répétition associe l’argument de nom du service à son retour par le pointeur de pile. La sonde lit un descripteur Unicode borné et ne conserve que le dernier composant. Dans l’ordre, `Wdf01000`, `PRM`, `acpiex`, `CNG`, `WindowsTrustedRT`, `WindowsTrustedRTProxy`, `ACPI`, `RAW` et `pcw` renvoient zéro. `sacdrv` renvoie `0xC000025E`, puis `vdrvroot` zéro. Les 17 383 interruptions virtuelles du minuteur ont toutes été acquittées. L’arrêt demandé intervient au retour de `vdrvroot`. Cette mesure ne vérifie pas la disponibilité de la console.
 
 Une exécution s’est arrêtée pendant le contrôle de HCR_EL2 après les ouvertures du média. Le lancement suivant a réussi ce contrôle avec `0x300800c2039`. La cause reste à établir. Le contrôle conserve la comparaison intégrale et rapporte les deux valeurs en cas d’écart.
+
+## Mémoire et interruption pendant la lecture du média
+
+Sous `OB_UC_WINPE=1`, la RAM haute couvre désormais `[0x850000000, 0x8c0000000[` (1 792 Mio au lieu de 6 912). La taille des arguments de démarrage et le mappage de m1n1 partagent cette borne. Mu détermine la taille mémoire depuis les arguments dans [AdtParser.c](https://github.com/paulsmir/apple_silicon_platforms_mu/blob/4ce521db34e2af49f22d3a2dd0e0004a40fad680/Silicon/Apple/AppleSiliconPkg/PrePi/AdtParser.c), contrôlé dans la copie locale. La fenêtre basse de 1 023 Mio utilise un stockage distinct après cette borne. La limite du processus reste à 4 Gio. Le pic résident englobe aussi le moteur et ses traductions.
+
+Le [test d’interruption](../tests/test_winpe_irq.py) s’arrête à la sortie de m1n1 avec une PPI 17 en attente. Il mesure `0x300800c20b9` puis `0x300800c2039` après lecture de l’IAR, fin d’interruption et programmation d’une échéance ultérieure par Mu. Le contrôle final de HCR_EL2 reste intégral. Le banc n’attend que si VI est le seul bit supplémentaire, avec une seule interruption en attente, une priorité admissible et CNTP échu et masqué. Il limite cette attente à deux secondes. L’ancien échec sans valeur relevée ne permet pas de confirmer rétrospectivement cette cause. Comparaison avec la [gestion des registres de liste dans KVM](https://github.com/torvalds/linux/blob/master/arch/arm64/kvm/vgic/vgic-v3.c), sans importer de code KVM.
+
+## Périphériques réellement émulés
+
+Avec la banque réduite et la DSDT d’origine, le pic a atteint 2 946 Mio. Le banc a relevé 58 retours nuls sur 59 appels, puis un accès hors vGIC à `0x502280000`. La [DSDT de Mu](https://github.com/paulsmir/apple_silicon_platforms_mu/blob/4ce521db34e2af49f22d3a2dd0e0004a40fad680/Platform/MacBookAirMid2020Pkg/AcpiTables/DSDT.asl) associe cette adresse à XHC1, avec l’interruption 857. Il n’existe aucun modèle de ce contrôleur USB dans le banc.
+
+Selon [ACPI 6.5, § 6.3.7](https://uefi.org/sites/default/files/resources/ACPI_Spec_6_5_Aug29.pdf#page=454), le statut permet de déclarer un périphérique absent. Le profil monocœur vérifie l’empreinte de la DSDT active et la méthode AML `XHC1._STA`, remplace sa constante par zéro dans la RAM de la VM, puis recalcule et vérifie la somme de contrôle. Les accès inconnus restent bloquants. Cette configuration ne fournit donc aucun clavier USB à Windows. Le FD et le WIM restent intacts.
+
+## Pilotes système et attente du processeur
+
+Avec XHC1 absent, le chargement intégré a produit 70 codes nuls et le même refus pour `sacdrv`. L’initialisation de `USBXHCI` a elle aussi renvoyé zéro. Cette valeur ne prouve aucune communication USB. La sonde au RVA `0xb0184c` a lu zéro au retour de `IopInitializeBootDrivers`. Windows est entré dans `IopInitializeSystemDrivers`, avec 13 passages dans `IopLoadDriver` avant l’arrêt de cet essai. Ces sondes sont propres au WIM épinglé.
+
+Au premier arrêt dans `HalProcessorIdle+0x18`, le PC pointait sur WFI. Le compteur de FIQ avait atteint exactement le quota de 56 320, avec autant d’acquittements et une nouvelle échéance dépassée. Unicorn signalait une exception non traitée. Aucune valeur d’arrêt NT n’était inscrite dans `KiBugCheckData`. Le pic résident était de 2 955 Mio.
+
+Le [gestionnaire de m1n1](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/hv_exc.c) attend à EL2 quand aucune interruption virtuelle ne peut être livrée. Dans [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/op_helper.c), le WFI piégé et la mise en veille physique suivent deux chemins distincts. Les deux fichiers ont été examinés dans les copies locales, les pages distantes étant indisponibles lors du contrôle.
+
+Le moteur WinPE transmet à EL2 le syndrome WFI AArch64 `0x07e00000` sous HCR.TWI. Le WFI exécuté dans le gestionnaire consulte les échéances au plus 2 000 fois, avec des pauses de 100 µs. Sans réveil il conserve le chemin d’arrêt du moteur. Le banc vérifie que m1n1 avance ELR de quatre octets. Il ne modifie ni le PC invité ni le code de Windows. Le quota du noyau passe à 2 048 interruptions par seconde de délai hôte, attribuées en une fois. Le moteur consulte aussi les échéances entre blocs EL0.
+
+Pour distinguer processus et activité utilisateur, le banc relève au plus 32 noms courts à l’entrée de `PspInsertProcess` (champ repéré par `PsGetProcessImageFileName`). Une tentative d’insertion ne valide pas l’exécution. La sonde SVC vérifie le vecteur synchrone AArch64 inférieur, le mode sauvegardé et la classe du syndrome. Même un appel système depuis EL0 ne prouve pas qu’une invite accepte des commandes.
+
+Le diagnostic de 280 secondes a observé 25 passages par `IopLoadDriver` et les retours nuls de `IopInitializeBootDrivers`, `IopInitializeSystemDrivers` et `IoInitSystem` aux RVA `0xb0184c`, `0xb00a74` et `0x647474`. Après `NtCreateUserProcess` puis `PspInsertProcess` pour `smss.exe`, le vecteur a traité 9 392 appels SVC depuis EL0. D’autres insertions ont été observées pour `csrss.exe`, `wininit.exe`, `winlogon.exe` et `services.exe`. Le délai a expiré sans invite vérifiée. Le processus a culminé à 2 954 Mio. Il n’y a eu aucun piège WFI pendant cet essai. Le test isolé vérifie séparément le piège EL1, le WFI d’EL2 et son réveil à l’échéance de CNTV.
 
 ## Sources comparées
 

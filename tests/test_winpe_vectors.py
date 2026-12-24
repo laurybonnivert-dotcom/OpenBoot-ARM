@@ -5,8 +5,9 @@ import struct
 import sys
 import unittest
 
-from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, fault_ipa, service_name, single_cpu
-from mu_boot import arm, platform_vm, uni
+from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, VI, fault_ipa
+from test_winpe_init import pending_timer, process_image, service_name, single_cpu
+from mu_boot import END, RAM, arm, platform_vm, uni
 from mu_console import PC, PS
 from mu_handoff import HOST, RESULT, call, load_host, relocate
 from mu_stage2 import BACKING, HCR, LOW
@@ -38,6 +39,26 @@ class Topology(unittest.TestCase):
             single_cpu(original[:-1])
 
 
+class Interrupt(unittest.TestCase):
+    def test_only_timer(self):
+        expected = Kernel.guest_hcr
+        pending = expected | VI
+        timer = (1 << 62) | (0x80 << 48) | 17
+        self.assertFalse(pending_timer(expected, expected, [0], 1, 0xf0))
+        self.assertTrue(pending_timer(expected, pending, [0, timer], 7, 0xf0))
+        for hcr, lrs, ctl, pmr in [
+                (pending ^ 1, [timer], 7, 0xf0),
+                (pending, [], 7, 0xf0),
+                (pending, [timer, timer], 7, 0xf0),
+                (pending, [timer+1], 7, 0xf0),
+                (pending, [timer | 1 << 16], 7, 0xf0),
+                (pending, [timer+(1 << 62)], 7, 0xf0),
+                (pending, [timer], 5, 0xf0),
+                (pending, [timer], 7, 0x80)]:
+            with self.subTest(lrs=lrs, hcr=hcr, ctl=ctl, pmr=pmr), self.assertRaises(ValueError):
+                pending_timer(expected, hcr, lrs, ctl, pmr)
+
+
 class Service(unittest.TestCase):
     def test_only_service(self):
         from unittest.mock import Mock, patch
@@ -55,6 +76,11 @@ class Service(unittest.TestCase):
             struct.pack_into('<HH4xQ', data, 0, 5, 6, origin+20)
             self.assertIsNone(service_name(vm, origin))
             self.assertIsNone(service_name(vm, 0))
+            data[:15] = b'smss.exe'.ljust(15, bytes(1))
+            self.assertEqual(process_image(vm, origin-0x328), 'smss.exe')
+            data[1] = 10
+            self.assertIsNone(process_image(vm, origin-0x328))
+            self.assertIsNone(process_image(vm, 0))
 
 
 class Fault(unittest.TestCase):
@@ -95,6 +121,16 @@ class Registers(unittest.TestCase):
         if not valid or value is not None:
             self.assertEqual(result, value if value is not None else 0xabcdef)
         return result
+
+    def test_memory_boundary(self):
+        self.assertEqual(END-RAM, 1792 << 20)
+        self.assertEqual(BACKING, END+LOW)
+        for ipa, pa in ((END-1, END-1), (END, 0), (BACKING, 0), (LOW, BACKING)):
+            self.assertEqual(call(self.vm, self.stage.translate, ipa), pa)
+        self.vm.mem_write(END-1, b'A')
+        self.vm.mem_write(BACKING, b'B')
+        self.assertEqual(self.vm.mem_read(END-1, 1), b'A')
+        self.assertEqual(self.vm.mem_read(BACKING, 1), b'B')
 
     def test_discovery(self):
         self.assertEqual(self.access(DIST+0xffe8), 0x30)
@@ -221,6 +257,61 @@ class Vectors(unittest.TestCase):
         self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1) & 3, 3)
         self.assertEqual(vm.cpr_read(3, 3, 14, 3, 2), 103)
         self.assertEqual(vm.cpr_read(3, 3, 14, 2, 2), 102)
+
+    def test_idle_wake(self):
+        # EL1 WFI piégé par TWI. Le vecteur EL2 attend à son tour la FIQ.
+        from test_hv_timer import TICKS
+        vm = self.vm
+        vector = RESULT+0x400
+        wait = struct.pack('<II', 0xd503207f, 0xd503201f)
+        vm.mem_write(BACKING, wait)
+        vm.mem_write(vector, wait)
+        vm.cpr_write(3, 4, 12, 0, 0, RESULT)
+        vm.reg_write(PS, 0x3c5)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        route = []
+
+        def observe(cpu, pc, size, user):
+            route.append(pc)
+            if pc == vector:
+                self.assertEqual(cpu.cpr_read(3, 4, 5, 2, 0), 0x07e00000)
+                self.assertEqual(cpu.cpr_read(3, 4, 4, 0, 1), LOW)
+                hz = cpu.cpr_read(3, 3, 14, 0, 0)
+                now = cpu.cpr_read(3, 3, 14, 0, 2)
+                cpu.cpr_write(3, 3, 14, 3, 2, now+hz//200)
+                cpu.cpr_write(3, 3, 14, 3, 1, 1)
+                TICKS(cpu._uch, 1)
+            elif pc == vector+4:
+                cpu.emu_stop()
+
+        vm.hook_add(uni.UC_HOOK_CODE, observe)
+        vm.ctl_flush_tb()
+        vm.emu_start(LOW, 0, count=8)
+        self.assertEqual(route, [LOW, vector, vector+4])
+        self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1), 5)
+
+    def test_user_call(self):
+        vm = self.vm
+        vm.mem_write(BACKING+8192, struct.pack('<Q', 0x4c1))  # TTBR0, lecture seule EL0 et EL1
+        vm.mem_write(BACKING, struct.pack('<I', 0xd4000001))
+        vm.mem_write(BACKING+4096+0x400, struct.pack('<I', ERET))
+        vm.reg_write(PS, 0x3c0)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        route = []
+
+        def observe(cpu, pc, size, user):
+            route.append(pc)
+            if pc == LOW+4:
+                cpu.emu_stop()
+
+        vm.hook_add(uni.UC_HOOK_CODE, observe)
+        vm.ctl_flush_tb()
+        vm.emu_start(LOW, 0, count=6)
+        self.assertEqual(route, [LOW, VBAR+0x400, LOW+4])
+        self.assertEqual(vm.reg_read(PC), LOW+4)
+        self.assertEqual(vm.cpr_read(3, 0, 5, 2, 0), 0x56000000)
+        self.assertEqual(vm.cpr_read(3, 0, 4, 0, 0) & 31, 0)
+        self.assertEqual(vm.reg_read(PS) & 31, 0)
 
     def test_svc(self):
         self.exercise(0xd4000021, (ERET,), 0x56000001)

@@ -67,18 +67,57 @@ if Path(sys.argv[1]).name == 'uc-winpe':
                 return false;
             }
         }''')
+# WinPE uniquement. Renvoyer le piège WFI de l'invité à m1n1. Ne pas
+# intercepter WFE, utilisé pour la synchronisation entre processeurs.
+prior_route, prior_poll = route, poll
+winpe = Path(sys.argv[1]).name == 'uc-winpe'
+if winpe:
+    route = route.replace('|| smc0 ||', '''|| smc0 ||
+                 (cpu->exception_index == EXCP_UDEF && env->exception.syndrome == 0x07e00000 &&
+                  (env->cp15.hcr_el2 & HCR_TWI)) ||''')
+    poll = poll.replace('arm_current_el(ob_env) == 1', 'arm_current_el(ob_env) <= 1')
+
 # Éviter qu'une boucle liée par tb_add_jump ne contourne le contrôle CNTP.
 previous = poll.replace('        *last_tb = NULL;\n', '')
 text = source.read_text()
 base = text.replace(poll+loop, loop).replace(previous+loop, loop)
+if winpe:
+    base = base.replace(prior_poll+loop, loop).replace(prior_route, '')
 base = base.replace(route, '').replace(legacy, '')
 if hashlib.sha256(base.encode()).hexdigest() != original or base.count(marker) != 1:
     raise ValueError('boucle Unicorn inconnue')
 patched = base.replace(marker, route+marker).replace(loop, poll+loop)
 prior = patched.replace(poll+loop, previous+loop)
+old_nt = base.replace(marker, prior_route+marker).replace(loop, prior_poll+loop)
 if text == patched:
     pass
-elif text in (base, base.replace(marker, legacy+marker), prior):
+elif (winpe and text == old_nt) or text in (base, base.replace(marker, legacy+marker), prior):
     source.write_text(patched)
 else:
     raise ValueError('modification Unicorn inattendue')
+
+if winpe:
+    # Le WFI de m1n1 à EL2 doit lui aussi observer le minuteur. La boucle
+    # de traduction ne le consulte normalement qu'entre deux blocs invités.
+    helper = source.parents[2]/'target/arm/op_helper.c'
+    before = '    cs->exception_index = EXCP_HLT;'
+    wait = """    if (arm_current_el(env) == 2 && is_a64(env) && env->ob_ticks &&
+        (env->cp15.hcr_el2 & (HCR_VM | HCR_TWI)) == (HCR_VM | HCR_TWI) &&
+        env->cp15.esr_el[2] == 0x07e00000) {
+        extern void ob_poll_timer(CPUARMState *);
+        for (unsigned i = 0; i < 2000 && !cs->exit_request; ++i) {
+            ob_poll_timer(env);
+            if (cs->interrupt_request & CPU_INTERRUPT_FIQ)
+                return;
+            usleep(100);
+        }
+    }
+"""
+    current = helper.read_text()
+    raw = current.replace(wait+before, before)
+    if (hashlib.sha256(raw.encode()).hexdigest() !=
+            '7034de6c7f50181b33604e91dbbb42b07a5de3169c70bc585c3250a34dc3219c'
+            or raw.count(before) != 1):
+        raise ValueError('op_helper.c Unicorn inconnu')
+    if current == raw:
+        helper.write_text(raw.replace(before, wait+before))

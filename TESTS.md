@@ -9,7 +9,7 @@ Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements 
 | Contrôle | Observation |
 |---|---|
 | m1n1 du profil WinPE | Deux constructions avec les mêmes empreintes. |
-| Treize tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute, masquage indépendant des PPI, séparation du masque CNTV en EL2 et lecture bornée du nom de service. |
+| Dix-sept tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute, masquage indépendant des PPI, séparation du masque CNTV en EL2 et lecture bornée des noms. Contrôles supplémentaires des limites de la RAM, du bit VI, du réveil WFI et de SVC en EL0. |
 | Démarrage avec douze CPU déclarés et un moteur | GICv3 initialisé, PPI 18 acquittée, retour de la mise à zéro d’une page. |
 | Poursuite après correction du compteur de cycles | Phase 1 atteinte, puis arrêt NT sur le refus PSCI de démarrer un secondaire. |
 | Un seul CPU activé dans la MADT | Retour de `KeStartAllProcessors` sans `CPU_ON`, puis entrée dans `IoInitSystem` et `IopInitializeBootDrivers`. |
@@ -17,6 +17,11 @@ Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements 
 | `--drivers` avec quota NT distinct | 17 099 passages à l’écriture de CNTV_CVAL, 17 096 acquittements de la PPI 18 et 1 093 reprises MMIO. Sur 11 retours, 10 codes nuls et un `0xC000025E`. |
 | Répétition avec le nom des services | 17 383 interruptions CNTV acquittées. `sacdrv` renvoie `0xC000025E`, puis `vdrvroot` renvoie zéro. Arrêt volontaire à ce retour. |
 | Diagnostic prolongé avec le masque séparé, avant le quota distinct | Arrêt par le surveillant mémoire au-delà de 4 Gio, après le début du chargement des pilotes. |
+| Fin de lecture du média avec une PPI 17 en attente | HCR_EL2 passe de `0x300800c20b9` à `0x300800c2039` après acquittement et réarmement par Mu. |
+| RAM haute de 1 792 Mio et DSDT intacte | 58 retours nuls sur 59, puis accès hors vGIC à la base de XHC1. Pic de 2 946 Mio. |
+| XHC1 absent, ancien quota d’interruptions | 70 retours nuls sur 71, dont ceux de `Ramdisk` et `disk`. Retour nul de `IopInitializeBootDrivers`, entrée dans `IopInitializeSystemDrivers`, puis arrêt sur WFI après 56 320 FIQ. Pic de 2 955 Mio. |
+| Diagnostic NT de 280 s | 70 retours nuls sur 71, 25 passages par `IopLoadDriver`, trois retours nuls des routines d’E/S, 9 392 SVC depuis EL0. 147 526 acquittements de la PPI 18 et 1 093 reprises MMIO. Délai atteint après la tentative de création de `services.exe`. |
+| Contrôles hors média | 15 tests ordinaires réussis. Génération répétée des sources Unicorn WinPE et multi à partir des sources intactes. |
 | Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
 
 L’invite de commandes WinPE reste à atteindre. Aucun essai de démarrage matériel.
