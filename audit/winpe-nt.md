@@ -1,0 +1,30 @@
+# Noyau Windows PE ARM64 en émulation
+
+## Périmètre du 24 décembre 2026
+
+Le [média de référence](winpe.md) reste local. Le moteur Unicorn 2.1.4 et le binaire m1n1 de ce profil sont distincts du profil multi utilisé pour les essais de Mu. Deux constructions de m1n1 donnent les mêmes empreintes pour `m1n1.bin` et `m1n1.macho`. Le code expérimental reste dans la copie de travail sur le SSD. Cette note conserve les résultats obtenus avant la perte de connexion. La révision de référence sur GitHub s’arrête encore à l’entrée du noyau.
+
+Le chargeur et le noyau s’exécutent dans le même moteur AArch64 sur un seul CPU. Le disque GPT est un tableau d’octets en mémoire. Les contrôles portent sur l’empreinte du WIM, les points d’entrée de `winload.efi` et du noyau, ainsi que le retour de `ExitBootServices`. Les sondes utilisent des adresses relatives à la base constatée, propres à ce WIM. L’essai ne modifie aucune instruction de Windows.
+
+## Diagnostic
+
+| Observation | Modification du banc | Contrôle |
+|---|---|---|
+| Le CPU MAX annonce SVE mais l’accès à `ZCR_EL1` provoque une exception. | Autoriser SVE dans le CPTR_EL3 émulé si ID_AA64PFR0 le publie. | Le noyau rejoint l’initialisation de la HAL. |
+| Arrêt `0x5C`, premier paramètre `0x200`. | Exposer un seul état de sécurité dans GICD_CTLR, décoder l’IPA à partir de HPFAR_EL2, reconnaître les sondes d’identification et les routes absentes. | `HalpGic3InitializeIoUnit` renvoie zéro. |
+| Arrêt `0x5C`, premier paramètre `0x110` dans la séquence de démarrage de l’horloge. | GICR accepte les priorités sur un octet et les deux configurations fixes. CNTV rejoint CNTP sur la ligne FIQ du modèle, avec deux interruptions privées distinctes dans m1n1. | Échéance CNTV, acquittement de la PPI 18 et retour de `HalpTimerInitializeClock`. |
+| Écriture hors RAM dans `MiZeroPhysicalPage`. | Couvrir la banque haute après le disque. Placer le stockage de la fenêtre basse au-delà de la RAM en identité pour éviter les alias. | Retour de la première mise à zéro observée après le démarrage du minuteur. |
+| Arrêt `0x7E`, exception `0xC0000094` dans `GetBootSystemTime`. | Restaurer le calcul du décalage entre cycles et PMCCNTR dans Unicorn. Le code du minuteur de débordement reste désactivé. | L’essai suivant atteint `Phase1Initialization`. |
+| Avec les 12 CPU activés dans la MADT, `HalpPowerPsciFatalErrorHandler` appelle `KeBugCheck2` avec `0xA0`, `0xBEEF`, `0x8003`, `0xC4000003` et `-3`. | Garder ce témoin avec `--all-cpus --continue`. Pour isoler le primaire, désactiver les onze autres entrées GICC dans la MADT de la VM avant `winload.efi`. | Contrôler les douze identifiants, les indicateurs initiaux et la somme ACPI avant et après. Le FD du SSD reste intact. |
+
+## Mesures et limites
+
+Dans le profil à douze CPU déclarés, les 1 089 accès MMIO avant le premier retour de mise à zéro ont tous repris à l’instruction suivante. L’essai prolongé après correction du PMU a traité 1 093 accès et trois acquittements de la PPI 18 avant l’arrêt PSCI. Le vecteur EL1 sur SP0 a observé notamment les syndromes `0x96000047` et `0x96000007`. Les tests isolés contrôlent aussi le retour après SVC, BRK, instruction indéfinie et faute de page avec réexécution.
+
+Le banc ne fournit ni file de commandes ITS ni LPI. Il ne câble qu’un SPI vers le primaire. La configuration à un CPU conserve la description des douze emplacements dans la PPTT et la DSDT. La dernière exécution avec un seul CPU activé a passé le contrôle de la MADT et rejoint `winload.efi`. Son issue est inconnue. Le résultat des tests PSCI sous Mu ne prouve pas l’admission des secondaires par NT. Il reste à observer le passage en mode utilisateur et à vérifier une commande avec une réponse propre à Windows. Le shell de Mu et une expiration du délai hôte ne valident pas ce critère.
+
+## Sources comparées
+
+- [m1n1_windows, révision 57541fa](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73). Le code de diagnostic d’un autre noyau n’apporte pas les adresses de ce WIM. Les [symboles publics de Microsoft](https://msdl.microsoft.com/download/symbols/ntkrnlmp.pdb/9B3C83B580575E719D5592619E29C0531/ntkrnlmp.pdb) et les retours observés servent à identifier les étapes. Voir aussi la [fiche Microsoft sur 0x5C](https://learn.microsoft.com/fr-fr/windows-hardware/drivers/debugger/bug-check-0x5c--hal-initialization-failed).
+- [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/helper.c) et [modèle d’exceptions ARM](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Exception%20model.pdf). Réutiliser la sélection du niveau cible par le moteur, sans simuler les retours des gestionnaires Windows.
+- [Registres Linux](https://github.com/torvalds/linux/blob/master/include/linux/irqchip/arm-gic-v3.h), [tests KVM](https://github.com/torvalds/linux/blob/master/tools/testing/selftests/kvm/lib/arm64/gic_v3.c) et [redistributeur QEMU](https://github.com/qemu/qemu/blob/master/hw/intc/arm_gicv3_redist.c). Ces références servent à comparer les largeurs et le découpage des trames. Le profil de laboratoire limite les opérations aux lignes modélisées.
