@@ -16,6 +16,7 @@ PFR = (0, 4, 0)
 
 class Gic(base.System):
     profile = SGI
+    expected_frames = [0]+list(range(12))
     id_sites = {BASE+0x12284: (0xd5380700, 7)}
     vi_pmr = 0xf8
     init_sites = (0x18068, 0x55fbc, 0x5e830, 0x5b010, 0x5ba4c, 0x3db2c, 0x1ccd0,
@@ -24,6 +25,10 @@ class Gic(base.System):
     bind, irq, fiq, iar, eoi, panic = 0x444f4, 0x236fc, 0x23a9c, 0x42084, 0x423e4, 0x3d600
     trace_points = (START, bind, ENTER, t.SYNC, irq, fiq, iar, eoi, 0x784c,
                     0x7480, 0x7500, panic, 0x18dec, 0x1db00)
+
+    def use_native42(self):
+        # PrePi du FD 42 bits épinglé, MRS ID_AA64MMFR0_EL1.
+        self.id_sites = {BASE+0x1227c: (0xd5380700, 7)}
 
     def enable(self):
         self.rd = []
@@ -48,7 +53,7 @@ class Gic(base.System):
     def verify_guest(self):
         Dist.verify_guest(self)
         frames = [off // 0x20000 for off, write in self.rd if off % 0x20000 == 8 and not write]
-        require(frames == [0]+list(range(12)), 'découverte GICR du pilote et de la sonde')
+        require(frames == self.expected_frames, 'découverte GICR du pilote et de la sonde')
         require(not self.gicc and (0x10100, True) in self.rd and (0x10180, True) in self.rd
                 and (0x10410, True) in self.rd, 'initialisation privée de Mu')
         init = [(PFR, 1), (base.SRE, 1), (base.SRE, 1), (base.BPR, 0), (base.PMR, 0),

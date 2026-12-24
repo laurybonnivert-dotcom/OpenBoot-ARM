@@ -203,6 +203,10 @@ if [ -n "${OB_MU_SGI:-}" ]; then
             "$tree" "${OB_MU_UART:?OB_MU_SGI exige le FD UART}" "$out"
     done
 fi
+if [ -n "${OB_MU_WINPE:-}" ]; then
+    OB_UC_EL2=timer OB_UC_IPI=multi OB_TIMER_PARK=1 python3 -B tests/test_mu_efi.py \
+        "$OB_MU_WINPE" "${OB_MU_MULTI:?profil multi requis}" "$tree" "${OB_MU_FD42:?FD natif requis}" "$out"
+fi
 if [ -n "${OB_MU_MULTI:-}" ]; then
     OB_UC_EL2=timer OB_UC_IPI=multi OB_TIMER_PARK=1 python3 -B tests/test_psci_gic.py \
         "${OB_MULTI_SECONDS:-12}" "$OB_MU_MULTI" "$tree" "${OB_MU_UART:?OB_MU_MULTI exige le FD UART}" "$out"

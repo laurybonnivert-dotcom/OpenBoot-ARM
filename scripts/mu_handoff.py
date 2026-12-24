@@ -9,6 +9,7 @@ import struct
 import subprocess
 import tempfile
 
+from mu_high import FD_UART42, relocate_lab, verify_native
 from mu_layout import site
 from mu_boot import (ADT, ARGS, BASE, END, FB, RAM, adt, arm, check_stacks, live_tables,
                      map_ram, platform_vm, require, resources, tables, uni)
@@ -81,8 +82,8 @@ def layout(vm, sizes, profile=LAB):
     return actual
 
 
-def prepare(vm, fd, *, full_start=False, profile=LAB):
-    require(hashlib.sha256(fd).hexdigest() == FD_UART, 'FD UART inconnu')
+def prepare(vm, fd, *, full_start=False, profile=LAB, native42=False):
+    require(hashlib.sha256(fd).hexdigest() == (FD_UART42 if native42 else FD_UART), 'FD UART inconnu')
     # Propriété synthétique pour reproduire exactement la taille ADT du cas amont.
     pad = SIZES[0] - len(adt(True, chosen=[('lab-padding', b'')]))
     tree = adt(True, chosen=[('lab-padding', bytes(pad))])
@@ -146,7 +147,8 @@ def launch(vm, console, *, start=CALL, frame=0):
             vm.hook_del(hook)
 
 
-def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, startup=STARTUP):
+def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, startup=STARTUP,
+         media_factory=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('ref', 'mu', 'fd', 'acpi'):
         parser.add_argument(name, type=Path)
@@ -154,18 +156,29 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, start
     require(not console_factory or stage2, 'console PSCI sans traduction EL2')
     profile = getattr(stage2, 'profile', LAB)
     image = load_host(args.ref, profile)
-    app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu, *probe_args], text=True).strip())
-    disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), startup)
+    fd = args.fd.read_bytes()
+    high = getattr(stage2, 'high', False)
+    native42 = high and hashlib.sha256(fd).hexdigest() == FD_UART42
+    if media_factory:
+        require(native42, 'le test du média exige le FD UART natif 42 bits')
+        disk = media_factory()
+    else:
+        app = Path(subprocess.check_output(['sh', 'scripts/mu_probe.sh', args.mu, *probe_args],
+                                           text=True).strip())
+        disk = runpy.run_path('scripts/qemu-acpi.py')['media'](app.read_bytes(), startup)
     vm = platform_vm(disk, True, shared=shared, model=getattr(stage2, 'cpu_model', arm.UC_CPU_ARM64_A57))
+    del disk
     relocate(vm, image, profile)
     if stage2:
         translation = stage2(vm)
         translation.build()
     start = getattr(stage2, 'start', CALL)
-    prepare(vm, args.fd.read_bytes(), full_start=start != CALL, profile=profile)
-    high = getattr(stage2, 'high', False)
-    if high:
-        from mu_high import relocate_lab
+    prepare(vm, fd, full_start=start != CALL, profile=profile, native42=native42)
+    if native42:
+        require(hasattr(translation, 'use_native42'), 'profil sans sites natifs 42 bits')
+        verify_native(vm, fd, args.acpi)
+        translation.use_native42()
+    elif high:
         relocate_lab(vm, args.acpi, SIZES[2])
     if stage2:
         translation.activate_guest()
@@ -190,7 +203,9 @@ def main(*, stage2=None, probe_args=(), console_factory=None, shared=None, start
     print('HOB', check_stacks(resources(vm.mem_read, hob), True))
     if stage2:
         translation.verify_guest()
-    if getattr(console, 'stalled_in_guest', False):
+    if media_factory:
+        print('m1n1 EL2h → ERET → Mu EL1h → entrée EFI vérifiée')
+    elif getattr(console, 'stalled_in_guest', False):
         print('m1n1 EL2h → Mu EL1h → shell → charge interrompue par le banc')
     else:
         print('m1n1 EL2h → ERET → Mu EL1h → shell → sonde ACPI → shell OK')

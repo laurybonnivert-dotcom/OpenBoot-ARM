@@ -24,6 +24,7 @@ import unicorn as uni
 from unicorn import arm64_const as arm
 
 BASE, ADT, ARGS = 0x8510b4000, 0x851000000, 0x8533e8000
+RAM_BOOT_SIZE = 0x4000000
 RAM, END, FB = 0x850000000, 0xa00000000, 0x85f000000
 DISK, UART, PCI = 0x860000000, 0x235200000, 0x690000000
 SOURCE_HASH = '50adc1f69f11e00fb760388126b07d75bda396d37ec918fc33a75ee60180e516'
@@ -79,7 +80,7 @@ def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57, shared=None):
     vm.cpr_write(3, 4, 1, 1, 0, 1 << 31)     # HCR_EL2.RW
     vm.reg_write(arm.UC_ARM64_REG_CPACR_EL1, 3 << 20)
     # Seules les zones nécessaires sont allouées. Aucun accès physique.
-    for address, length in [(RAM, 0x4000000), (END-0x10000000, 0x10000000),
+    for address, length in [(RAM, RAM_BOOT_SIZE), (END-0x10000000, 0x10000000),
                             (0x3e000000, 0x2000000), (FB, 0x1000000),
                             (DISK, len(disk)+4096), (0x300000000, 4096),
                             (GIC36[0], 0x10000), (GIC36[1], (12 if lab else 8)*0x20000),
@@ -89,7 +90,10 @@ def platform_vm(disk, lab, *, model=arm.UC_CPU_ARM64_A57, shared=None):
     vm.mem_write(GIC36[0]+4, struct.pack('<I', 0x7a001f))
     vm.mem_write(UART+16, b'\x06')
     vm.mem_write(DISK, struct.pack('<8sQ', b'ASIRAMDK', len(disk)))
-    vm.mem_write(DISK+4096, bytes(disk))
+    # Éviter la seconde copie complète du média WinPE.
+    for offset in range(0, len(disk), 4 << 20):
+        part = memoryview(disk)[offset:offset+(4 << 20)]
+        vm.mem_write(DISK+4096+offset, bytes(part))
     return vm
 
 

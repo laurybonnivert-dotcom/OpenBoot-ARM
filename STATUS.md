@@ -1,8 +1,10 @@
 # OpenBoot ARM · 24 décembre 2026
 
+**Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). L’invite WinPE, le démarrage multicœur de Windows et le matériel restent à vérifier.
+
 **PSCI et GICv3 sous charge en émulation.** Les [deux essais combinés](TESTS.md#psci-gic) ont rejoint le shell. Sur 60,43 secondes, les 12 calculs progressent à chacun des 60 relevés. Les CPU 1 et 2 envoient simultanément les SGI 5 et 7 au CPU 11. Le CPU 3 effectue 45 écritures GICR distantes. La cible reçoit les 60 SGI attendues et son minuteur reste actif.
 
-Le FD 42 bits reste adapté en mémoire. La prochaine étape vers Windows PE est la reproduction du FD et une trace du chargement EFI du média ARM64. Les [limites du test](audit/psci-gic.md) incluent le transport IPI émulé et une seule cible de concurrence.
+Les mesures de 12 et 60 secondes utilisent l’adaptation en mémoire du FD précédent. Le nouveau FD passe un essai séparé de huit secondes sur les douze cœurs. Les [limites du test](audit/psci-gic.md) incluent le transport IPI émulé et une seule cible de concurrence.
 
 ## 24 décembre · sélection GICv3
 
