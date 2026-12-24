@@ -29,7 +29,7 @@ route = legacy.replace('== EXCP_DATA_ABORT)', '''== EXCP_DATA_ABORT ||
                 env->exception.target_el''')
 poll = ''
 loop = '    if (unlikely(cpu->interrupt_request)) {'
-ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi', 'uc-multi')
+ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi', 'uc-multi', 'uc-winpe')
 if ipi or Path(sys.argv[1]).name == 'uc-timer':
     poll = '''#if defined(TARGET_AARCH64)
     CPUArchState *ob_env = cpu->env_ptr;
@@ -50,6 +50,23 @@ if ipi:
             ob_poll_ipi(ob_env);
         if (ob_env->ob_ticks)
             ob_poll_timer(ob_env);''')
+if Path(sys.argv[1]).name == 'uc-winpe':
+    # QEMU choisit le niveau cible et prépare syndrome et adresse de faute.
+    # Laisser le vecteur invité décider de la suite, y compris d'un renvoi.
+    route = route.replace('#if defined(TARGET_AARCH64)', '''#if defined(TARGET_AARCH64)
+        if (cpu->exception_index == EXCP_DATA_ABORT ||
+            cpu->exception_index == EXCP_PREFETCH_ABORT ||
+            cpu->exception_index == EXCP_BKPT || cpu->exception_index == EXCP_SWI ||
+            cpu->exception_index == EXCP_UDEF) {
+            CPUArchState *env = cpu->env_ptr;
+            if (env->exception.target_el == 1 && arm_current_el(env) <= 1 &&
+                is_a64(env) && env->cp15.vbar_el[1] && (env->cp15.hcr_el2 & HCR_VM)) {
+                CPU_GET_CLASS(cpu)->do_interrupt(cpu);
+                cpu->exception_index = -1;
+                *ret = EXCP_INTERRUPT;
+                return false;
+            }
+        }''')
 # Éviter qu'une boucle liée par tb_add_jump ne contourne le contrôle CNTP.
 previous = poll.replace('        *last_tb = NULL;\n', '')
 text = source.read_text()

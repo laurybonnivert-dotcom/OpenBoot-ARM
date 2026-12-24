@@ -16,6 +16,10 @@ from topology import validate
 
 timer_engine = {'1': 'cache/uc-ipi', 'sgi': 'cache/uc-sgi', 'multi': 'cache/uc-multi'}.get(
     os.environ.get('OB_UC_IPI'), 'cache/uc-timer')
+if os.environ.get('OB_UC_WINPE') == '1':
+    require(timer_engine == 'cache/uc-multi' and os.environ.get('OB_UC_EL2') == 'timer',
+            'WinPE exige le profil multi avec minuteur')
+    timer_engine = 'cache/uc-winpe'
 uc = Path({'1': 'cache/uc-el2', 'irq': 'cache/uc-irq', 'timer': timer_engine}.get(
     os.environ.get('OB_UC_EL2'), 'cache/uc-lab')).resolve()
 os.environ['LIBUNICORN_PATH'] = str(uc/'out')

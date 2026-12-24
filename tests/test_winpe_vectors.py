@@ -1,0 +1,211 @@
+"""Vecteurs synchrones EL1 du moteur WinPE sur une charge AArch64 synthétique."""
+from pathlib import Path
+import signal
+import struct
+import sys
+import unittest
+
+from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, fault_ipa, single_cpu
+from mu_boot import arm, platform_vm, uni
+from mu_console import PC, PS
+from mu_handoff import RESULT, call, load_host, relocate
+from mu_stage2 import BACKING, HCR, LOW
+from mu_start import X0
+
+REF = Path(sys.argv.pop(1))
+VBAR = LOW+4096
+ERET = 0xd69f03e0
+# MRS X1, ELR_EL1 / ADD X1, X1, #4 / MSR ELR_EL1, X1 / ERET
+NEXT = (0xd5384021, 0x91001021, 0xd5184021, ERET)
+
+
+class Topology(unittest.TestCase):
+    def test_single(self):
+        from mu_volume import checksum
+        data = bytearray(1064)
+        data[:4] = b'APIC'
+        for i in range(12):
+            struct.pack_into('<BB2xIII', data, 44+i*80, 11, 80, i, i, 1)
+        original = checksum(data)
+        single = single_cpu(original)
+        self.assertEqual(sum(single) % 256, 0)
+        self.assertEqual(single[56:1004:80], bytes([1]+[0]*11))
+        self.assertEqual(original[56:1004:80], bytes([1]*12))
+        self.assertEqual(single[1004:], original[1004:])
+        with self.assertRaises(ValueError):
+            single_cpu(single)
+        with self.assertRaises(ValueError):
+            single_cpu(original[:-1])
+
+
+class Fault(unittest.TestCase):
+    def test_stage_two(self):
+        ipa = REDIST+0x10412
+        hpfar = ipa >> 12 << 4
+        alias = 0xfffff78000a00412
+        self.assertEqual(fault_ipa(0x93090047, alias, hpfar), ipa)
+        # Rejeter EL1, ISV absent, permission, FnV, S1PTW et maintenance de cache.
+        for esr in (0x97090047, 0x92090047, 0x9309004f, 0x93090447, 0x930900c7, 0x93090147):
+            with self.subTest(esr=hex(esr)), self.assertRaises(ValueError):
+                fault_ipa(esr, alias, hpfar)
+
+
+class Registers(unittest.TestCase):
+    def setUp(self):
+        vm = self.vm = platform_vm(bytes(4096), True, model=Kernel.cpu_model)
+        relocate(vm, load_host(REF, Kernel.profile), Kernel.profile)
+        self.stage = Kernel(vm)
+        self.stage.build()
+
+    def access(self, ipa, size=4, value=None, *, valid=True, redist=False):
+        vm = self.vm
+        esr = 0x93090007 | ({1: 0, 2: 1, 4: 2, 8: 3}[size] << 22)
+        if size == 8:
+            esr |= 1 << 15
+        if value is not None:
+            esr |= 64
+        vm.cpr_write(*HPFAR_EL2, ipa >> 12 << 4)
+        buf = bytearray(512)
+        struct.pack_into('<Q', buf, 9*8, value if value is not None else 0xabcdef)
+        struct.pack_into('<QQ', buf, 34*8, esr, 0xfffff78000200000 | (ipa & 4095))
+        vm.mem_write(RESULT, bytes(buf))
+        # ob_gicr_access et ob_winpe_probe du binaire épinglé.
+        ok = call(vm, 0x7b168 if redist else 0x7ae10, RESULT, RESULT+512)
+        self.assertEqual(ok, int(valid), hex(ipa))
+        result = int.from_bytes(vm.mem_read(RESULT+9*8, 8), 'little')
+        if not valid or value is not None:
+            self.assertEqual(result, value if value is not None else 0xabcdef)
+        return result
+
+    def test_discovery(self):
+        self.assertEqual(self.access(DIST+0xffe8), 0x30)
+        self.assertEqual(self.access(REDIST+11*0x20000+0xffe8), 0x30)
+        self.access(REDIST+12*0x20000+0xffe8, valid=False)
+        self.assertEqual(self.access(ITS), 1 << 31)
+        self.assertEqual(self.access(ITS+0x138, 8), 0)
+        self.access(ITS+0x140, 8, valid=False)
+        self.access(ITS+0x104, 8, valid=False)
+        self.access(ITS, value=1, valid=False)
+        self.access(DIST+0x7ff8, 8, 0)
+        self.access(DIST+0x8000, 8, 0, valid=False)
+        self.access(DIST+0x6000+89*8, 8, 1, valid=False)
+
+    def test_ppi_enable(self):
+        # Seules les deux PPI du GTDT sont disponibles sur le primaire.
+        mask = (1 << 17) | (1 << 18)
+        self.access(REDIST+0x10100, 4, 0xffff0000, redist=True)
+        self.assertEqual(self.access(REDIST+0x10100, redist=True) >> 16, mask >> 16)
+        self.access(REDIST+0x10180, 4, 1 << 17, redist=True)
+        self.assertEqual(self.access(REDIST+0x10100, redist=True) >> 16, 4)
+
+    def test_priorities(self):
+        def rd(off, size=4, value=None, valid=True):
+            return self.access(REDIST+off, size, value, valid=valid, redist=True)
+        rd(0x10400, 4, 0x98765432)
+        rd(0x10401, 1, 0xef)
+        self.assertEqual(rd(0x10400), 0x9870e830)
+        self.assertEqual(rd(0x10401, 1), 0xe8)
+        rd(0x10412, 1, 0x27)
+        self.assertEqual(rd(0x10412, 1), 0x20)
+        rd(0x10402, 2, valid=False)
+        rd(0x10401, 4, valid=False)
+        rd(0x10420, 1, valid=False)
+        rd(0x10c00, 1, valid=False)
+        rd(0x10c00, 4, 0)
+        rd(0x10c04, 4, 0xffffffff)
+        self.assertEqual(rd(0x10c00), 0xaaaaaaaa)
+        self.assertEqual(rd(0x10c04), 0)
+
+
+class Vectors(unittest.TestCase):
+    def setUp(self):
+        vm = self.vm = platform_vm(bytes(4096), True, model=Kernel.cpu_model)
+        relocate(vm, load_host(REF, Kernel.profile), Kernel.profile)
+        self.stage = Kernel(vm)
+        self.stage.build()
+        vm.cpr_write(3, 0, 12, 0, 0, VBAR)
+        # TTBR0 à 39 bits. Le premier Gio est présent, le suivant est absent.
+        vm.mem_write(BACKING+8192, struct.pack('<Q', 0x401))
+        vm.cpr_write(3, 0, 2, 0, 2, 25 | (1 << 23) | (2 << 32))
+        vm.cpr_write(3, 0, 2, 0, 0, LOW+8192)
+        vm.cpr_write(3, 0, 1, 0, 0, vm.cpr_read(3, 0, 1, 0, 0) | 1)
+
+    def exercise(self, word, handler, esr, *, spx=True, retry=False):
+        vm = self.vm
+        offset = 0x200 if spx else 0
+        vm.mem_write(BACKING, struct.pack('<II', word, 0xd503201f))
+        vm.mem_write(BACKING+4096+offset, struct.pack(f'<{len(handler)}I', *handler))
+        mode = 0x3c5 if spx else 0x3c4
+        vm.reg_write(PS, mode)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        route = []
+
+        def observe(cpu, pc, size, user):
+            route.append(pc)
+            if pc == LOW+4:
+                cpu.emu_stop()
+
+        vm.hook_add(uni.UC_HOOK_CODE, observe)
+        vm.ctl_flush_tb()
+        vm.emu_start(LOW, 0, count=16)
+        vector = VBAR+offset
+        path = [LOW]+[vector+4*i for i in range(len(handler))]
+        self.assertEqual(route, path+([LOW] if retry else [])+[LOW+4])
+        self.assertEqual(vm.cpr_read(3, 0, 5, 2, 0), esr)
+        self.assertEqual(vm.reg_read(PS) & 0x3cf, mode)
+
+    def test_cycle_counter(self):
+        vm = self.vm
+        # Activer PMCR.E, LC et PMCNTENSET.C, semer PMCCNTR, puis le relire.
+        vm.mem_write(BACKING, struct.pack('<5I', 0xd51b9c00, 0xd51b9c21, 0xd51b9d02,
+                                         0xd53b9d03, 0xd53b9d04))
+        start = 1 << 40
+        for i, value in enumerate((0x41, 1 << 31, start)):
+            vm.reg_write(X0+i, value)
+        vm.reg_write(PS, 0x3c5)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        vm.hook_add(uni.UC_HOOK_CODE, lambda cpu, *args: cpu.emu_stop(),
+                    begin=LOW+20, end=LOW+20)
+        vm.ctl_flush_tb()
+        vm.emu_start(LOW, 0, count=8)
+        self.assertEqual(vm.reg_read(PC), LOW+20)
+        self.assertLessEqual(start, vm.reg_read(X0+3))
+        self.assertLessEqual(vm.reg_read(X0+3), vm.reg_read(X0+4))
+
+    def test_timer_banks(self):
+        vm = self.vm
+        for k in (2, 3):
+            vm.cpr_write(3, 3, 14, k, 2, 100+k)
+            vm.cpr_write(3, 3, 14, k, 1, 3)
+        vm.cpr_write(3, 3, 14, 2, 1, 0)
+        self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1) & 3, 3)
+        self.assertEqual(vm.cpr_read(3, 3, 14, 3, 2), 103)
+        self.assertEqual(vm.cpr_read(3, 3, 14, 2, 2), 102)
+
+    def test_svc(self):
+        self.exercise(0xd4000021, (ERET,), 0x56000001)
+
+    def test_brk_sp0(self):
+        self.exercise(0xd4200040, NEXT, 0xf2000002, spx=False)
+
+    def test_undefined(self):
+        self.exercise(0, NEXT, 0x02000000)
+
+    def test_translation_retry(self):
+        vm = self.vm
+        addr = 0x40103000
+        vm.mem_write(BACKING+0x3000, b'OpenBoot')
+        vm.reg_write(X0, addr)
+        vm.reg_write(X0+2, 0x401)
+        vm.reg_write(X0+3, LOW+8200)
+        # LDR X5,[X0] en faute. Le vecteur installe le bloc avec STR X2,[X3],
+        # DSB SY et ISB. ERET réexécute le LDR à la même adresse.
+        self.exercise(0xf9400005, (0xf9000062, 0xd5033f9f, 0xd5033fdf, ERET),
+                      0x96000005, retry=True)
+        self.assertEqual(vm.cpr_read(3, 0, 6, 0, 0), addr)
+        self.assertEqual(vm.reg_read(X0+5).to_bytes(8, 'little'), b'OpenBoot')
+
+
+if __name__ == '__main__':
+    signal.alarm(12)
+    unittest.main()

@@ -16,12 +16,12 @@ void uc_ob_irq(struct uc_struct *uc, int level)
         cpu_reset_interrupt(uc->cpu, CPU_INTERRUPT_HARD);
 }
 """
-ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi', 'uc-multi')
+ipi = Path(sys.argv[1]).name in ('uc-ipi', 'uc-sgi', 'uc-multi', 'uc-winpe')
 timer = ipi or Path(sys.argv[1]).name == 'uc-timer'
 if ipi:
     import uc_ipi
     extension += uc_ipi.api
-    if Path(sys.argv[1]).name == 'uc-multi':
+    if Path(sys.argv[1]).name in ('uc-multi', 'uc-winpe'):
         # Plusieurs émetteurs vers un même bit IPI atomique, câblés avant exécution.
         extension = extension.replace(' || target->ob_receiver', '')
         # Des moteurs distincts accèdent à la même RAM. Garder les RMW LSE
@@ -107,7 +107,7 @@ marker = 'static const ARMCPRegInfo el2_v8_cp_reginfo[] = {\n'
 if ipi:
     helpers = uc_ipi.helpers
     extra = ''
-    if Path(sys.argv[1]).name in ('uc-sgi', 'uc-multi'):
+    if Path(sys.argv[1]).name in ('uc-sgi', 'uc-multi', 'uc-winpe'):
         helpers = helpers.replace('bool group1 = ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7);',
                                   'bool group1 = (ri->crm == 11 && ri->opc2 == 5) || '
                                   '(ri->crm == 12 && (ri->opc2 <= 3 || ri->opc2 == 7));')
@@ -189,6 +189,34 @@ static void gt_ctl_write''',
     uint32_t oldval''',
     }
     recalc = 'static void gt_recalc_timer(ARMCPU *cpu, int timeridx)\n'
+    if Path(sys.argv[1]).name == 'uc-winpe':
+        # Unicorn a neutralisé le réarmement du PMU avec le calcul du décalage.
+        # Restaurer seulement le décalage, sans programmer d'IRQ de débordement.
+        start = 'static void pmccntr_op_finish(CPUARMState *env)\n{\n'
+        insertions[start] = start + """    if (pmu_counter_enabled(env, 31)) {
+        uint64_t cycles = env->cp15.c15_ccnt_delta;
+        if (env->cp15.c9_pmcr & PMCRD)
+            cycles /= 64;
+        env->cp15.c15_ccnt_delta = cycles - env->cp15.c15_ccnt;
+    }
+"""
+        # Les deux seuils partagent une ligne FIQ. L'EL2 détermine la source.
+        for key in insertions:
+            insertions[key] = insertions[key].replace(
+                'if (timeridx == GTIMER_PHYS)',
+                'if (timeridx == GTIMER_PHYS || timeridx == GTIMER_VIRT)')
+        insertions[recalc] = insertions[recalc].replace(
+            '    ARMGenericTimer *gt = &env->cp15.c14_timer[GTIMER_PHYS];', """
+    ARMGenericTimer *p = &env->cp15.c14_timer[GTIMER_PHYS];
+    ARMGenericTimer *v = &env->cp15.c14_timer[GTIMER_VIRT];
+    if (!((p->ctl | v->ctl) & 1))
+        return;
+    uint64_t now = gt_get_countervalue(env);
+    uint64_t virt = now - env->cp15.cntvoff_el2;
+    p->ctl = (p->ctl & 3) | ((p->ctl & 1) && now >= p->cval ? 4 : 0);
+    v->ctl = (v->ctl & 3) | ((v->ctl & 1) && virt >= v->cval ? 4 : 0);
+    ARMGenericTimer *gt = (p->ctl == 5) ? p : v;""").replace(
+            'gt_get_countervalue(env) >= gt->cval', '(gt->ctl & 4)')
 else:
     insertions = {marker: registers}
 

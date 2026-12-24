@@ -53,6 +53,7 @@ class Trace:
         self.flat = flat
         self.opened = set()
         self.media_checked = False
+        self.stage = stage
         self.vm = stage.vm
         self.rva, self.code = entry_point(boot)
         self.tx = bytearray()
@@ -178,6 +179,7 @@ def kernel_entry(console):
     # EFI_SYSTEM_TABLE.BootServices puis EFI_BOOT_SERVICES.ExitBootServices.
     service = pointer(vm, pointer(vm, console.table+96)+24+26*8)
     stages = []
+    observer = []
     winload = 0xd77000+0x74c8
 
     def loader(cpu, pc, size, user):
@@ -200,7 +202,8 @@ def kernel_entry(console):
         print(f'ExitBootServices a renvoyé {status:#x}', flush=True)
         require(status == 0, 'échec ExitBootServices')
         stages.append('exit')
-        cpu.hook_add(uni.UC_HOOK_BLOCK, kernel, begin=0xffff000000000000, end=0xffffffffffffffff)
+        observer.append(cpu.hook_add(uni.UC_HOOK_BLOCK, kernel,
+                                     begin=0xffff000000000000, end=0xffffffffffffffff))
 
     def exiting(cpu, pc, size, user):
         lr = cpu.reg_read(arm.UC_ARM64_REG_LR)
@@ -209,11 +212,16 @@ def kernel_entry(console):
 
     vm.hook_add(uni.UC_HOOK_CODE, loader, begin=winload, end=winload)
     vm.hook_add(uni.UC_HOOK_CODE, exiting, begin=service, end=service)
-    run_bounded(vm, vm.reg_read(PC), 150)
+    try:
+        run_bounded(vm, vm.reg_read(PC), 150)
+    finally:
+        for hook in observer:
+            vm.hook_del(hook)
+        vm.ctl_flush_tb()
     require(stages == ['winload', 'exit', 'ntoskrnl'], f'transfert incomplet {stages}')
 
 
-def run(folder, flat=False, kernel=False):
+def run(folder, flat=False, kernel=False, loader=Loader):
     files = winpe(folder)
     if kernel or flat:
         require(hashlib.sha256(files[WIM]).hexdigest() == WIM_HASH, 'WIM hors profil épinglé')
@@ -225,10 +233,11 @@ def run(folder, flat=False, kernel=False):
         files.clear()
         return disk if flat else esp(disk)
 
-    console = main(stage2=Loader, media_factory=media,
+    console = main(stage2=loader, media_factory=media,
                    console_factory=lambda stage, ref, image: Trace(stage, boot, flat))
     if kernel:
         kernel_entry(console)
+    return console
 
 
 if __name__ == '__main__':

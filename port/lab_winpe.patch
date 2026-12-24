@@ -1,0 +1,192 @@
+--- a/src/lab_typer.h
++++ b/src/lab_typer.h
+@@ -1,8 +1,11 @@
++#include "lab_winpe.h"
+ /* Découverte en lecture seule. La source est le tableau initialisé par
+  * hv_vgicv3_init, avec le même décodage de trame que le vGIC. */
+ __attribute__((noinline, section(".ob_lab")))
+ bool ob_read_typer(struct exc_info *ctx)
+ {
++    if (ob_winpe_probe(ctx))
++        return true;
+     u64 esr = ctx->esr;
+     u32 fault = FIELD_GET(ESR_ISS_DABORT_DFSC, esr);
+     if (!vgic_inited || !redistributors || redist_base != REDIST_BASE_42_BIT ||
+--- a/src/lab_dist.h
++++ b/src/lab_dist.h
+@@ -55,5 +55,6 @@
+             ob_dist_update();
+         } else
+-            *value = __atomic_load_n(&ob_dist_ctl, __ATOMIC_ACQUIRE);
++            // GIC virtuel à un seul état de sécurité, DS en lecture seule.
++            *value = BIT(6) | __atomic_load_n(&ob_dist_ctl, __ATOMIC_ACQUIRE);
+     } else if (off == 4 && !write) {
+         *value = 31; // 1020 identifiants, les lignes absentes restent à zéro.
+--- a/src/lab_gicr.h
++++ b/src/lab_gicr.h
+@@ -1,6 +1,6 @@
+ /* Trame locale de 128 Kio, SGI 0..15 et PPI du minuteur.
+  * GICR_TYPER reste lisible sur toutes les trames pour la découverte. */
+-#define OB_PRIVATE (0xffffu | BIT(OB_PPI))
++#define OB_PRIVATE (0xffffu | BIT(OB_PPI) | BIT(18))
+
+ OB_DIST_FN u32 ob_local_enabled(void)
+ {
+@@ -16,15 +16,18 @@
+ {
+     u64 esr = ctx->esr;
+     u32 fault = FIELD_GET(ESR_ISS_DABORT_DFSC, esr);
++    unsigned width = FIELD_GET(ESR_ISS_DABORT_SAS, esr);
+     if (!vgic_inited || !redistributors || redist_base != REDIST_BASE_42_BIT ||
+         num_cpus != OB_VCPUS || !(esr & ESR_ISS_DABORT_ISV) ||
+-        FIELD_GET(ESR_ISS_DABORT_SAS, esr) != 2 || fault < 4 || fault > 7 ||
++        (width != 0 && width != 2) || fault < 4 || fault > 7 ||
+         (esr & (ESR_ISS_DABORT_SF | ESR_ISS_DABORT_FnV | ESR_ISS_DABORT_S1PTR |
+                 ESR_ISS_DABORT_CM | ESR_ISS_DABORT_SSE)))
+         return false;
+     u64 ipa = (((mrs(HPFAR_EL2) >> 4) & 0xffffffffffULL) << 12) | (ctx->far & 0xfff);
+     struct hv_vgic_redist_addr f;
+-    if ((ipa & 3) || !hv_vgic_redist_decode(ipa, redist_base, num_cpus, &f))
++    if ((width && (ipa & 3)) || !hv_vgic_redist_decode(ipa & ~3ULL, redist_base, num_cpus, &f))
++        return false;
++    if (!width && (f.reg < GIC_REDIST_IPRIORITYR0 || f.reg > GIC_REDIST_IPRIORITYR7))
+         return false;
+     unsigned rt = FIELD_GET(ESR_ISS_DABORT_SRT, esr);
+     bool write = esr & ESR_ISS_DABORT_WnR;
+@@ -80,13 +83,30 @@
+             }
+             val = __atomic_load_n(&s->gicr_isenabler0, __ATOMIC_ACQUIRE);
+             break;
++        case GIC_REDIST_ICFGR0:
++            val = 0xaaaaaaaa; // SGI sur front, configuration fixe.
++            break;
++        case GIC_REDIST_ICFGR1:
++            val = 0; // PPI de niveau.
++            break;
+         case GIC_REDIST_IPRIORITYR0 ... GIC_REDIST_IPRIORITYR7: {
+             unsigned n = (f.reg - GIC_REDIST_IPRIORITYR0) / 4;
+             u32 *word = n < 4 ? &s->gicr_sgi_ipriority_reg[n] : &s->gicr_ppi_ipriority_reg[n-4];
+-            if (write)
+-                __atomic_store_n(word, val & (n < 4 ? 0xf8f8f8f8u : n == 4 ? 0xf800u : 0),
+-                                 __ATOMIC_RELEASE);
+-            val = __atomic_load_n(word, __ATOMIC_ACQUIRE);
++            u32 mask = n < 4 ? 0xf8f8f8f8u : n == 4 ? 0xf8f800u : 0;
++            unsigned shift = 8 * (ipa & 3);
++            if (write && width)
++                __atomic_store_n(word, val & mask, __ATOMIC_RELEASE);
++            else if (write) {
++                // Une écriture d'octet ne doit perdre aucune mise à jour voisine.
++                u32 old = __atomic_load_n(word, __ATOMIC_ACQUIRE);
++                u32 field = mask & (0xffu << shift);
++                while (!__atomic_compare_exchange_n(word, &old,
++                         (old & ~field) | ((val << shift) & field), false,
++                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {}
++            }
++            val = __atomic_load_n(word, __ATOMIC_ACQUIRE) & mask;
++            if (!width)
++                val = (val >> shift) & 0xff;
+             break;
+         }
+         default:
+--- a/src/lab_timer.h
++++ b/src/lab_timer.h
+@@ -2,46 +2,69 @@
+  * Le modèle ne produit aucune pulsation du minuteur de surveillance EL2. */
+ #include "topology.h"
+ #define OB_TIMER_PPI 17u
++#define OB_VTIMER_PPI 18u
+
+ struct ob_gicc {
+     u32 ctlr, pmr, bpr;
+-    bool pending;
++    bool pending, virtual_pending;
+ };
+
+ /* Indexer par emplacement hôte, y compris les emplacements 12 et 13. */
+ static struct ob_gicc ob_banks[MAX_CPUS];
+
+-static void ob_timer_drain(struct ob_gicc *bank)
++__attribute__((noinline, section(".ob_lab")))
++static void ob_drain_one(bool *pending, u32 id)
+ {
++    if (!*pending || !ob_spi_online(smp_id()))
++        return;
+     u8 priority;
+-    if (!bank->pending || !ob_spi_online(smp_id()) || !ob_dist_timer(&priority))
+-        return;
++    if (id == OB_TIMER_PPI) {
++        if (!ob_dist_timer(&priority))
++            return;
++    } else {
++        if (!(ob_local_enabled() & BIT(id)))
++            return;
++        priority = hv_vgic3_get_priority(id);
++    }
+     int count = hv_vgic3_num_lrs();
+     int lr = hv_vgic3_get_free_lr();
+     if (lr < 0 || lr >= count)
+         return;
+     for (int i = 0; i < count; ++i) {
+         u64 v = hv_vgic3_read_lr(i);
+-        if ((v >> ICH_LR_STATE_SHIFT) && (v & ICH_LR_VIRTUAL_MASK) == OB_TIMER_PPI)
++        if ((v >> ICH_LR_STATE_SHIFT) && (v & ICH_LR_VIRTUAL_MASK) == id)
+             return;
+     }
+-    bank->pending = false;
+-    hv_vgic3_inject_irq(OB_TIMER_PPI, priority, false, true, false, 0);
++    *pending = false;
++    hv_vgic3_inject_irq(id, priority, false, true, false, 0);
+ }
+
++__attribute__((noinline, section(".ob_lab")))
++static void ob_timer_drain(struct ob_gicc *bank)
++{
++    ob_drain_one(&bank->pending, OB_TIMER_PPI);
++    ob_drain_one(&bank->virtual_pending, OB_VTIMER_PPI);
++}
++
++__attribute__((noinline, section(".ob_lab")))
+ static bool ob_timer_fiq(void)
+ {
+-    u64 ctl = mrs(CNTP_CTL_EL0);
+-    if ((ctl & (CNTx_CTL_ENABLE | CNTx_CTL_ISTATUS | CNTx_CTL_IMASK)) !=
+-        (CNTx_CTL_ENABLE | CNTx_CTL_ISTATUS))
++    u64 p = mrs(CNTP_CTL_EL0), v = mrs(CNTV_CTL_EL0);
++    const u64 mask = CNTx_CTL_ENABLE | CNTx_CTL_ISTATUS | CNTx_CTL_IMASK;
++    const u64 due = CNTx_CTL_ENABLE | CNTx_CTL_ISTATUS;
++    bool phys = (p & mask) == due, virt = (v & mask) == due;
++    if (!phys && !virt)
+         return false;
+-    /* Mu vérifie ISTATUS après son EOIR puis programme la prochaine échéance. */
+-    msr(CNTP_CTL_EL0, ctl | CNTx_CTL_IMASK);
++    if (phys)
++        msr(CNTP_CTL_EL0, p | CNTx_CTL_IMASK);
++    if (virt)
++        msr(CNTV_CTL_EL0, v | CNTx_CTL_IMASK);
+     sysop("isb");
+     int cpu = smp_id();
+     if (ob_vcpu(cpu) >= 0 && ob_spi_online(cpu)) {
+         struct ob_gicc *bank = &ob_banks[cpu];
+-        bank->pending = true;
++        bank->pending |= phys;
++        bank->virtual_pending |= virt;
+         ob_timer_drain(bank);
+     }
+     return true;
+--- a/src/lab_icc.h
++++ b/src/lab_icc.h
+@@ -6,11 +6,13 @@
+     for (int lr = 0; lr < hv_vgic3_num_lrs(); ++lr) {
+         u64 v = hv_vgic3_read_lr(lr);
+         u32 id = v & ICH_LR_VIRTUAL_MASK;
+-        if (!(v & ICH_LR_STATE_PENDING) || (id >= 16 && id != OB_TIMER_PPI))
++        if (!(v & ICH_LR_STATE_PENDING) || (id >= 16 && id != OB_TIMER_PPI && id != OB_VTIMER_PPI))
+             continue;
+         if (!(enabled & BIT(id))) {
+             if (id == OB_TIMER_PPI)
+                 ob_banks[smp_id()].pending = true;
++            else if (id == OB_VTIMER_PPI)
++                ob_banks[smp_id()].virtual_pending = true;
+             else
+                 __atomic_fetch_or(&PERCPU(sgi_pending_mask), BIT(id), __ATOMIC_RELEASE);
+             hv_vgic3_write_lr(lr, (v & ICH_LR_STATE_ACTIVE) ? v & ~ICH_LR_STATE_PENDING : 0);

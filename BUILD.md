@@ -442,6 +442,32 @@ done
 
 Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="$multi"` pour inclure cet essai. La durée `OB_MULTI_SECONDS` vaut 12 secondes par défaut. Choisir un multiple de quatre entre 8 et 600 pour enchaîner des cycles complets. [Contrôles](TESTS.md#psci-gic) · [Hypothèses du banc](audit/psci-gic.md).
 
+<a name="winpe-nt-build"></a>
+
+## Démarrer le noyau en émulation
+
+Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
+
+~~~sh
+sh scripts/build-emulator.sh --winpe
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_MIXED=1 OB_AIC_RELAY=1 \
+    OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 OB_HV_DIST=1 OB_HV_SYNC42=1 \
+    OB_HV_IPI=1 OB_HV_SGI=1 OB_HV_SMP_GIC=1 OB_HV_WINPE=1 sh scripts/reference.sh t6040-halt
+~~~
+
+~~~sh
+(
+    set -e
+    manifest="$PWD/audit/t6040-winpe.sha256"
+    (cd "$nt/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B tests/test_winpe_vectors.py "$nt" -v
+    python3 -B tests/test_winpe_init.py "$media" "$nt" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+Le test s’arrête au retour de `MiZeroPhysicalPage` après la prise en charge du minuteur. Ajouter `--phase1` avant `"$media"` pour contrôler le retour de `KeStartAllProcessors` sans appel PSCI `CPU_ON` puis l’entrée dans `IoInitSystem`. Le profil par défaut active uniquement le premier GICC dans la MADT en RAM émulée. Utiliser `--continue` pour suivre la suite du démarrage, ou `--all-cpus --continue` pour reproduire le refus de démarrer un secondaire avec la MADT originale. Ces options ne lancent aucun autre moteur. Les limites à partir de l’entrée du noyau sont respectivement de 45 secondes pour le test court, 90 pour `--phase1` et 130 pour `--continue`. Pour le diagnostic prolongé, une expiration, un arrêt NT ou une sortie sans preuve d’invite produit un code non nul. Une alarme de 360 secondes couvre tout le lancement. Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
+
 <a name="winpe-build"></a>
 
 ## Mu 42 bits et disque Windows PE ARM64

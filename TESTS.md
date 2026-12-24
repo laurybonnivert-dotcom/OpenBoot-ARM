@@ -4,15 +4,16 @@
 
 ## 24 décembre · Noyau Windows PE sur un cœur émulé
 
-Résultats de la copie de travail, avant synchronisation du code. Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements apportés à la plateforme et les limites du banc.
+Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements apportés à la plateforme et les limites du banc.
 
 | Contrôle | Observation |
 |---|---|
 | m1n1 du profil WinPE | Deux constructions avec les mêmes empreintes. |
-| Neuf tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs et MADT à un CPU. |
+| Onze tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute et masquage indépendant des PPI. |
 | Démarrage avec douze CPU déclarés et un moteur | GICv3 initialisé, PPI 18 acquittée, retour de la mise à zéro d’une page. |
 | Poursuite après correction du compteur de cycles | Phase 1 atteinte, puis arrêt NT sur le refus PSCI de démarrer un secondaire. |
-| Un seul CPU activé dans la MADT | Vérification de la table en RAM et entrée de `winload.efi` observées. Fin de l’essai à vérifier. |
+| Un seul CPU activé dans la MADT | Retour de `KeStartAllProcessors` sans `CPU_ON`, puis entrée dans `IoInitSystem` et `IopInitializeBootDrivers`. |
+| Diagnostic de 130 secondes après l’entrée NT | 1 093 reprises MMIO. Trois acquittements de la PPI 18 et un de la SGI 0. Délai atteint dans `KeZeroPages` sans invite vérifiée. |
 | Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
 
 L’invite de commandes WinPE reste à atteindre. Aucun essai de démarrage matériel.

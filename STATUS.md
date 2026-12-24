@@ -1,5 +1,7 @@
 # OpenBoot ARM · 24 décembre 2026
 
+**Noyau NT en émulation.** Le [profil WinPE](TESTS.md#winpe-nt) dépasse les deux arrêts de la HAL pendant l’initialisation du GIC puis du minuteur. Windows acquitte la PPI 18 et revient de la mise à zéro d’une page. Sur le profil monocœur, `KeStartAllProcessors` rend la main et `IopInitializeBootDrivers` commence. La fenêtre de 130 secondes s’est terminée pendant la mise à zéro de pages en arrière-plan. L’invite de commandes reste à atteindre.
+
 **Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). L’invite WinPE, le démarrage multicœur de Windows et le matériel restent à vérifier.
 
 **PSCI et GICv3 sous charge en émulation.** Les [deux essais combinés](TESTS.md#psci-gic) ont rejoint le shell. Sur 60,43 secondes, les 12 calculs progressent à chacun des 60 relevés. Les CPU 1 et 2 envoient simultanément les SGI 5 et 7 au CPU 11. Le CPU 3 effectue 45 écritures GICR distantes. La cible reçoit les 60 SGI attendues et son minuteur reste actif.

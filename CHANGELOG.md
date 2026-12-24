@@ -1,5 +1,11 @@
 # Journal
 
+## 24 décembre · Premières exceptions Windows PE sur le primaire émulé
+
+- Isoler le moteur WinPE. Livrer les exceptions synchrones à EL1 et les défauts de traduction du vGIC à m1n1. Séparer la RAM basse de la RAM haute dans ce profil.
+- Ajouter la découverte du GICv3, les priorités par octet et CNTV sur la PPI 18. Conserver CNTP sur la PPI 17 et rétablir le calcul du décalage du compteur de cycles dans le moteur.
+- Contrôler les retours du distributeur, de l’horloge et de la mise à zéro. Déclarer un seul CPU actif dans la MADT en RAM, garder le témoin à douze CPU et suivre la phase 1 jusqu’au début du chargement des pilotes. [Diagnostic et limites](audit/winpe-nt.md).
+
 ## 24 décembre · Mu 42 bits et disque virtuel Windows PE ARM64
 
 - Compiler Mu avec les adresses du vGIC et de la MADT intégrées. Contrôler le FD chargé avant l’entrée de Mu et conserver le témoin UART précédent.

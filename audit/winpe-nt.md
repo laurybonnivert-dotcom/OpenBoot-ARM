@@ -2,7 +2,7 @@
 
 ## Périmètre du 24 décembre 2026
 
-Le [média de référence](winpe.md) reste local. Le moteur Unicorn 2.1.4 et le binaire m1n1 de ce profil sont distincts du profil multi utilisé pour les essais de Mu. Deux constructions de m1n1 donnent les mêmes empreintes pour `m1n1.bin` et `m1n1.macho`. Le code expérimental reste dans la copie de travail sur le SSD. Cette note conserve les résultats obtenus avant la perte de connexion. La révision de référence sur GitHub s’arrête encore à l’entrée du noyau.
+Le [média de référence](winpe.md) reste local. Le moteur Unicorn 2.1.4 et le binaire m1n1 de ce profil sont distincts du profil multi utilisé pour les essais de Mu. Deux constructions de m1n1 donnent les mêmes empreintes pour `m1n1.bin` et `m1n1.macho`. Les [empreintes de m1n1](t6040-winpe.sha256) et le [protocole de test](../BUILD.md#winpe-nt-build) correspondent à cette variante.
 
 Le chargeur et le noyau s’exécutent dans le même moteur AArch64 sur un seul CPU. Le disque GPT est un tableau d’octets en mémoire. Les contrôles portent sur l’empreinte du WIM, les points d’entrée de `winload.efi` et du noyau, ainsi que le retour de `ExitBootServices`. Les sondes utilisent des adresses relatives à la base constatée, propres à ce WIM. L’essai ne modifie aucune instruction de Windows.
 
@@ -21,7 +21,15 @@ Le chargeur et le noyau s’exécutent dans le même moteur AArch64 sur un seul 
 
 Dans le profil à douze CPU déclarés, les 1 089 accès MMIO avant le premier retour de mise à zéro ont tous repris à l’instruction suivante. L’essai prolongé après correction du PMU a traité 1 093 accès et trois acquittements de la PPI 18 avant l’arrêt PSCI. Le vecteur EL1 sur SP0 a observé notamment les syndromes `0x96000047` et `0x96000007`. Les tests isolés contrôlent aussi le retour après SVC, BRK, instruction indéfinie et faute de page avec réexécution.
 
-Le banc ne fournit ni file de commandes ITS ni LPI. Il ne câble qu’un SPI vers le primaire. La configuration à un CPU conserve la description des douze emplacements dans la PPTT et la DSDT. La dernière exécution avec un seul CPU activé a passé le contrôle de la MADT et rejoint `winload.efi`. Son issue est inconnue. Le résultat des tests PSCI sous Mu ne prouve pas l’admission des secondaires par NT. Il reste à observer le passage en mode utilisateur et à vérifier une commande avec une réponse propre à Windows. Le shell de Mu et une expiration du délai hôte ne valident pas ce critère.
+## Progression en monocœur
+
+Le mode `--phase1` observe le retour de `KeStartAllProcessors` dans `Phase1InitializationDiscard`. La sonde de retour est placée juste après le BL vérifié au RVA `0xaf2924`. L’entrée dans `IoInitSystem` et l’absence d’appel PSCI `CPU_ON` de 32 ou 64 bits sont requises. Le banc lit les identifiants SMC dans le contexte sauvegardé par m1n1.
+
+Le premier diagnostic de 45 secondes s’est terminé dans `MiZeroPageCalibrateDpc`. Le suivant, limité à 130 secondes, a atteint le retour du calibrage et l’entrée dans `IopInitializeBootDrivers`. Il a compté 1 093 reprises MMIO, 4 appels PSCI VERSION, 22 appels FEATURES, 3 acquittements de la PPI 18 et un de la SGI 0. Le pic mémoire observé pour le processus était de 3 950 Mio.
+
+Au terme du délai, la pile du CPU passait par `MiBackgroundZeroNodePages`, `MiBackgroundZeroLocalPages`, `MiTryZeroMemory` et `KeZeroPages`. Cette observation isolée ne permet pas de conclure à un blocage du pilote ou de l’horloge. Les prochaines mesures doivent vérifier le retour de l’initialisation des pilotes et le réarmement de CNTV avant de chercher le premier processus utilisateur.
+
+Le banc ne fournit ni file de commandes ITS ni LPI. Il ne câble qu’un SPI vers le primaire. La configuration à un CPU conserve la description des douze emplacements dans la PPTT et la DSDT. L’essai monocœur vérifie la MADT active, rejoint `Phase1Initialization` et entre dans `IoInitSystem` après le retour de `KeStartAllProcessors`. Le résultat des tests PSCI sous Mu ne prouve pas l’admission des secondaires par NT. Il reste à observer le passage en mode utilisateur et à vérifier une commande avec une réponse propre à Windows. Le shell de Mu et une expiration du délai hôte ne valident pas ce critère.
 
 ## Sources comparées
 

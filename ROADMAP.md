@@ -7,7 +7,7 @@
 | 0.3 | Profil T6040 et tests de cohérence CPU, interruptions et mémoire |
 | 0.4 | Construction UEFI reproductible |
 | 0.5 | Premier démarrage UEFI expérimental en simulation |
-| 0.6 | WinPE ARM64 en simulation |
+| 0.6 | WinPE ARM64 en simulation. [Initialisation des pilotes de démarrage](audit/winpe-nt.md) commencée sur un CPU. Invite et exécution d’une commande à valider. |
 | 0.7 | Windows 11 Pro ARM64 |
 | 0.8 | Périphériques et stockage |
 | 0.9 | Accélération graphique |
