@@ -1,6 +1,6 @@
 # OpenBoot ARM · 24 décembre 2026
 
-**Noyau NT en émulation.** Le [profil WinPE](TESTS.md#winpe-nt) dépasse les deux arrêts de la HAL pendant l’initialisation du GIC puis du minuteur. Windows acquitte la PPI 18 et revient de la mise à zéro d’une page. Sur le profil monocœur, `KeStartAllProcessors` rend la main et `IopInitializeBootDrivers` commence. La fenêtre de 130 secondes s’est terminée pendant la mise à zéro de pages en arrière-plan. L’invite de commandes reste à atteindre.
+**Noyau NT en émulation.** Le [profil WinPE](TESTS.md#winpe-nt) dépasse les deux arrêts de la HAL pendant l’initialisation du GIC puis du minuteur. Windows acquitte la PPI 18 et revient de la mise à zéro d’une page. Sur le profil monocœur, `KeStartAllProcessors` rend la main et `IopInitializeBootDrivers` commence. La séparation du masque de CNTV a rétabli les interruptions périodiques. Un diagnostic prolongé a atteint la limite de surveillance du processus à 4 Gio. Sur onze appels au chargeur de pilotes intégrés, dix ont renvoyé zéro et un a signalé `STATUS_PLUGPLAY_NO_DEVICE`. L’invite de commandes reste à atteindre.
 
 **Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). L’invite WinPE, le démarrage multicœur de Windows et le matériel restent à vérifier.
 

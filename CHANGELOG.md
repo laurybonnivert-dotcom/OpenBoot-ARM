@@ -1,5 +1,11 @@
 # Journal
 
+## 24 décembre · Réarmement du minuteur virtuel
+
+- Séparer l’acquittement de la ligne FIQ par EL2 du masque CNTV lu par Windows dans le modèle Unicorn sans VHE. Conserver le masque explicitement posé par l’invité.
+- Vérifier les lectures et écritures AArch64 sur les deux niveaux et suivre les acquittements au-delà des trois premières interruptions. Réserver un budget d’interruptions à NT après la sortie du chargeur.
+- Corréler les appels et retours du chargement des pilotes intégrés avec le pointeur de pile. Afficher seulement le nom du service quand il est lisible.
+
 ## 24 décembre · Premières exceptions Windows PE sur le primaire émulé
 
 - Isoler le moteur WinPE. Livrer les exceptions synchrones à EL1 et les défauts de traduction du vGIC à m1n1. Séparer la RAM basse de la RAM haute dans ce profil.

@@ -2,11 +2,11 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe)**
+**24 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
 **Windows PE atteint la phase 1 du noyau et lance l’initialisation des entrées-sorties sur un cœur émulé.** Mu a été recompilé avec les adresses 42 bits du vGIC et de la MADT. Depuis une partition EFI sur disque virtuel GPT, `BOOTAA64.EFI` ouvre le BCD, `boot.wim` et `boot.sdi`. Puis `winload.efi` quitte les services UEFI et passe la main à `ntoskrnl.exe`.
 
-Le noyau acquitte le minuteur virtuel, termine `KeStartAllProcessors` et commence le chargement des pilotes dans `IopInitializeBootDrivers`. Le profil de test active uniquement le CPU 0 dans la MADT de la machine émulée. [Le suivi des premières exceptions](audit/winpe-nt.md) détaille les arrêts observés et la suite du débogage. **L’invite Windows reste à atteindre.** Aucun démarrage physique ni installation. [Reproduire le test](BUILD.md#winpe-nt-build).
+Le noyau acquitte le minuteur virtuel, termine `KeStartAllProcessors` et commence le chargement des pilotes dans `IopInitializeBootDrivers`. Le contrôle des pilotes a observé dix retours nuls et un retour `STATUS_PLUGPLAY_NO_DEVICE` pour `sacdrv`. Windows a ensuite chargé `vdrvroot` avec un code nul. Le profil de test active uniquement le CPU 0 dans la MADT de la machine émulée. [Le suivi des premières exceptions](audit/winpe-nt.md) détaille les arrêts observés et la suite du débogage. **L’invite Windows reste à atteindre.** Aucun démarrage physique ni installation. [Reproduire le test](BUILD.md#winpe-nt-build).
 
 ## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 
@@ -128,7 +128,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Suivre le retour des pilotes, le réarmement de CNTV et le premier processus utilisateur dans le [diagnostic NT](audit/winpe-nt.md). |
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | [Suivre les retours des pilotes](audit/winpe-nt.md), la mémoire résidente et la première entrée en mode utilisateur. Reproduire l’écart intermittent sur `HCR_EL2`. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

@@ -58,7 +58,9 @@ class Stage2:
         # Cortex-A57 du banc, 44 bits, niveau initial L1 et granule de 16 Kio.
         require(self.vm.cpr_read(*VTCR) == 0x4b594, 'VTCR_EL2')
         require(self.vm.cpr_read(*VTTBR) == POOL, 'VTTBR_EL2')
-        require(self.vm.cpr_read(*HCR) == (self.guest_hcr if enabled else 1 << 31), 'HCR_EL2')
+        expected = self.guest_hcr if enabled else 1 << 31
+        actual = self.vm.cpr_read(*HCR)
+        require(actual == expected, f'HCR_EL2 {actual:#x} attendu {expected:#x}')
 
     def map(self, ipa, pa, length):
         require(self.hooks and length > 0 and min(ipa, pa) >= 0 and

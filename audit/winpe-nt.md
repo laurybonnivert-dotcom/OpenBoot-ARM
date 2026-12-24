@@ -31,6 +31,22 @@ Au terme du délai, la pile du CPU passait par `MiBackgroundZeroNodePages`, `MiB
 
 Le banc ne fournit ni file de commandes ITS ni LPI. Il ne câble qu’un SPI vers le primaire. La configuration à un CPU conserve la description des douze emplacements dans la PPTT et la DSDT. L’essai monocœur vérifie la MADT active, rejoint `Phase1Initialization` et entre dans `IoInitSystem` après le retour de `KeStartAllProcessors`. Le résultat des tests PSCI sous Mu ne prouve pas l’admission des secondaires par NT. Il reste à observer le passage en mode utilisateur et à vérifier une commande avec une réponse propre à Windows. Le shell de Mu et une expiration du délai hôte ne valident pas ce critère.
 
+## Réarmement de CNTV
+
+Le premier modèle écrivait IMASK dans le même registre pour la FIQ de m1n1 et le minuteur de Windows. Au début de `IoInitSystem`, le seuil était dépassé et `CNTV_CTL` valait 7 après seulement trois acquittements. Le profil de laboratoire sans VHE distingue maintenant l’état de la ligne vers EL2 et le masque visible par EL1. Le gestionnaire EL2 peut acquitter un seuil échu sans modifier le masque de Windows. Une nouvelle consigne CVAL ou TVAL libère la ligne, tout en respectant le masque demandé par EL1.
+
+Le test synthétique exécute les instructions MSR et MRS des deux côtés et vérifie que le réarmement par CVAL seul conserve ENABLE. Le profil émulé ne démontre pas que le même mécanisme existe sur le matériel Apple. La génération des sources Unicorn a été contrôlée à partir de l’archive intacte puis une deuxième fois sur les mêmes fichiers.
+
+Après séparation du masque, l’essai instrumenté a atteint 2 071 acquittements de la PPI 18 et au moins dix entrées dans `IopInitializeBuiltinDriver`. Le seuil de surveillance de 4 Gio de mémoire résidente a ensuite arrêté le diagnostic (code 91). L’hypothèse d’un épuisement du quota initial de 3 000 interruptions, partagé avec le chargeur, justifie de mesurer la suite avec un quota distinct. Dès l’entrée dans le noyau, le banc accorde au plus 256 interruptions par seconde de délai hôte, sous forme d’un quota global. Le minuteur du système invité détermine leur cadence.
+
+Le mode `--drivers` mesure les retours dans `PnpInitializeBootStartDriver` au RVA `0xb0a260` immédiatement après l’appel à `IopInitializeBuiltinDriver`. Il vérifie W0, le nombre d’entrées et les réarmements de CNTV. Dix retours nuls ne démontrent ni dix pilotes distincts ni la fin de `IopInitializeBootDrivers`.
+
+Le premier essai `--drivers` a mesuré 17 096 FIQ de CNTV et autant d’acquittements de la PPI 18. Le registre de contrôle valait 1 à la sortie et la nouvelle échéance était à venir. Les onze premiers retours contrôlés comprennent dix zéros et un `0xC000025E`. La [table NTSTATUS de Microsoft](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) identifie ce dernier code comme `STATUS_PLUGPLAY_NO_DEVICE`. Windows a poursuivi le chargement après cet événement. Ce seul code ne permet pas de lui attribuer l’absence de console.
+
+La répétition associe l’argument de nom du service à son retour par le pointeur de pile. La sonde lit un descripteur Unicode borné et ne conserve que le dernier composant. Dans l’ordre, `Wdf01000`, `PRM`, `acpiex`, `CNG`, `WindowsTrustedRT`, `WindowsTrustedRTProxy`, `ACPI`, `RAW` et `pcw` renvoient zéro. `sacdrv` renvoie `0xC000025E`, puis `vdrvroot` zéro. Les 17 383 interruptions virtuelles du minuteur ont toutes été acquittées. L’arrêt demandé intervient au retour de `vdrvroot`. Cette mesure ne vérifie pas la disponibilité de la console.
+
+Une exécution s’est arrêtée pendant le contrôle de HCR_EL2 après les ouvertures du média. Le lancement suivant a réussi ce contrôle avec `0x300800c2039`. La cause reste à établir. Le contrôle conserve la comparaison intégrale et rapporte les deux valeurs en cas d’écart.
+
 ## Sources comparées
 
 - [m1n1_windows, révision 57541fa](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73). Le code de diagnostic d’un autre noyau n’apporte pas les adresses de ce WIM. Les [symboles publics de Microsoft](https://msdl.microsoft.com/download/symbols/ntkrnlmp.pdb/9B3C83B580575E719D5592619E29C0531/ntkrnlmp.pdb) et les retours observés servent à identifier les étapes. Voir aussi la [fiche Microsoft sur 0x5C](https://learn.microsoft.com/fr-fr/windows-hardware/drivers/debugger/bug-check-0x5c--hal-initialization-failed).

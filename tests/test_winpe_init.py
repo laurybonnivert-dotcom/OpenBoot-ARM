@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import replace
 import os
 from pathlib import Path
+import re
 import resource
 import signal
 import struct
@@ -47,6 +48,31 @@ def single_cpu(data):
         if i:
             madt[start+12] = 0
     return checksum(madt)
+
+
+def service_name(vm, descriptor):
+    # Premier argument du site PnpInitializeBootStartDriver de ce WIM.
+    # Ne journaliser que le nom de service, jamais son chemin de registre.
+    def read(address, length):
+        data = bytearray()
+        while length:
+            if not 0xffff800000000000 <= address <= 0xffffffffffffffff:
+                raise ValueError('adresse hors noyau')
+            chunk = min(length, 4096-(address & 4095))
+            ipa = e.kernel_ipa(vm, address)
+            data.extend(vm.mem_read(e.physical(ipa), chunk))
+            address += chunk
+            length -= chunk
+        return data
+
+    try:
+        size, capacity, address = struct.unpack('<HH4xQ', read(descriptor, 16))
+        if not (0 < size <= min(capacity, 512)) or size % 2:
+            return None
+        name = read(address, size).decode('utf-16-le').rsplit('\\', 1)[-1]
+        return name if re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', name) else None
+    except (ValueError, uni.UcError):
+        return None
 
 
 def winpe_site(pc):
@@ -165,15 +191,21 @@ class Kernel(e.Loader):
         self.pending = None
         self.resumed += 1
 
-    def initialize_nt(self, extended=False, *, phase1=False, seconds=45):
+    def initialize_nt(self, extended=False, *, phase1=False, drivers=False, seconds=45):
         vm = self.vm
         base = vm.reg_read(PC)-ENTRY_RVA
         self.running = True
+        # Une fenêtre distincte pour NT. Les échéances du chargeur ne doivent
+        # pas épuiser le budget d'interruptions de l'horloge de Windows.
+        e.timer.TICKS(vm._uch, seconds*256)
         hal = []
         clock = []
         pages = []
         exceptions = Counter()
         progress = []
+        events = Counter()
+        statuses = Counter()
+        calls = {}
         stop = []
         signals = []
         # Ces RVA sont propres au noyau du WIM contrôlé dans test_mu_efi.
@@ -219,7 +251,7 @@ class Kernel(e.Loader):
                 return
             pages.append(pc-base)
             print('Retour de MiZeroPhysicalPage', flush=True)
-            if not (extended or phase1):
+            if not (extended or phase1 or drivers):
                 cpu.emu_stop()
 
         def zero(cpu, pc, size, user):
@@ -261,12 +293,48 @@ class Kernel(e.Loader):
                  0x8ba790: 'NtCreateUserProcess', 0x604c00: 'KiUserExceptionHandler'}
         for offset in names:
             listen(base+offset, milestone)
+        if extended or drivers:
+            # L'horloge et les pilotes peuvent se répéter. Éviter les traces par appel.
+            observation = {0x212ecc: 'CNTV_CVAL', 0x46f3d8: 'CNTV_CTL',
+                           0x2124c0: 'HalpTimerClockInterrupt',
+                           0xb029a8: 'IopInitializeBuiltinDriver', 0x7fdb70: 'IopLoadDriver'}
+
+            def count(cpu, pc, size, user):
+                events[observation[pc-base]] += 1
+                if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
+                    calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
+
+            def result(cpu, pc, size, user):
+                name = returns[pc-base]
+                status = cpu.reg_read(X0) & 0xffffffff
+                statuses[name, status] += 1
+                if name == 'pilote intégré':
+                    service = calls.pop(cpu.reg_read(arm.UC_ARM64_REG_SP), None)
+                    if status or events['IopInitializeBuiltinDriver'] <= 12:
+                        print('Service', service or 'inconnu', hex(status), flush=True)
+                if drivers and name == 'pilote intégré' and statuses[name, 0] == 10:
+                    cpu.emu_stop()
+                if name != 'pilote intégré':
+                    print(f'{name} a renvoyé {status:#x}', flush=True)
+
+            # Instructions suivant les BL de ce WIM, résultat encore dans W0.
+            returns = {0xb0a260: 'pilote intégré', 0xb0184c: 'IopInitializeBootDrivers',
+                       0xb00a74: 'IopInitializeSystemDrivers', 0x647474: 'IoInitSystem'}
+            for offset in returns:
+                listen(base+offset, result)
+            for offset in observation:
+                listen(base+offset, count)
         listen(base+BUGCHECK_RVA, bugcheck)
         listen(base+BUGCHECK2_RVA, bugcheck)
         listen(base+HALT_RVA, bugcheck)
         try:
             run_bounded(vm, vm.reg_read(PC), seconds)
         finally:
+            if statuses:
+                print('Retours NT', {f'{name} {code:#x}': n for (name, code), n in
+                                     statuses.most_common(16)}, flush=True)
+            if events:
+                print('Passages aux sites NT', dict(events), flush=True)
             ctl = vm.cpr_read(3, 3, 14, 3, 1)
             due = vm.cpr_read(3, 3, 14, 3, 2) <= vm.cpr_read(3, 3, 14, 0, 2)
             print(f'CNTV_CTL {ctl:#x}, seuil atteint {due}', flush=True)
@@ -286,11 +354,18 @@ class Kernel(e.Loader):
             require(self.mmio[ITS+0x100+8*i, False, 8], f'GITS_BASER{i} absent')
         require(any(v == 5 for p, v in self.timers) and self.eoir[18], 'PPI 18 non acquittée')
         require(clock and len(pages) >= 2, 'initialisation mémoire non observée')
-        if phase1:
-            required = ['Phase1Initialization', 'KeStartAllProcessors', 'retour de KeStartAllProcessors', 'IoInitSystem']
+        if phase1 or drivers:
+            require(self.eoir[18] > 3, 'réarmement de CNTV interrompu')
+            required = ['Phase1Initialization', 'KeStartAllProcessors',
+                        'retour de KeStartAllProcessors', 'IoInitSystem']
             require([v for v in progress if v in required] == required, 'phase 1 incomplète')
             require(not (self.smc[0xc4000003] or self.smc[0x84000003]), 'CPU_ON en mode monocœur')
             print('Phase 1 sur le primaire, retour de KeStartAllProcessors sans CPU_ON, entrée dans IoInitSystem')
+        if drivers:
+            require('IopInitializeBootDrivers' in progress and statuses['pilote intégré', 0] == 10
+                    and events['IopInitializeBuiltinDriver'] >= 10, 'retours pilotes absents')
+            require(events['CNTV_CVAL'] > 3, 'réarmements CNTV manquants')
+            print('Dix retours nuls de IopInitializeBuiltinDriver observés')
         require(not extended, 'fin du diagnostic sans invite Windows vérifiée')
         print('GICv3, minuteur virtuel et mise à zéro d’une page par le noyau en émulation')
 
@@ -309,21 +384,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--phase1', action='store_true', help='vérifier le démarrage du primaire en phase 1')
+    mode.add_argument('--drivers', action='store_true',
+                      help='observer dix retours nuls du chargement des pilotes intégrés')
     mode.add_argument('--continue', dest='extended', action='store_true',
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
-    if options.phase1 and options.all_cpus:
+    if (options.phase1 or options.drivers) and options.all_cpus:
         parser.error('la vérification de phase 1 exige la MADT monocœur')
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
     signal.alarm(360)
     threading.Thread(target=watch_memory, daemon=True).start()
     console = e.run(options.media, kernel=True, loader=Kernel)
+    seconds = 130 if options.extended or options.drivers else 90 if options.phase1 else 45
     console.stage.initialize_nt(options.extended, phase1=options.phase1,
-                                seconds=130 if options.extended else 90 if options.phase1 else 45)
+                                drivers=options.drivers, seconds=seconds)
     signal.alarm(0)
 
 

@@ -9,11 +9,14 @@ Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements 
 | Contrôle | Observation |
 |---|---|
 | m1n1 du profil WinPE | Deux constructions avec les mêmes empreintes. |
-| Onze tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute et masquage indépendant des PPI. |
+| Treize tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute, masquage indépendant des PPI, séparation du masque CNTV en EL2 et lecture bornée du nom de service. |
 | Démarrage avec douze CPU déclarés et un moteur | GICv3 initialisé, PPI 18 acquittée, retour de la mise à zéro d’une page. |
 | Poursuite après correction du compteur de cycles | Phase 1 atteinte, puis arrêt NT sur le refus PSCI de démarrer un secondaire. |
 | Un seul CPU activé dans la MADT | Retour de `KeStartAllProcessors` sans `CPU_ON`, puis entrée dans `IoInitSystem` et `IopInitializeBootDrivers`. |
-| Diagnostic de 130 secondes après l’entrée NT | 1 093 reprises MMIO. Trois acquittements de la PPI 18 et un de la SGI 0. Délai atteint dans `KeZeroPages` sans invite vérifiée. |
+| Avant séparation du masque CNTV, 130 secondes après l’entrée NT | 1 093 reprises MMIO. Trois acquittements de la PPI 18 et un de la SGI 0. Délai atteint dans `KeZeroPages` sans invite vérifiée. |
+| `--drivers` avec quota NT distinct | 17 099 passages à l’écriture de CNTV_CVAL, 17 096 acquittements de la PPI 18 et 1 093 reprises MMIO. Sur 11 retours, 10 codes nuls et un `0xC000025E`. |
+| Répétition avec le nom des services | 17 383 interruptions CNTV acquittées. `sacdrv` renvoie `0xC000025E`, puis `vdrvroot` renvoie zéro. Arrêt volontaire à ce retour. |
+| Diagnostic prolongé avec le masque séparé, avant le quota distinct | Arrêt par le surveillant mémoire au-delà de 4 Gio, après le début du chargement des pilotes. |
 | Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
 
 L’invite de commandes WinPE reste à atteindre. Aucun essai de démarrage matériel.

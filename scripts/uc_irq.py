@@ -88,8 +88,10 @@ fields = '    uint64_t ob_lr[8], ob_vmcr, ob_ich_hcr;\n' + (
 if ipi:
     fields += uc_ipi.fields
 fault = '    bool ob_drop;\n    uint64_t ob_lost_cval;\n' if timer else ''
+winpe = Path(sys.argv[1]).name == 'uc-winpe'
+gate = '    bool ob_cntv_ack;\n' if winpe else ''
 replace('cpu.h', '06adbe85ff2f82ccb81043c7b4c02ace765fa7b02b155114610532bc7b67508e',
-        line, fields+fault+line, fields+line if timer else None)
+        line, fields+fault+gate+line, fields+fault+line if winpe else fields+line if timer else None)
 
 registers = """
 static uint64_t ob_elrsr(CPUARMState *env, const ARMCPRegInfo *ri)
@@ -189,7 +191,7 @@ static void gt_ctl_write''',
     uint32_t oldval''',
     }
     recalc = 'static void gt_recalc_timer(ARMCPU *cpu, int timeridx)\n'
-    if Path(sys.argv[1]).name == 'uc-winpe':
+    if winpe:
         # Unicorn a neutralisé le réarmement du PMU avec le calcul du décalage.
         # Restaurer seulement le décalage, sans programmer d'IRQ de débordement.
         start = 'static void pmccntr_op_finish(CPUARMState *env)\n{\n'
@@ -217,6 +219,36 @@ static void gt_ctl_write''',
     v->ctl = (v->ctl & 3) | ((v->ctl & 1) && virt >= v->cval ? 4 : 0);
     ARMGenericTimer *gt = (p->ctl == 5) ? p : v;""").replace(
             'gt_get_countervalue(env) >= gt->cval', '(gt->ctl & 4)')
+        previous_nt = insertions.copy()
+        # Modèle sans VHE du banc. Le masque posé par le gestionnaire FIQ
+        # coupe la ligne vers EL2, sans réécrire le masque du minuteur invité.
+        # Windows peut réarmer via CVAL ou TVAL seuls.
+        for key in insertions:
+            insertions[key] = insertions[key].replace(
+                '        env->cp15.c14_timer[timeridx].ctl &= ~4ULL;', '''
+        if (timeridx == GTIMER_VIRT)
+            env->ob_cntv_ack = false;
+        env->cp15.c14_timer[timeridx].ctl &= ~4ULL;''').replace(
+                '        gt->ctl = (value & 3)', '''
+        if (timeridx == GTIMER_VIRT) {
+            if (arm_current_el(env) == 2 && gt->ctl == 5 && (value & 3) == 3) {
+                env->ob_cntv_ack = true;
+                cpu_reset_interrupt(env_cpu(env), CPU_INTERRUPT_FIQ);
+                return;
+            }
+            env->ob_cntv_ack = false;
+        }
+        gt->ctl = (value & 3)''')
+        insertions[recalc] = insertions[recalc].replace(
+            '    ARMGenericTimer *gt = (p->ctl == 5)', '''
+    if (p->ctl != 5 && env->ob_cntv_ack)
+        return;
+    ARMGenericTimer *gt = (p->ctl == 5)''')
+        read = '''    int timeridx = gt_virt_redir_timeridx(env);
+    return env->cp15.c14_timer[timeridx].ctl;'''
+        insertions[read] = read.replace('    return', '''    if (timeridx == GTIMER_VIRT && arm_current_el(env) == 2 && env->ob_cntv_ack)
+        return env->cp15.c14_timer[timeridx].ctl | 2;
+    return''')
 else:
     insertions = {marker: registers}
 
@@ -226,6 +258,11 @@ if timer:
     original = current.replace(insertions[recalc].replace(level_poll, old_poll), recalc, 1)
 for old, new in insertions.items():
     original = original.replace(new, old, 1)
+if winpe and original != current:
+    # Accepter aussi l'édition WinPE antérieure complète. Vérifier la
+    # somme de l'amont et la reconstruction exacte avant toute écriture.
+    for old, new in previous_nt.items():
+        original = original.replace(new, old, 1)
 if hashlib.sha256(original.encode()).hexdigest() != '32a143847f3ced51dbe88533910b3fcddbcbd5919a5a28e26a323d30e4f339c0':
     raise ValueError('helper.c Unicorn inconnu')
 patched = original
@@ -233,7 +270,12 @@ for old, new in insertions.items():
     if patched.count(old) != 1:
         raise ValueError('point de modification Unicorn inconnu')
     patched = patched.replace(old, new)
-if original == current or (timer and current == patched.replace(level_poll, old_poll)):
+prior_nt = original
+if winpe:
+    for old, new in previous_nt.items():
+        prior_nt = prior_nt.replace(old, new)
+legacy_timer = timer and not winpe and current == patched.replace(level_poll, old_poll)
+if current == original or (winpe and current == prior_nt) or legacy_timer:
     helper.write_text(patched)
 elif current != patched:
     raise ValueError('modification Unicorn partielle')

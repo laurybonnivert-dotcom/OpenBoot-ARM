@@ -5,10 +5,10 @@ import struct
 import sys
 import unittest
 
-from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, fault_ipa, single_cpu
+from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, fault_ipa, service_name, single_cpu
 from mu_boot import arm, platform_vm, uni
 from mu_console import PC, PS
-from mu_handoff import RESULT, call, load_host, relocate
+from mu_handoff import HOST, RESULT, call, load_host, relocate
 from mu_stage2 import BACKING, HCR, LOW
 from mu_start import X0
 
@@ -36,6 +36,25 @@ class Topology(unittest.TestCase):
             single_cpu(single)
         with self.assertRaises(ValueError):
             single_cpu(original[:-1])
+
+
+class Service(unittest.TestCase):
+    def test_only_service(self):
+        from unittest.mock import Mock, patch
+        vm = Mock()
+        origin = 0xfffff80200000ff8
+        data = bytearray(1024)
+        vm.mem_read.side_effect = lambda a, n: data[a-origin:a-origin+n]
+        with patch('test_mu_efi.kernel_ipa', side_effect=lambda _, a: a):
+            for name, result in [(r'\Registry\Machine\System\Services\test_1', 'test_1'),
+                                 ('', None), ('a'*81, None), ('abc\nxyz', None)]:
+                raw = name.encode('utf-16-le')
+                struct.pack_into('<HH4xQ', data, 0, len(raw), len(raw), origin+20)
+                data[20:20+len(raw)] = raw
+                self.assertEqual(service_name(vm, origin), result)
+            struct.pack_into('<HH4xQ', data, 0, 5, 6, origin+20)
+            self.assertIsNone(service_name(vm, origin))
+            self.assertIsNone(service_name(vm, 0))
 
 
 class Fault(unittest.TestCase):
@@ -171,6 +190,27 @@ class Vectors(unittest.TestCase):
         self.assertEqual(vm.reg_read(PC), LOW+20)
         self.assertLessEqual(start, vm.reg_read(X0+3))
         self.assertLessEqual(vm.reg_read(X0+3), vm.reg_read(X0+4))
+
+    def test_virtual_mask(self):
+        vm = self.vm
+        # CNTV échu. Le gestionnaire EL2 masque sa ligne, puis l'invité
+        # relit son propre CTL et réarme uniquement via CVAL.
+        vm.cpr_write(3, 3, 14, 3, 1, 5)
+        vm.mem_write(RESULT, struct.pack('<3I', 0xd51be320, 0xd53be320, 0xd65f03c0))
+        self.assertEqual(call(vm, RESULT-HOST, 7), 7)
+        # MRS X1, CNTV_CTL_EL0 / MSR CNTV_CVAL_EL0, X2 / MRS X3, CNTV_CTL_EL0.
+        vm.mem_write(BACKING, struct.pack('<3I', 0xd53be321, 0xd51be342, 0xd53be323))
+        vm.reg_write(X0+2, (1 << 60))
+        vm.reg_write(PS, 0x3c5)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        vm.hook_add(uni.UC_HOOK_CODE, lambda cpu, *args: cpu.emu_stop(),
+                    begin=LOW+12, end=LOW+12)
+        vm.ctl_flush_tb()
+        vm.emu_start(LOW, 0, count=8)
+        self.assertEqual(vm.reg_read(PC), LOW+12)
+        self.assertEqual(vm.reg_read(X0+1), 5)
+        self.assertEqual(vm.reg_read(X0+3), 1)
+        self.assertEqual(vm.cpr_read(3, 3, 14, 3, 2), 1 << 60)
 
     def test_timer_banks(self):
         vm = self.vm
