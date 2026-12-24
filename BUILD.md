@@ -360,3 +360,29 @@ OB_UC_EL2=timer OB_TIMER_PARK=1 python3 -B tests/test_hv_high.py "$sync42" "$mu"
 La suite de laboratoire accepte aussi `OB_MU_SYNC42="$sync42"` avec les paramètres Mu et UART habituels. Le [repli en mémoire](audit/sync42.md) reste réservé au FD UART épinglé. Aucun FD adapté n’est exporté.
 
 Pour produire les sources seules, utiliser `python3 -B scripts/mu_profile.py "$mu" --uart --gic42`. Pour reconstruire le FD dans la VM de référence disponible, la commande prévue est `bash scripts/mu-rebuild.sh --uart --gic42 "$mu" "$ref"`, avec `ref` pour le dossier de référence Linux. Cette reconstruction reste à valider. Vérifier les nouvelles empreintes et les sites de lecture des identifiants avant de tester ce FD directement.
+
+<a name="ipi-build"></a>
+
+## Sortie par IPI et interface CPU GICv3
+
+Reprendre les prérequis [du profil 42 bits](#sync42-build) et les mêmes variables `mu`, `uart` et `acpi`. Construire un moteur séparé et une nouvelle copie de m1n1. La première ligne de la construction de m1n1 indique le chemin à conserver dans `ipi`.
+
+~~~sh
+. scripts/env.sh
+sh scripts/build-emulator.sh --ipi
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 sh scripts/reference.sh t6040-halt
+~~~
+
+Vérifier le manifeste avant les [essais IPI et ICC](TESTS.md#ipi-icc). Les adresses de contrôle du banc sont propres à cette construction.
+
+~~~sh
+manifest="$PWD/audit/t6040-ipi.sha256"
+(cd "$ipi/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+OB_UC_EL2=timer OB_UC_IPI=1 python3 -B tests/test_window_ipi.py "$ipi"
+OB_UC_EL2=timer OB_UC_IPI=1 OB_TIMER_PARK=1 \
+    python3 -B tests/test_hv_icc.py "$ipi" "$mu" "$uart" "$acpi"
+~~~
+
+Pour la suite de laboratoire, ajouter `OB_MU_IPI="$ipi"` aux paramètres Mu, FD témoin et UART. La fenêtre mémoire réservée au premier essai reste désarmée pendant le démarrage de Mu. L’émulateur ne communique avec aucun contrôleur physique.

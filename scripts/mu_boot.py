@@ -14,7 +14,8 @@ import tempfile
 from mu_volume import FD_HASH, GIC36, require, tables, variant
 from topology import validate
 
-uc = Path({'1': 'cache/uc-el2', 'irq': 'cache/uc-irq', 'timer': 'cache/uc-timer'}.get(
+timer_engine = 'cache/uc-ipi' if os.environ.get('OB_UC_IPI') == '1' else 'cache/uc-timer'
+uc = Path({'1': 'cache/uc-el2', 'irq': 'cache/uc-irq', 'timer': timer_engine}.get(
     os.environ.get('OB_UC_EL2'), 'cache/uc-lab')).resolve()
 os.environ['LIBUNICORN_PATH'] = str(uc/'out')
 sys.path.insert(0, str(uc))

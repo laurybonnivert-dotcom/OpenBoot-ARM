@@ -32,10 +32,10 @@ class Tables(Stage2):
     cpu_model = arm.UC_CPU_ARM64_MAX
 
 
-def guest(*flags):
+def guest(*flags, source='port/window_guest.S'):
     with tempfile.TemporaryDirectory(dir='build') as d:
         obj, raw = Path(d)/'guest.o', Path(d)/'guest.bin'
-        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', *flags, 'port/window_guest.S',
+        subprocess.run(['clang', '--target=aarch64-none-elf', '-c', *flags, source,
                         '-o', obj], check=True)
         subprocess.run(['cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy',
                         '-O', 'binary', '-j', '.text', obj, raw], check=True)

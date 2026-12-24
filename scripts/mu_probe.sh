@@ -13,11 +13,12 @@ compile() {
 case "${2:-}" in
     '') compile port/acpi_probe.c -o "$out/probe.obj"
         set -- "$out/probe.obj" ;;
-    --irq|--irq-delay|--irq-dist|--irq-dist-delay|--irq-dist42|--irq-dist42-delay)
+    --irq|--irq-delay|--irq-dist|--irq-dist-delay|--irq-dist42|--irq-dist42-delay|--irq-dist42-icc|--irq-dist42-icc-delay)
         flags=
         case "$2" in *-delay) flags=-DOB_IRQ_DELAY ;; esac
         case "$2" in --irq-dist*) flags="$flags -DOB_IRQ_DIST" ;; esac
         case "$2" in --irq-dist42*) flags="$flags -DOB_GIC42" ;; esac
+        case "$2" in --irq-dist42-icc*) flags="$flags -DOB_ICC" ;; esac
         compile $flags -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
         compile $flags -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;

@@ -28,6 +28,15 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     EFI_GUID guid = EFI_HARDWARE_INTERRUPT_PROTOCOL_GGUID;
     EFI_STATUS status = system->BootServices->LocateProtocol(&guid, NULL, (VOID **)&irq);
     if (EFI_ERROR(status)) return status;
+#ifdef OB_ICC
+    UINT64 sre, pmr1, group, running;
+    __asm__ volatile ("mrs %0, ICC_SRE_EL1" : "=r"(sre));
+    __asm__ volatile ("mrs %0, ICC_PMR_EL1" : "=r"(pmr1));
+    __asm__ volatile ("mrs %0, ICC_IGRPEN1_EL1" : "=r"(group));
+    __asm__ volatile ("mrs %0, ICC_RPR_EL1" : "=r"(running));
+    if (sre != 1 || pmr1 != 0xf8 || group != 1 || running != 0xff)
+        return EFI_DEVICE_ERROR;
+#endif
 #ifdef OB_IRQ_DIST
     volatile UINT32 *dist = (volatile UINT32 *)GICD_BASE;
     if (dist[0] != 1 || dist[0x100/4] != (1u << 17) ||
@@ -39,11 +48,16 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");
 #endif
 #ifdef OB_IRQ_DELAY
+#ifdef OB_ICC
+    /* Garder le minuteur et le SPI en attente sur le seul primaire. */
+    __asm__ volatile ("msr ICC_IGRPEN1_EL1, xzr" ::: "memory");
+#else
     /* GICC_PMR du seul FD de laboratoire. Laisser le SPI en attente
      * jusqu'au rétablissement du seuil par la sonde, y compris sur erreur. */
     volatile UINT32 *pmr = (volatile UINT32 *)GICC_PMR;
     UINT32 saved = *pmr;
     *pmr = 0x80;
+#endif
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");
 #endif
     status = irq->RegisterInterruptSource(irq, TEST_SPI, Receive);
@@ -54,7 +68,11 @@ EFI_STATUS ProbeIrq(EFI_SYSTEM_TABLE *system, EFI_SERIAL_IO_PROTOCOL *serial)
 #endif
 #ifdef OB_IRQ_DELAY
     BOOLEAN early = calls != 0;
+#ifdef OB_ICC
+    __asm__ volatile ("msr ICC_IGRPEN1_EL1, %0" :: "r"(group) : "memory");
+#else
     *pmr = saved;
+#endif
     __asm__ volatile ("dsb sy\n\tisb" ::: "memory");
 #endif
     if (EFI_ERROR(status)) return status;
