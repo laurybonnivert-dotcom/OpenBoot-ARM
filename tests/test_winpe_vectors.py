@@ -24,6 +24,84 @@ ERET = 0xd69f03e0
 NEXT = (0xd5384021, 0x91001021, 0xd5184021, ERET)
 
 
+class USBTransport(unittest.TestCase):
+    def test_guest_dma_bounds(self):
+        from winpe_usb import Bus, LOW_END
+        from mu_xhci import BASE
+        dma = Bus(None)
+        self.assertEqual(dma.address(LOW, 1), BACKING)
+        self.assertEqual(dma.address(LOW_END-8, 8), BACKING+LOW_END-LOW-8)
+        self.assertEqual(dma.address(RAM, 64), RAM)
+        self.assertEqual(dma.address(END-1, 1), END-1)
+        for addr, length in [(LOW-1, 8), (LOW_END-7, 8), (END-7, 8),
+                             (BASE, 4), (RAM, 0), (RAM, 65537)]:
+            with self.subTest(addr=addr, length=length), self.assertRaises(ValueError):
+                dma.address(addr, length)
+
+    def test_irq_level_and_mask(self):
+        from unittest.mock import Mock, patch
+        from winpe_usb import Bus, irq
+        vm = Mock()
+        bus = Bus(vm)
+        offset, bit = 4*(857//32), 1 << (857 % 32)
+        with patch.object(irq, 'LINE') as line:
+            bus.event(True)
+            line.assert_called_with(vm._uch, 0)
+            self.assertEqual(bus.ack(vm, 0x100, 4, None), 0)
+            bus.mask(vm, 0x400+offset, 4, bit, None)
+            line.assert_called_with(vm._uch, 1)
+            self.assertEqual(bus.ack(vm, 0x100, 4, None), 65536+857)
+            line.assert_called_with(vm._uch, 0)
+            self.assertEqual(bus.ack(vm, 0x100, 4, None), 0)
+            bus.mask(vm, 0x400+offset, 4, bit, None)
+            line.assert_called_with(vm._uch, 1)
+            bus.event(False)
+            line.assert_called_with(vm._uch, 0)
+            self.assertEqual(bus.ack(vm, 0x100, 4, None), 0)
+            self.assertEqual(bus.acks, 1)
+            with self.assertRaises(ValueError):
+                bus.mask(vm, 0x200+offset, 4, bit << 1, None)
+
+    def test_no_keys_before_enumeration(self):
+        from winpe_usb import Commands, Keyboard
+        for descriptors, configured, endpoint in [({1, 2}, 1, True),
+                                                  ({1, 2, 34}, 0, True),
+                                                  ({1, 2, 34}, 1, False)]:
+            hc = Keyboard(None, 0, 0, lambda level: None)
+            hc.device.descriptors = descriptors
+            hc.device.config = configured
+            if endpoint:
+                hc.ep[3] = None
+            with self.assertRaises(ValueError):
+                Commands().step(1, hc, None)
+            self.assertFalse(hc.device.pending)
+
+    def test_require_visible_input_before_enter(self):
+        from unittest.mock import patch
+        from winpe_usb import Commands, Keyboard
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.descriptors = {1, 2, 34}
+        hc.device.config = 1
+        hc.ep[3] = None
+        session = Commands()
+
+        def drain():
+            if hc.device.pending:
+                hc.device.delivered.append(hc.device.pending.popleft()[2])
+
+        hc.poll = drain
+        with patch('winpe_usb.surface', return_value=b''), patch.object(
+                session.screen, 'matches', side_effect=[False, True, False, True]):
+            for now in range(9):
+                self.assertFalse(session.step(now, hc, None))
+            self.assertEqual(hc.device.delivered, [25, 0, 8, 0, 21, 0])
+            self.assertFalse(session.step(9, hc, None))
+            self.assertFalse(session.step(10, hc, None))
+            self.assertFalse(session.step(11, hc, None))
+            self.assertEqual(hc.device.delivered[-2:], [40, 0])
+            self.assertFalse(session.verified)
+
+
 class TerminalChannel(unittest.TestCase):
     def test_only_tagged_user_reads(self):
         requests = []

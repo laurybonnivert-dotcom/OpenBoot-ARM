@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Clavier HID sur le profil USB de Mu
+
+Ajout du clavier USB virtuel, des files EP0 et interrupt IN, de la sonde UEFI et du profil WinPE monocœur `--usb` avec XHC1 et le SPI 857. Le test vérifie les touches et les réponses dans le framebuffer de la VM sans modifier le WIM. [État des validations](TESTS.md#mu-hid).
+
 ## 29 décembre · Interruption xHCI dans Mu
 
 Ajout du profil m1n1 de laboratoire qui réutilise la route statique 857, de la sonde UEFI et du modèle réduit du contrôleur. Vérification du chemin de commande et des interruptions normales, retardées ou masquées. Neuf tests hors média ajoutés. Le profil WinPE reste distinct.

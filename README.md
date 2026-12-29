@@ -4,11 +4,17 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## 29 décembre · Clavier USB sous m1n1 et Mu
+
+**Mu détecte le clavier virtuel, lit ses descripteurs USB et HID et reçoit la touche V puis son relâchement.** Une application UEFI vérifie les deux rapports de huit octets et le retour au shell.
+
+Le profil expérimental `--usb` démarre Windows PE avec XHC1 actif et le WIM d’origine. Le pilote Windows a demandé les descripteurs du périphérique et de sa configuration.
+
+[Résultats USB](TESTS.md#mu-hid) · [Reproduire les essais](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
+
 ## 29 décembre · Première interruption USB dans m1n1 et Mu
 
 **Mu a envoyé une commande de test au contrôleur xHCI émulé et reçu sa réponse sur la ligne 857.** Le test vérifie l’événement en mémoire puis le retour au shell UEFI. L’interruption arrive une fois en mode normal et après un retard imposé. Elle reste silencieuse quand Mu la masque.
-
-Le prochain objectif est de détecter un périphérique USB, de lire ses descripteurs et de transmettre les touches du clavier à Windows PE. Le profil de démarrage de Windows sous Mu garde XHC1 désactivé pendant ce travail.
 
 [Résultats](TESTS.md#mu-xhci) · [Test reproductible](BUILD.md#mu-xhci) · [Fonctionnement et limites](audit/mu-xhci.md)
 
@@ -37,7 +43,7 @@ Les 292 mises en veille ont toutes été suivies d’une reprise. La session s�
 
 **À tester dans la console Mu** — une attente prolongée, l’interruption d’une ligne et les sorties qui occupent plusieurs écrans. La sonde accepte une liste limitée de commandes en mode texte. La voie USB reste à raccorder à ce profil.
 
-Le banc NT active uniquement le premier CPU et déclare XHC1 absent. Aucun essai physique ni installation.
+Le banc NT de référence active uniquement le premier CPU et déclare XHC1 absent. Aucun essai physique ni installation.
 
 ## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 
@@ -121,7 +127,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite retrouvée après wpeinit](TESTS.md#winpe-nt) sur un seul CPU émulé. XHC1 absent. |
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite retrouvée après wpeinit](TESTS.md#winpe-nt) sur un seul CPU émulé. [Essais avec XHC1](TESTS.md#mu-hid) sur un profil distinct. |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |

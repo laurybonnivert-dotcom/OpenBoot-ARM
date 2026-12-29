@@ -148,6 +148,7 @@ class Kernel(e.Loader):
                                     0x211f4, 0x211fc, 0x21328, 0x21330)
     running = False
     all_described = False
+    usb = False
 
     def timer_pending(self):
         vm = self.vm
@@ -210,9 +211,14 @@ class Kernel(e.Loader):
         require(len(fadts) == 1, 'FADT absente ou répétée')
         dsdt = e.pointer(vm, fadts[0]+140)
         original = bytes(vm.mem_read(dsdt, 1882))
-        adjusted = without_xhc1(original)
-        vm.mem_write(dsdt, adjusted)
-        print('DSDT en RAM émulée, XHC1 absent', flush=True)
+        if self.usb:
+            from winpe_usb import check_xhc1
+            check_xhc1(original)
+            adjusted = original
+        else:
+            adjusted = without_xhc1(original)
+            vm.mem_write(dsdt, adjusted)
+            print('DSDT en RAM émulée, XHC1 absent', flush=True)
         vm.mem_write(targets[0], single)
         print('MADT en RAM émulée, seul le CPU 0 est activé', flush=True)
         return {**expected, b'APIC': single, b'DSDT': adjusted}
@@ -339,6 +345,7 @@ class Kernel(e.Loader):
                 stop.append(f'arrêt NT {code:#x}, appelant {lr-base:#x}')
                 if code == 0xa0 and cpu.reg_read(X0+1) == 0xbeef:
                     stop.append(f'PSCI {cpu.reg_read(X0+3):#x}, réponse {cpu.reg_read(X0+4):#x}')
+            print('Arrêt détecté', *stop, flush=True)
             cpu.emu_stop()
 
         def breakpoint(cpu, pc, size, user):
@@ -484,7 +491,9 @@ class Kernel(e.Loader):
             def inspect_prompt(cpu):
                 nonlocal last_report
                 now = time.monotonic()
-                if prompt.programs == SHELLS and now-last_report >= 60:
+                if (self.usb or prompt.programs == SHELLS) and now-last_report >= 60:
+                    if self.usb:
+                        self.usb_status()
                     last_report = now
                     print(f'Console à +{now-started:.1f} s depuis NT,',
                           events['SVC EL0'], 'SVC et', self.eoir[18], 'PPI 18 acquittées', flush=True)
@@ -493,7 +502,7 @@ class Kernel(e.Loader):
                     events['invite visible'] = row
                     print('Deux observations de l’invite vide à la ligne de pixels', row,
                           f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
-                    if not keys:
+                    if not keys and not self.usb:
                         cpu.emu_stop()
 
             def count(cpu, pc, size, user):
@@ -501,6 +510,9 @@ class Kernel(e.Loader):
                 if (extended and pc == base+0x212ecc and events['EL0 vérifié']
                         and not events['invite visible']):
                     inspect_prompt(cpu)
+                if self.usb and events['invite visible'] and pc == base+0x212ecc:
+                    if self.session.step(time.monotonic(), self.keyboard, cpu):
+                        cpu.emu_stop()
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
                     calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
 
@@ -538,6 +550,8 @@ class Kernel(e.Loader):
         try:
             run_bounded(vm, vm.reg_read(PC), seconds)
         finally:
+            if self.usb:
+                self.usb_status()
             if extended:
                 print('Programmes de console observés', sorted(prompt.programs),
                       'dernière position candidate', prompt.candidate, flush=True)
@@ -593,6 +607,10 @@ class Kernel(e.Loader):
                       f'{terminal.rows} lignes de réponse et {terminal.scrolled} lignes de défilement')
             else:
                 print('Console WinPE, écho de ver, version 10.0.26100 et nouvelle invite vérifiés')
+        elif self.usb:
+            require(self.session.verified and self.eoir[857] and self.bus.acks,
+                    'saisie USB incomplète')
+            print('USB sous NT', self.session.done, 'commandes vérifiées via XHC1')
         elif extended:
             require(events['EL0 vérifié'] and events['invite visible'] and
                     events['invite visible'] == prompt_line(vm.mem_read(e.FB, FRAME_BYTES)),
@@ -623,6 +641,7 @@ def main():
                       help='contrôler le stockage, les pilotes système et le premier SVC après smss.exe')
     mode.add_argument('--continue', dest='extended', action='store_true',
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
+    mode.add_argument('--usb', action='store_true', help='clavier USB sur le WIM original')
     mode.add_argument('--keys', action='store_true',
                       help='tester ver via le clavier de console sur une copie du WIM')
     mode.add_argument('--interactive', action='store_true',
@@ -631,6 +650,10 @@ def main():
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
+    if options.usb:
+        if options.all_cpus:
+            parser.error('profil USB monocœur uniquement')
+        options.extended = True
     if options.interactive:
         options.keys = True
     if options.keys:
@@ -653,7 +676,12 @@ def main():
 
 
 def run_test(options, stop):
-    class Monitored(Kernel):
+    loader = Kernel
+    if options.usb:
+        from winpe_usb import with_usb
+        loader = with_usb(Kernel)
+
+    class Monitored(loader):
         def build(self):
             stop.vm = self.vm
             super().build()
