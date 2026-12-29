@@ -1,5 +1,17 @@
 # Journal
 
+## 29 décembre · Trois commandes Windows PE via XHC1
+
+Le [scénario USB](TESTS.md#mu-hid) a terminé avec le code 0 sur l’image d’origine. Après les deux premières réponses, `echo test 6040` a affiché `test 6040` puis rendu la main. Les 44 rapports de touches sont conformes. Les 26 tests du moteur WinPE et le retour de la sonde UEFI au shell ont également réussi.
+
+## 29 décembre · Premières réponses au clavier USB sous Mu
+
+Validation visuelle de `ver` et `cd` dans le même Windows PE avec le WIM d’origine. Après les répétitions de caractères de la troisième ligne, modification du délai de relâchement et ajout des régressions sur la file de rapports et la temporisation. Les 73 tests Python hors média et 41 vérifications en C passent.
+
+## 29 décembre · Clavier HID sur le profil USB de Mu
+
+Ajout du clavier USB virtuel, des files EP0 et interrupt IN, de la sonde UEFI et du profil WinPE monocœur `--usb` avec XHC1 et le SPI 857. Le test vérifie les touches et les réponses dans le framebuffer de la VM sans modifier le WIM. [État des validations](TESTS.md#mu-hid).
+
 ## 29 décembre · Interruption xHCI dans Mu
 
 Ajout du profil m1n1 de laboratoire qui réutilise la route statique 857, de la sonde UEFI et du modèle réduit du contrôleur. Vérification du chemin de commande et des interruptions normales, retardées ou masquées. Neuf tests hors média ajoutés. Le profil WinPE reste distinct.

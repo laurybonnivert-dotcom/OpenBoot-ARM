@@ -16,6 +16,10 @@ static VOID WritePair(UINT32 off, UINT64 value)
     XREG(off + 4) = (UINT32)(value >> 32);
 }
 
+#ifdef OB_HID
+#include "hid_probe.h"
+#endif
+
 static BOOLEAN SubmitNoop(VOID)
 {
     if (XREG(0) != 0x01000040 || XREG(20) != 0x2000 || XREG(24) != 0x1000)
@@ -32,6 +36,11 @@ static BOOLEAN SubmitNoop(VOID)
     XREG(0x1028) = 1;
     WritePair(0x1030, (UINTN)&segment);
     WritePair(0x1038, (UINTN)events);
+#ifdef OB_HID
+    XREG(0x78) = 1;
+    WritePair(0x70, (UINTN)dcbaa);
+    XREG(0x440) = 0x20200; // Acquitter la connexion avant Run.
+#endif
     XREG(0x40) = 5;
     XREG(0x2000) = 0;
     __asm__ volatile ("dsb sy" ::: "memory");
@@ -40,6 +49,9 @@ static BOOLEAN SubmitNoop(VOID)
         events[0].address != (UINTN)commands || events[0].status != (1u << 24) ||
         events[0].control != ((33u << 10) | 1))
         return FALSE;
+#ifdef OB_HID
+    if (!EnumerateKeyboard()) return FALSE;
+#endif
 #ifndef OB_XHCI_MASKED
     XREG(0x1020) = 2;
 #endif
@@ -52,7 +64,11 @@ static BOOLEAN RetireEvent(VOID)
         return FALSE;
     XREG(0x44) = 8;
     XREG(0x1020) = 3;
+#ifdef OB_HID
+    WritePair(0x1038, (UINTN)&events[consumed+1] | 8);
+#else
     WritePair(0x1038, (UINTN)&events[1] | 8);
+#endif
     __asm__ volatile ("dsb sy" ::: "memory");
     return XREG(0x1020) == 2 && XREG(0x44) == 0 && !(XREG(0x1038) & 8);
 }

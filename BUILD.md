@@ -470,6 +470,40 @@ Définir `xhci` avec le dossier affiché sur la première ligne. Vérifier les e
 
 Pour le modèle seul, lancer `python3 -B tests/test_mu_xhci.py -v`. Réserver cette sonde au banc émulé. Elle suppose les registres et la RAM de ce profil.
 
+<a name="mu-hid"></a>
+
+## Tester le clavier USB émulé
+
+Depuis le dépôt sur le SSD, préparer le [profil xHCI de Mu](#mu-xhci) et le [FD 42 bits](#winpe-build). Le premier essai utilise le binaire xHCI déjà épinglé, le moteur SGI et une application UEFI. Il vérifie la détection du port, les descripteurs, un appui sur V et son relâchement. Aucun média Microsoft requis.
+
+~~~sh
+. scripts/env.sh
+python3 -B tests/test_mu_keyboard.py -v
+OB_UC_EL2=timer OB_UC_IPI=sgi OB_TIMER_PARK=1 python3 -B tests/test_hv_hid.py \
+    "$xhci" "$mu" "$fd42" "$acpi"
+~~~
+
+Pour le second essai, préparer le moteur et le média du [banc NT](#winpe-nt-build), puis compiler le profil combiné dans son propre dossier. Affecter à `ntusb` le chemin affiché sur la première ligne.
+
+~~~sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 OB_HV_SGI=1 OB_HV_XHCI=1 \
+    OB_HV_SMP_GIC=1 OB_HV_WINPE=1 sh scripts/reference.sh t6040-halt
+~~~
+
+~~~sh
+(
+    set -e
+    manifest="$PWD/audit/t6040-winpe-usb.sha256"
+    (cd "$ntusb/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B tests/test_winpe_init.py --usb "$media" "$ntusb" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+`--usb` conserve le WIM original et la DSDT native. L’essai utilise le primaire émulé et le clavier virtuel, sans clavier hôte. Le clavier est présent dès le démarrage du contrôleur. Le test attend deux observations de l’invite avant toute frappe. Le succès exige les trois commandes, leurs réponses et le retour de l’invite. Un simple chargement du pilote ne suffit pas. Le marqueur `STOP` et la limite résidente de 4 Gio restent actifs. Le banc laisse 1 500 s au noyau et au scénario de frappe. [Détails et limites](audit/mu-hid.md).
+
 <a name="winpe-nt-build"></a>
 
 ## Démarrer le noyau en émulation
@@ -501,7 +535,7 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_M
 )
 ~~~
 
-Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
+Pour `--usb`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
 
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
@@ -511,6 +545,7 @@ Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option a
 | `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
 | `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
+| `--usb` | [WIM original avec XHC1](#mu-hid), trois commandes au clavier USB émulé, réponses et retour à l’invite. | 1 500 s |
 | `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
 | `--interactive` | Une à seize lignes dans la même console, vérification de chaque réponse. | 1 500 s |
 
@@ -571,7 +606,7 @@ python3 -B tests/test_winpe_init.py --interactive "$media" "$nt" "$mu" "$fd42" "
 
 Vérifier le code 0, les 16 commandes, les 48 lignes de réponse non vides et un déplacement positif de la fenêtre. Pour relire la capture finale, passer le chemin de `gop.bmp` affiché par le banc à `python3 -B tests/winpe_console.py --scrolled`. Garder le mode sans option pour le témoin de démarrage.
 
-Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe. Le contrôle visuel est propre au WIM, à la police, à la position de la fenêtre et à la résolution de 2 560 × 1 600. Un rendu différent demande une nouvelle vérification manuelle. L’arrêt sur invite visible ne teste aucune saisie. Une expiration reste un échec du test.
+Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM, sauf avec le profil USB dédié. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe. Le contrôle visuel est propre au WIM, à la police, à la position de la fenêtre et à la résolution de 2 560 × 1 600. Un rendu différent demande une nouvelle vérification manuelle. L’arrêt sur invite visible ne teste aucune saisie. Une expiration reste un échec du test.
 
 Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 1 515 s pour `--continue`, 1 715 s pour `--keys` ou `--interactive`, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
 

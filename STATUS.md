@@ -1,8 +1,10 @@
 # OpenBoot ARM · 29 décembre 2026
 
-**Contrôleur xHCI sous Mu.** Le [banc 42 bits](TESTS.md#mu-xhci) a validé la première commande No-Op, son événement en mémoire et la route de niveau 857 dans m1n1. Les trois démarrages du profil USB et les trois témoins GICv3 sur le SPI 89 reviennent au shell. Aucun périphérique USB énuméré à ce stade. Le démarrage NT conserve le profil antérieur.
+**Clavier HID sous Mu.** Sur le [banc combiné](TESTS.md#mu-hid), l’application UEFI a lu les descripteurs puis les rapports d’appui et de relâchement de V. Windows PE a lu le descripteur de rapport, demandé des lectures et piloté les voyants. Après correction du relâchement des touches, les trois commandes `ver`, `cd` et `echo test 6040` ont rendu la main via XHC1 avec le WIM d’origine. Les 44 rapports et les 93 interruptions ont été vérifiés. Scénario automatique monocœur. La saisie interactive via USB reste à développer.
 
-**Clavier USB virtuel.** [Six commandes interactives](TESTS.md#winpe-hid) ont rendu la main dans WinPE ARM64 sur QEMU virt avec EDK2 et un CPU. Ce profil emploie le WIM d’origine. Le scénario automatique vérifie aussi Retour arrière. Le clavier du profil m1n1/Mu reste une sonde de console sur une copie de travail. Le contrôleur XHC1 y reste désactivé.
+**Contrôleur xHCI sous Mu.** Le [banc 42 bits](TESTS.md#mu-xhci) a validé la première commande No-Op, son événement en mémoire et la route de niveau 857 dans m1n1. Les trois démarrages du profil USB et les trois témoins GICv3 sur le SPI 89 reviennent au shell. Ce premier essai se limitait à une commande sans périphérique.
+
+**Clavier USB virtuel.** [Six commandes interactives](TESTS.md#winpe-hid) ont rendu la main dans WinPE ARM64 sur QEMU virt avec EDK2 et un CPU. Ce profil emploie le WIM d’origine. Le scénario automatique vérifie aussi Retour arrière. Sous m1n1/Mu, le profil `--interactive` utilise une sonde de console sur une copie de travail et désactive XHC1.
 
 **Défilement WinPE ARM64.** Le [test de seize commandes](TESTS.md#winpe-nt) a vérifié 48 lignes de réponse non vides et mesuré 56 lignes de défilement. Les deux dernières commandes ont été saisies séparément. La sonde a rendu `0x4f424b00`, le test a terminé avec le code 0 et la capture montre l’invite vide à 550 px. Pic résident de 2 900 Mio. Les sept formes de commande restent limitées au profil monocœur, sans pilote HID.
 

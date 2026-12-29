@@ -1,5 +1,19 @@
 # Tests d’OpenBoot ARM
 
+<a name="mu-hid"></a>
+
+## 29 décembre · Énumération du clavier USB sur m1n1/Mu
+
+[Procédure](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
+
+- **Scénario USB complet, révision `995e16e`** — Code de sortie 0. Le pilote de Windows PE ARM64 a lu le descripteur de rapport de 63 octets et envoyé SET_REPORT pour les voyants. La première invite stable apparaît à 134 px, 1 082,6 s après l’entrée NT. Les trois lignes, les réponses et le retour à l’invite ont été reconnus dans le framebuffer. La capture finale confirme `Microsoft Windows [Version 10.0.26100.1]`, `X:\Windows\System32` et `test 6040`.
+- **Contrôles de fin** — 44 rapports pour 22 appuis et 22 relâchements, 93 entrées IRQ, 93 lectures AIC et 93 EOIR pour le SPI 857, aucun événement en attente. Les 52 WFI et les 1 099 accès MMIO interceptés ont repris. Pic résident de 2 194 Mio. Empreinte SHA-256 du WIM inchangée. Aucun agent de saisie ajouté à l’invité.
+- **Régressions** — 26 tests du moteur WinPE sur charge synthétique, dont cinq sur le transport USB. Deuxième démarrage de la sonde HID sous Mu avec retour au shell. [Contrôles GitHub sans média](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52600202389) réussis.
+- **Hors média** — 73 tests Python et 41 vérifications en C réussis via `sh scripts/test.sh`, dont 12 tests du modèle de clavier.
+- **Application UEFI** — Port 1, Enable Slot, Address Device, descripteur de périphérique (18 octets), configuration (9 puis 34 octets), HID (9 octets) et rapport (63 octets). Après SET_CONFIGURATION et SET_PROTOCOL, les deux lectures de 8 octets sur 0x81 ont renvoyé l’usage 0x19 puis zéro. Une interruption 857 acquittée, retour au shell.
+- **Windows PE ARM64, clavier présent au démarrage** — Avec le WIM original, le noyau a lu le périphérique et la configuration contenant le descripteur HID. Les requêtes optionnelles de chaîne 0xEE et de qualificateur ont reçu STALL. Le pilote a désactivé l’emplacement, puis demandé à le réactiver. Arrêt volontaire du test après `smss.exe`, sans appel système EL0 observé. Onze acquittements du SPI 857, aucun rapport clavier.
+- **Premier essai de saisie après correction de l’AIC et de BSR** — Le [journal de diagnostic](audit/mu-hid.md) distingue les deux réponses vérifiées de la troisième ligne mal saisie. À l’expiration du délai de 1 300 s, 42 rapports transmis et 91 interruptions acquittées. La troisième commande n’a pas été exécutée.
+
 <a name="mu-xhci"></a>
 
 ## 29 décembre · Commande xHCI et SPI 857

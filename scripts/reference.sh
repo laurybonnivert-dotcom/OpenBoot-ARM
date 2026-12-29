@@ -123,8 +123,9 @@ if [ "${OB_HV_SGI:-0}" = 1 ]; then
     tag="$tag-sgi"
 fi
 if [ "${OB_HV_XHCI:-0}" = 1 ]; then
-    if [ "${OB_HV_SGI:-0}" != 1 ] || [ "${OB_HV_SMP_GIC:-0}" = 1 ]; then
-        echo "OB_HV_XHCI exige le profil SGI seul" >&2
+    if [ "${OB_HV_SGI:-0}" != 1 ] ||
+       { [ "${OB_HV_SMP_GIC:-0}" = 1 ] && [ "${OB_HV_WINPE:-0}" != 1 ]; }; then
+        echo "OB_HV_XHCI exige le profil SGI ou WinPE" >&2
         exit 2
     fi
     git apply --directory="$out/m1n1_windows" port/lab_xhci.patch

@@ -49,11 +49,12 @@ class Stage(g.Gic):
 
 class Shell(g.Shell):
     hw_irq = 857
+    controller = Controller
 
     def __init__(self, stage, mode):
         super().__init__(stage, mode)
         self.edges = []
-        self.device = Controller(self.vm, END-0x10000000, END, self.line)
+        self.device = self.controller(self.vm, END-0x10000000, END, self.line)
         self.vm.mmio_map(BASE, PAGE, self.device.read, None, self.device.write, None)
 
     def source(self, vm):
