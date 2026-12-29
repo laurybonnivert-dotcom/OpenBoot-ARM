@@ -37,11 +37,12 @@ class Dist(t.Timed):
                 require(vm.reg_read(t.PS) & 31 == 9 and esr >> 26 == 0x24, 'GICD hors EL2')
                 write = bool(esr & 64)
                 self.dist.append((off, write))
-                if write and off in (0x108, 0x188):
+                enable = 0x100 + 4*(self.spi//32)
+                if write and off in (enable, enable+0x80):
                     rt = (esr >> 16) & 31
-                    if rt < 29 and vm.reg_read(X0+rt) & (1 << 25):
-                        if off == 0x108 or self.spi_writes:
-                            self.spi_writes.append(off == 0x108)
+                    if rt < 29 and vm.reg_read(X0+rt) & (1 << (self.spi % 32)):
+                        if off == enable or self.spi_writes:
+                            self.spi_writes.append(off == enable)
                 return
         super().trace(vm, pc, size, user)
 
@@ -49,7 +50,7 @@ class Dist(t.Timed):
         super().verify_guest()
         require(self.vm.mem_read(self.dist_base, 4096) == self.backing, 'écriture GICD en RAM')
         require((4, False) in self.dist and (0, True) in self.dist and
-                (0x458, True) in self.dist, 'initialisation GICD')
+                (0x400 + 4*(self.spi//4), True) in self.dist, 'initialisation GICD')
         print('Accès GICD du primaire', len(self.dist))
 
 

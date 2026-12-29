@@ -442,6 +442,34 @@ done
 
 Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="$multi"` pour inclure cet essai. La durée `OB_MULTI_SECONDS` vaut 12 secondes par défaut. Choisir un multiple de quatre entre 8 et 600 pour enchaîner des cycles complets. [Contrôles](TESTS.md#psci-gic) · [Hypothèses du banc](audit/psci-gic.md).
 
+<a name="mu-xhci"></a>
+
+## Tester la première commande xHCI dans Mu
+
+Utiliser le moteur `--sgi`, les variables `mu` et `acpi` du banc GICv3 et le [FD 42 bits natif](#winpe-build) dans `fd42`. Aucun média Windows requis. Compiler dans un dossier de travail distinct.
+
+~~~sh
+. scripts/env.sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 OB_HV_SGI=1 OB_HV_XHCI=1 \
+    sh scripts/reference.sh t6040-halt
+~~~
+
+Définir `xhci` avec le dossier affiché sur la première ligne. Vérifier les empreintes, puis les trois démarrages du [profil USB](audit/mu-xhci.md).
+
+~~~sh
+(
+    set -e
+    manifest="$PWD/audit/t6040-xhci.sha256"
+    (cd "$xhci/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+    OB_UC_EL2=timer OB_UC_IPI=sgi OB_TIMER_PARK=1 python3 -B tests/test_hv_xhci.py \
+        "$xhci" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+Pour le modèle seul, lancer `python3 -B tests/test_mu_xhci.py -v`. Réserver cette sonde au banc émulé. Elle suppose les registres et la RAM de ce profil.
+
 <a name="winpe-nt-build"></a>
 
 ## Démarrer le noyau en émulation

@@ -19,13 +19,15 @@ case "${2:-}" in
         compile -DOB_GIC42 -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
         compile $flags -I"$1/Common/TIANO/EmbeddedPkg/Include" port/sgi_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;
-    --irq|--irq-delay|--irq-dist|--irq-dist-delay|--irq-dist42|--irq-dist42-delay|--irq-dist42-icc|--irq-dist42-icc-delay|--irq-dist42-v3|--irq-dist42-v3-delay)
+    --irq|--irq-delay|--irq-dist|--irq-dist-delay|--irq-dist42|--irq-dist42-delay|--irq-dist42-icc|--irq-dist42-icc-delay|--irq-dist42-v3|--irq-dist42-v3-delay|--xhci|--xhci-delay|--xhci-masked)
         flags=
         case "$2" in *-delay) flags=-DOB_IRQ_DELAY ;; esac
         case "$2" in --irq-dist*) flags="$flags -DOB_IRQ_DIST" ;; esac
         case "$2" in --irq-dist42*) flags="$flags -DOB_GIC42" ;; esac
         case "$2" in --irq-dist42-icc*) flags="$flags -DOB_ICC" ;; esac
         case "$2" in --irq-dist42-v3*) flags="$flags -DOB_ICC -DOB_GICV3" ;; esac
+        case "$2" in --xhci*) flags="$flags -DOB_IRQ_DIST -DOB_GIC42 -DOB_ICC -DOB_GICV3 -DOB_XHCI" ;; esac
+        case "$2" in --xhci-masked) flags="$flags -DOB_XHCI_MASKED" ;; esac
         compile $flags -DOB_MU_IRQ port/acpi_probe.c -o "$out/probe.obj"
         compile $flags -I"$1/Common/TIANO/EmbeddedPkg/Include" port/irq_probe.c -o "$out/irq.obj"
         set -- "$out/probe.obj" "$out/irq.obj" ;;

@@ -1,0 +1,49 @@
+--- a/src/hv.c
++++ b/src/hv.c
+@@ -519,3 +519,3 @@
+     /* Route SPI du primaire. Le minuteur est local à chaque CPU. */
+-    if (!ob_spi_bind(601, 89, 0, 0x80))
++    if (!ob_spi_bind(857, 857, 0, 0x80))
+         hv_panic("OB: lab IRQ binding failed\n");
+--- a/src/lab_dist.h
++++ b/src/lab_dist.h
+@@ -1,6 +1,6 @@
+ /* GICD de compatibilité du FD 36 bits. Seuls le minuteur local 17 et
+- * la ligne de niveau 89 (CPU 0) ont une source dans ce profil. */
++ * la ligne de niveau 857 (CPU 0) ont une source dans ce profil. */
+ #define OB_DIST_FN __attribute__((noinline, section(".ob_lab")))
+ #define OB_PPI 17u
+-#define OB_SPI 89u
++#define OB_SPI 857u
+ static u32 ob_dist_ctl, ob_spi_set, ob_target;
+@@ -97,3 +97,3 @@
+         // Mu recopie la cible de démarrage sur les SPI. Seul le CPU 0
+-        // reçoit le SPI 89. Aucun routage sur huit bits vers les 12 CPU.
++        // reçoit le SPI 857. Aucun routage sur huit bits vers les 12 CPU.
+         if (off < 0x820) {
+--- a/src/lab_gicc.c
++++ b/src/lab_gicc.c
+@@ -68,3 +68,3 @@
+         case 0x10:
+-            if (!write || (data != OB_TIMER_PPI && (data != 89 || smp_id() != boot_cpu_idx)))
++            if (!write || (data != OB_TIMER_PPI && (data != 857 || smp_id() != boot_cpu_idx)))
+                 return false;
+--- a/src/relay_vgic.c
++++ b/src/relay_vgic.c
+@@ -16,2 +16,10 @@
+-
++
++/* La DSDT et la route statique du profil XHC1 décrivent la même ligne. */
++__attribute__((noinline, section(".ob_lab")))
++static bool ob_xhci_route(u32 hw, u32 spi, bool level)
++{
++    const struct hv_irq_route *route = hv_irq_route_from_hw(hw);
++    return route && route == hv_irq_route_from_vintid(spi) && level && route->level;
++}
++
+ __attribute__((used, retain, noinline))
+@@ -24,3 +32,3 @@
+         ob_irouter_plan(0x6000 + spi * 8, 8, affinity, ob_online_mask(), &target) ||
+-        !hv_irq_route_register(hw, spi, true))
++        !ob_xhci_route(hw, spi, true))
+         return false;

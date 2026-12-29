@@ -1,5 +1,21 @@
 # Tests d’OpenBoot ARM
 
+<a name="mu-xhci"></a>
+
+## 29 décembre · Commande xHCI et SPI 857
+
+Le [test Mu](BUILD.md#mu-xhci) démarre le FD 42 bits natif. La DSDT active conserve XHC1 à `0x502280000` avec l’interruption 857. La sonde vérifie le résultat de la commande No-Op dans la file d’événements avant d’ouvrir le masque local.
+
+| Scénario | Lectures AIC | Résultat dans Mu |
+|---|---:|---|
+| Normal | 1 | Acquittement du minuteur 17 puis du SPI 857 et retour au shell |
+| Groupe 1 retardé | 1 | Les deux interruptions restent en attente jusqu’à la réouverture du groupe |
+| Interruption xHCI masquée | 0 | Événement présent, expiration attendue de la sonde, retour au shell |
+
+Les deux scénarios positifs contrôlent aussi les minuteurs des onze secondaires émulés. Chaque démarrage relève 2 983 accès GICD, 116 accès GICR et aucun accès GICC. Les trois témoins du profil initial sur le SPI 89 passent. Trois constructions du profil corrigé donnent les [mêmes empreintes](audit/t6040-xhci.sha256).
+
+La suite hors média passe avec 61 tests Python et 41 contrôles C. Les neuf tests du modèle couvrent notamment les masques, la reprise après un second événement, la saturation de la file, les adresses hors RAM et les registres inconnus. [Diagnostic de la première liaison refusée et limites](audit/mu-xhci.md).
+
 <a name="winpe-hid"></a>
 
 ## 29 décembre · Clavier USB sous QEMU virt et EDK2

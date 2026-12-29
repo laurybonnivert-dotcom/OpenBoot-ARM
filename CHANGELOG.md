@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Interruption xHCI dans Mu
+
+Ajout du profil m1n1 de laboratoire qui réutilise la route statique 857, de la sonde UEFI et du modèle réduit du contrôleur. Vérification du chemin de commande et des interruptions normales, retardées ou masquées. Neuf tests hors média ajoutés. Le profil WinPE reste distinct.
+
 ## 29 décembre · Clavier USB virtuel de Windows PE
 
 Ajout du profil QEMU avec Pixman, des frappes USB par QMP et de la vérification des réponses sur la sortie vidéo. Trois commandes automatiques et six interactives ont réussi sans modifier le WIM. Huit tests hors média ajoutés. Le profil cible Mu reste inchangé.
