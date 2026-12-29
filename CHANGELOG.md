@@ -6,6 +6,7 @@
 - Horodater les demandes de création depuis l’entrée du noyau. Signaler les programmes observés à l’arrêt.
 - Traiter Ctrl+C et le fichier STOP de la session depuis un fil de surveillance. Conserver la capture de fin du diagnostic NT.
 - Isoler dix contrôles sans Unicorn ni média Microsoft. Ajouter la relecture hors ligne d’un BMP produit par l’émulateur.
+- Vérifier les dix contrôles de console et les six du disque virtuel sur GitHub. Les seize ont réussi au commit `fb537dc`.
 
 ## 24 décembre · Affichage du shell Windows PE
 

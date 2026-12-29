@@ -6,7 +6,7 @@
 
 [Dix scénarios](tests/test_winpe_console.py) utilisent des motifs synthétiques et un faux moteur. Ils couvrent la commande de démarrage seule, une invite ancienne suivie de texte, une commande saisie, le curseur, une ligne initiale inconnue, les quatre noms de programmes et les trois secondes d’intervalle, la perte ou le déplacement du candidat, l’arrêt par fichier ou signal et la conservation des erreurs ordinaires.
 
-[Les neuf premiers scénarios](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52534431786) ont réussi sur Linux. Le dixième vérifie la lecture d’un BMP synthétique, y compris les refus d’en-tête et de longueur. La tâche GitHub vérifie aussi le disque virtuel sur des données de test.
+[Résultat du commit `fb537dc`](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52534856547) sur Linux, 16 tests réussis. Les dix contrôles de la console et de l’arrêt ont pris 0,455 s, les six contrôles du disque virtuel 0,140 s. Les trois fichiers Python du banc ont passé la vérification syntaxique. Le test de capture vérifie un BMP synthétique, y compris les refus d’en-tête et de longueur. La comparaison amont signale deux références à examiner sur douze. Le test ne lance ni Mu ni Windows.
 
 Sur le SSD, vérifier que le témoin de 620 s reste négatif, puis relancer `--continue`. Vérifier séparément le code 130 lors d’une demande d’arrêt et la fermeture du journal avant d’éjecter le SSD. Ces essais restent à faire sur le banc complet.
 
