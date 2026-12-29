@@ -1,5 +1,48 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-dual-run"></a>
+
+## 29 décembre · Deux CPU actifs après le retour de PSCI
+
+[Reproduction](BUILD.md#winpe-pair) · [Choix du moteur et incidents](audit/winpe-nt.md)
+
+- Deux compilations séparées du profil m1n1 donnent les mêmes empreintes pour les fichiers brut et Mach-O du [manifeste](audit/t6040-winpe-pair.sha256).
+- Le premier essai avec le correctif GICD a atteint `IoInitSystem`, puis 71 retours de pilotes intégrés, dont 70 nuls. Le CPU 1 a écrit les registres du SPI 857. Le CPU 0 a acquitté dix interruptions USB. Le périphérique a fourni ses descripteurs de périphérique et de configuration. Aucun rapport HID livré. Arrêt volontaire par STOP avec une attente WFI en cours, code 130.
+- Après modification de WFI, les 34 tests du moteur passent. Ils couvrent le retour au répartiteur, le réveil sur échéance, le changement de traduction et la détection d’un CPU dont le compteur cesse de progresser.
+
+Le témoin `--dual --phase1` sans XHC1 se termine aussi avec le code 0. Le CPU 1 atteint `IoInitSystem` après un seul `CPU_ON` 64 bits. Au point d’arrêt, les CPU 0 et 1 ont respectivement acquitté 14 051 et 7 379 PPI 18. Ce témoin court s’arrête avant la console.
+
+### Scénario automatique `--dual --usb`, code 0
+
+Le média ARM64 d’origine est inchangé après le test (SHA-256 du WIM vérifié). Un seul `CPU_ON` 64 bits est observé. Sur les 71 retours de pilotes intégrés, seul `sacdrv` renvoie `0xc000025e`. Les trois routines `IopInitializeBootDrivers`, `IopInitializeSystemDrivers` et `IoInitSystem` renvoient zéro. Le banc compte 277 878 SVC depuis EL0. Pic résident de 2 955 Mio.
+
+| Événement | Secondes depuis l’entrée NT |
+|---|---:|
+| Première insertion de `smss.exe` | 194,4 |
+| `winpeshl.exe` | 670,9 |
+| `cmd.exe` | 727,3 |
+| `wpeinit.exe` | 763,9 |
+| `DrvInst.exe` | 1 372,2 |
+| Deuxième lecture de l’invite vide, rangée de pixels 134 | 1 423,2 |
+
+Le contrôleur XHC1 fournit les descripteurs 1, 2 et 34. L’essai passe de 39 à 83 interruptions USB, toutes acquittées par l’AIC et le vGIC. Les 44 rapports d’appui et de relâchement sont reçus dans l’ordre prévu. Pour chaque commande, le banc vérifie la saisie avant Entrée, le texte de la réponse et la nouvelle invite.
+
+| Saisie | Réponse visible |
+|---|---|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
+| `cd` | `X:\Windows\System32` |
+| `echo test 6040` | `test 6040` |
+
+| Acquittements de PPI 18 | CPU 0 | CPU 1 |
+|---|---:|---:|
+| Dernier relevé avant l’invite | 582 164 | 638 619 |
+| Entre les réponses à `cd` et `echo test 6040` | 584 340 | 640 438 |
+| Fin de session | 584 694 | 640 828 |
+
+Les deux moteurs ont effectué chacun 521 560 tours. Le primaire a repris 24 901 WFI et 1 093 accès MMIO. Le test vérifie les compteurs d’activité et l’absence de perte signalée par le transport IPI. Cette exécution alternée ne mesure pas un débit parallèle. Le mode guidé à deux CPU reste à tester.
+
+Régressions hors média Windows réussies avec 73 tests Python généraux, 41 contrôles C, les 34 tests du moteur, les sondes PSCI synthétiques EL1t et EL1h avec et sans XHC1 et le retour au shell après le test HID sous Mu.
+
 <a name="winpe-dual-entry"></a>
 
 ## 29 décembre · Premier secondaire de Windows PE sous m1n1 et Mu

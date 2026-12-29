@@ -89,7 +89,7 @@ class Stage2:
         # pages physiques dans Unicorn. Seul le dernier bloc bas sert à Mu.
         vm.mem_unmap(LOW_END-BLOCK, BLOCK)
         map_ram(vm, LOW_TAIL, BLOCK)
-        vm.mem_map(ADT_PAGE, PAGE)
+        map_ram(vm, ADT_PAGE, PAGE)
         self.map(RAM, RAM, END-RAM)
         self.map(LOW, BACKING, LENGTH)
         for start, length in [(UART, PAGE), (0x300000000, PAGE), (PCI, 0x100000),

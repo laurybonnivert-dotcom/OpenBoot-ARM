@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Maintien des deux CPU dans Windows PE
+
+Le [mode `--dual`](TESTS.md#winpe-dual-run) répartit le temps entre deux moteurs après le retour de PSCI. Le banc partage les fenêtres mémoire et le contrôleur XHC1, invalide les traductions locales à chaque tour et cède la main pendant un WFI. Le profil m1n1 dédié accepte la configuration du SPI USB depuis un secondaire en ligne et conserve la livraison sur le primaire. Windows PE a répondu à `ver`, `cd` et `echo test 6040` avec deux CPU actifs. Les 107 tests Python et 41 contrôles C passent.
+
 ## 29 décembre · Premier démarrage secondaire demandé par Windows PE
 
 Le [profil `--dual-entry`](TESTS.md#winpe-dual-entry) active deux GICC en RAM et partage la mémoire entre deux moteurs ARM64. Il vérifie l’entrée du CPU 1 et la reprise du CPU 0 dans le mode initial. La sonde sans média couvre EL1t et EL1h et relit le calcul du secondaire.

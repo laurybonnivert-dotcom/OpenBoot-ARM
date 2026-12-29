@@ -2,19 +2,25 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
+**29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-dual-run) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-## 29 décembre · Windows PE lance un deuxième processeur en émulation
+## 29 décembre · Windows PE répond au clavier USB avec deux CPU émulés
 
-**Windows PE ARM64 a demandé le démarrage du CPU 1 dans `KeStartAllProcessors`.** m1n1 a accepté `CPU_ON`. Le second moteur a exécuté les huit premières instructions à l’adresse fournie par Windows. Le CPU 0 a repris à l’instruction suivant l’appel, avec un résultat nul.
+**Les deux CPU sont restés actifs jusqu’à l’invite et pendant trois commandes.** Avec m1n1, Mu 42 bits et le WIM ARM64 d’origine, Windows a lancé le CPU 1 par PSCI. L’invite est apparue après `wpeinit`, 23 min 43 s après l’entrée dans le noyau. Le banc a vérifié chaque ligne avant Entrée, chaque réponse et le retour de l’invite.
 
-Ce [test à deux moteurs](TESTS.md#winpe-dual-entry) s’arrête à cette reprise. Les moteurs avancent par étapes. Le retour de `KeStartAllProcessors`, les interruptions du secondaire et l’invite à deux CPU restent à vérifier. Le clavier ci-dessous utilise encore un seul CPU.
+| Commande au clavier USB émulé | Réponse à l’écran |
+|---|---|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
+| `cd` | `X:\Windows\System32` |
+| `echo test 6040` | `test 6040` |
 
-[Reproduire le test](BUILD.md#winpe-nt-build) · [Détails et limites](audit/winpe-nt.md)
+Les [mesures de cet essai](TESTS.md#winpe-dual-run) couvrent 44 rapports clavier et 83 interruptions USB. Les deux moteurs partagent la RAM invitée et avancent à tour de rôle sur un fil hôte. La saisie guidée avec correction reste à reproduire sur deux CPU. Aucun démarrage physique sur M4 Pro.
+
+[Reproduire le test](BUILD.md#winpe-pair) · [Détails et limites](audit/winpe-nt.md)
 
 ## 29 décembre · Clavier USB interactif sous m1n1 et Mu
 
-Sur le WIM d’origine, le [mode interactif](BUILD.md#mu-hid) permet de choisir jusqu’à six commandes dans une même session. Cinq commandes ont rendu la main, dont une après correction avec Retour arrière. Le terminal propose `cd`, `ver`, `dir /b cmd.exe` et `echo test 6040`. La commande locale `:corriger` saisit `vev`, efface le dernier caractère et complète `ver`. Le test compare les pixels avant Entrée puis contrôle chaque réponse et le retour de l’invite.
+Sur un seul CPU avec le WIM d’origine, le [mode interactif](BUILD.md#mu-hid) permet de choisir jusqu’à six commandes dans une même session. Cinq commandes ont rendu la main, dont une après correction avec Retour arrière. Le terminal propose `cd`, `ver`, `dir /b cmd.exe` et `echo test 6040`. La commande locale `:corriger` saisit `vev`, efface le dernier caractère et complète `ver`. Le test compare les pixels avant Entrée puis contrôle chaque réponse et le retour de l’invite.
 
 [Résultats USB](TESTS.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 
@@ -131,7 +137,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage complet de WinPE sur plusieurs cœurs, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Au-delà de deux CPU, le démarrage de WinPE reste à vérifier. Windows 11 complet et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
@@ -149,7 +155,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite retrouvée après wpeinit](TESTS.md#winpe-nt) sur un seul CPU émulé. [Essais avec XHC1](TESTS.md#mu-hid) sur un profil distinct. |
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite et trois commandes USB à deux CPU](TESTS.md#winpe-dual-run). [Saisie guidée](TESTS.md#mu-hid) sur un CPU. |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
@@ -177,7 +183,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Validé sur un cœur émulé | Invite WinPE ARM64 sur disque virtuel, seize commandes vérifiées dans la même session. |
+| 0.6 | Validé en émulation | Invite WinPE ARM64, seize commandes sur un CPU et trois commandes USB sur deux CPU. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -187,7 +193,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Deux CPU sous WinPE](audit/winpe-nt.md) | Le CPU 1 entre dans le code invité. Le CPU 0 reprend après le SMC. | Suivre la mise en place des tables du secondaire et sa première interruption, puis vérifier le retour de `KeStartAllProcessors`. |
+| [Deux CPU sous WinPE](audit/winpe-nt.md) | Un seul démarrage complet vérifié à deux CPU. | Répéter la saisie en mode guidé, tester Retour arrière et une pause prolongée. |
 | [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Tester des sorties de plusieurs écrans dans la [console invitée](audit/winpe-nt.md) et les attentes prolongées sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
