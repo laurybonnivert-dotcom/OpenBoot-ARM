@@ -4,11 +4,19 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-## 29 décembre · Clavier USB sous m1n1 et Mu
+## 29 décembre · Trois commandes Windows PE au clavier USB sous m1n1 et Mu
 
 **Mu détecte le clavier virtuel, lit ses descripteurs USB et HID et reçoit la touche V puis son relâchement.** Une application UEFI vérifie les deux rapports de huit octets et le retour au shell.
 
-**Premières commandes dans Windows PE avec le clavier USB de m1n1/Mu.** Le profil expérimental `--usb` conserve le WIM d’origine et active XHC1. Dans une même session, `ver` a affiché la version 10.0.26100.1 et `cd` a renvoyé `X:\Windows\System32`. L’essai a bloqué Entrée sur la troisième ligne à cause de caractères répétés.
+**Windows PE ARM64 a exécuté trois commandes dans la même session avec le WIM d’origine.** Le profil `--usb` passe par XHC1, m1n1 et Mu. Le banc a vérifié à l’écran chaque ligne avant Entrée, chaque réponse et le retour de l’invite.
+
+| Commande | Réponse observée |
+|---|---|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
+| `cd` | `X:\Windows\System32` |
+| `echo test 6040` | `test 6040` |
+
+Les 44 rapports clavier ont été reçus dans l’ordre et les 93 interruptions USB acquittées. Ce scénario automatique utilise un seul CPU émulé. La prochaine étape est la saisie interactive par ce même chemin USB. Aucun essai physique sur Mac.
 
 [Résultats USB](TESTS.md#mu-hid) · [Reproduire les essais](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 
@@ -176,6 +184,8 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | [Journal des traductions](audit/mu-stage2.md) | Le champ `pa` conserve les bits d’attributs `0x7fc`. La traduction exécutée par le processeur émulé est correcte. | Vérifier les lecteurs du journal pour qu’ils distinguent l’adresse physique des attributs. |
 
 ## Prochaines étapes techniques
+
+Pour [Windows PE](audit/mu-hid.md), étendre le clavier virtuel à la saisie interactive, vérifier Retour arrière et les touches maintenues, puis tester le réveil du port avec des lectures en attente.
 
 1. **Tester les pannes pendant la charge.** Injecter la panne au moment où la sonde publie un lot, puis après la validation finale de la pile. Vérifier comment isoler un propriétaire qui a déjà commencé à modifier des données partagées. Vérifier la reprise après plusieurs gels, puis le retour après la fin de la sonde. Déclencher les SMC concurrents depuis la sonde EFI pendant la charge et vérifier les délais avec un minuteur indépendant côté invité.
 2. **Étendre le test mémoire.** Isoler la cause de [l’expiration au 14ᵉ changement](TESTS.md#ipi-icc) et mesurer les délais avec un compteur indépendant. Tester sous Mu avec la MMU active et traiter la panne du coordinateur.

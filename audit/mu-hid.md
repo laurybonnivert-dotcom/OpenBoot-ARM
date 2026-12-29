@@ -28,6 +28,10 @@ Les deux premières réponses ont été reconnues dans le framebuffer. Sur la tr
 
 Le scénario suivant conserve la même image et les mêmes empreintes de glyphes. Le délai entre deux frappes porte désormais sur la frappe suivante. Le rapport nul peut partir dès que l’événement précédent a été consommé, au lieu de dépendre d’une attente de 120 ms côté hôte. Le test unitaire contrôle cette distinction avec un événement en attente, puis libéré. Un autre test parcourt deux fois la fin de la file d’événements avec 44 rapports. Le profil USB dispose du même budget de 1 500 s que le profil de console.
 
+## Résultat après correction
+
+La révision `995e16e` a terminé le [test complet](../TESTS.md#mu-hid) avec le code 0 à travers le contrôleur XHC1. Après les 49 interruptions d’initialisation, 44 rapports ont été transmis et 44 interruptions supplémentaires acquittées. Les 22 appuis sont chacun suivis d’un rapport nul. Le dernier retour à l’invite a été vérifié avec l’historique des trois commandes, y compris les espaces et les chiffres de `echo test 6040`. La réponse était `test 6040`. Le premier test et le second ont utilisé le même WIM, dont l’empreinte est contrôlée par le chargeur.
+
 ## Limites
 
 Le périphérique émulé ne modélise qu’un clavier pleine vitesse et un seul emplacement xHCI. La mise en veille du lien et le réveil distant ne sont pas reproduits. L’application UEFI et Windows utilisent deux démarrages séparés. Le profil Windows active uniquement le CPU 0 et vérifie trois commandes fixes sur une image en anglais. Aucun accès aux touches, aux ports USB ou au disque de démarrage physiques.

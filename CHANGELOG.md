@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Trois commandes Windows PE via XHC1
+
+Le [scénario USB](TESTS.md#mu-hid) a terminé avec le code 0 sur l’image d’origine. Après les deux premières réponses, `echo test 6040` a affiché `test 6040` puis rendu la main. Les 44 rapports de touches sont conformes. Les 26 tests du moteur WinPE et le retour de la sonde UEFI au shell ont également réussi.
+
 ## 29 décembre · Premières réponses au clavier USB sous Mu
 
 Validation visuelle de `ver` et `cd` dans le même Windows PE avec le WIM d’origine. Après les répétitions de caractères de la troisième ligne, modification du délai de relâchement et ajout des régressions sur la file de rapports et la temporisation. Les 73 tests Python hors média et 41 vérifications en C passent.
