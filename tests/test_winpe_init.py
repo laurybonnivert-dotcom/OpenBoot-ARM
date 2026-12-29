@@ -15,7 +15,7 @@ import threading
 import time
 
 import test_mu_efi as e
-from mu_boot import DISK, END, arm, require, save_frame, uni
+from mu_boot import DISK, END, arm, map_ram, require, save_frame, uni
 from mu_console import PC, PS
 from mu_handoff import HOST
 from mu_start import X0
@@ -73,13 +73,18 @@ def without_xhc1(data):
 
 
 def single_cpu(data):
+    return enabled_cpus(data, 1)
+
+
+def enabled_cpus(data, count):
+    require(count in (1, 2), 'nombre de moteurs non pris en charge')
     require(len(data) == 1064 and data[:4] == b'APIC' and sum(data) % 256 == 0, 'MADT')
     madt = bytearray(data)
     for i in range(12):
         start = 44+80*i
         require(madt[start:start+2] == bytes((11, 80)) and
                 struct.unpack_from('<III', madt, start+4) == (i, i, 1), 'GICC inattendu')
-        if i:
+        if i >= count:
             madt[start+12] = 0
     return checksum(madt)
 
@@ -148,6 +153,7 @@ class Kernel(e.Loader):
                                     0x211f4, 0x211fc, 0x21328, 0x21330)
     running = False
     all_described = False
+    engines = 1
     usb = False
 
     def timer_pending(self):
@@ -195,8 +201,7 @@ class Kernel(e.Loader):
     def configure_acpi(self, rsdp, expected):
         if self.all_described:
             return expected
-        # Le banc NT n'exécute qu'un moteur. Maintenir les 12 emplacements
-        # décrits par Mu, en déclarant indisponibles les 11 secondaires.
+        # Conserver les douze emplacements, n’activer que les moteurs présents.
         vm = self.vm
         xsdt = e.pointer(vm, rsdp+24)
         size = int.from_bytes(vm.mem_read(xsdt+4, 4), 'little')
@@ -206,7 +211,7 @@ class Kernel(e.Loader):
         require(len(targets) == 1, 'MADT absente ou répétée')
         data = expected[b'APIC']
         require(vm.mem_read(targets[0], len(data)) == data, 'MADT initiale')
-        single = single_cpu(data)
+        active = enabled_cpus(data, self.engines)
         fadts = [a for a in addresses if vm.mem_read(a, 4) == b'FACP']
         require(len(fadts) == 1, 'FADT absente ou répétée')
         dsdt = e.pointer(vm, fadts[0]+140)
@@ -219,9 +224,9 @@ class Kernel(e.Loader):
             adjusted = without_xhc1(original)
             vm.mem_write(dsdt, adjusted)
             print('DSDT en RAM émulée, XHC1 absent', flush=True)
-        vm.mem_write(targets[0], single)
-        print('MADT en RAM émulée, seul le CPU 0 est activé', flush=True)
-        return {**expected, b'APIC': single, b'DSDT': adjusted}
+        vm.mem_write(targets[0], active)
+        print('MADT en RAM émulée, CPU actifs', list(range(self.engines)), flush=True)
+        return {**expected, b'APIC': active, b'DSDT': adjusted}
 
     def build(self):
         require(os.environ.get('OB_UC_WINPE') == '1', 'moteur WinPE requis')
@@ -230,7 +235,7 @@ class Kernel(e.Loader):
         # Compléter la banque haute après le disque en RAM, sans alias bas.
         last = next(b for a, b, _ in vm.mem_regions() if a == DISK)
         require(e.BACKING >= END and last+1 < END-0x10000000, 'chevauchement RAM')
-        vm.mem_map(last+1, END-0x10000000-(last+1))
+        map_ram(vm, last+1, END-0x10000000-(last+1))
         print('RAM haute du banc en Mio', (END-e.RAM) >> 20, flush=True)
         # Le modèle MAX annonce SVE. Suivre son PFR0 sans modifier celui de Windows.
         if vm.cpr_read(3, 0, 0, 4, 0) >> 32 & 15:
@@ -379,7 +384,7 @@ class Kernel(e.Loader):
                 return
             pages.append(pc-base)
             print('Retour de MiZeroPhysicalPage', flush=True)
-            if not (observe_drivers or phase1):
+            if not (observe_drivers or phase1 or self.engines == 2):
                 cpu.emu_stop()
 
         def zero(cpu, pc, size, user):
@@ -581,6 +586,10 @@ class Kernel(e.Loader):
             require(self.mmio[ITS+0x100+8*i, False, 8], f'GITS_BASER{i} absent')
         require(any(v == 5 for p, v in self.timers) and self.eoir[18], 'PPI 18 non acquittée')
         require(clock and len(pages) >= 2, 'initialisation mémoire non observée')
+        if self.engines == 2:
+            require(progress[:2] == ['Phase1Initialization', 'KeStartAllProcessors'] and
+                    self.smc[0xc4000003] == 1 and not self.smc[0x84000003],
+                    'démarrage du secondaire non observé')
         if phase1 or drivers or storage or user_mode:
             require(self.eoir[18] > 3, 'réarmement de CNTV interrompu')
             required = ['Phase1Initialization', 'KeStartAllProcessors',
@@ -641,6 +650,8 @@ def main():
                       help='contrôler le stockage, les pilotes système et le premier SVC après smss.exe')
     mode.add_argument('--continue', dest='extended', action='store_true',
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
+    mode.add_argument('--dual-entry', action='store_true',
+                      help='deux moteurs, vérifier la première entrée secondaire de Windows PE')
     mode.add_argument('--usb-interactive', action='store_true',
                       help='choisir jusqu’à six commandes par USB sur le WIM original')
     mode.add_argument('--usb', action='store_true', help='clavier USB sur le WIM original')
@@ -652,6 +663,8 @@ def main():
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
+    if options.dual_entry and options.all_cpus:
+        parser.error('choisir deux moteurs ou le témoin à douze CPU déclarés')
     if options.usb_interactive:
         options.usb = True
     if options.usb:
@@ -681,6 +694,11 @@ def main():
 
 def run_test(options, stop):
     loader = Kernel
+    shared = None
+    if options.dual_entry:
+        from winpe_smp import Memory, with_secondary
+        loader = with_secondary(Kernel, Path(sys.argv[1]))
+        shared = Memory()
     if options.usb:
         from winpe_usb import with_usb
         loader = with_usb(Kernel, options.usb_interactive)
@@ -690,11 +708,11 @@ def run_test(options, stop):
             stop.vm = self.vm
             super().build()
 
-    console = e.run(options.media, kernel=True, loader=Monitored, keys=options.keys,
+    console = e.run(options.media, kernel=True, loader=Monitored, shared=shared, keys=options.keys,
                     interactive=options.interactive)
     if stop.requested:
         return
-    seconds = 130 if options.drivers else 90 if options.phase1 else 45
+    seconds = 130 if options.drivers else 90 if options.phase1 or options.dual_entry else 45
     if options.storage:
         seconds = 160
     if options.extended or options.user_mode:

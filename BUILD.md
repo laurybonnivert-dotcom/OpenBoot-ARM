@@ -545,16 +545,27 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_M
     (cd "$nt/m1n1_windows/build" && shasum -a 256 -c "$manifest")
     export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
     python3 -B tests/test_winpe_vectors.py "$nt" -v
+    python3 -B tests/test_winpe_secondary.py "$nt" "$fd42"
     python3 -B tests/test_winpe_irq.py "$media" "$nt" "$mu" "$fd42" "$acpi"
     python3 -B tests/test_winpe_init.py "$media" "$nt" "$mu" "$fd42" "$acpi"
 )
 ~~~
 
-Pour `--usb`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
+La sonde `test_winpe_secondary.py` peut aussi être lancée seule sans média Windows. Elle utilise le profil NT de m1n1, le FD 42 bits et un programme synthétique en RAM. Avec le média d’origine, lancer dans le même environnement la commande suivante pour observer le premier démarrage secondaire de Windows.
+
+~~~sh
+OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1 \
+    python3 -B -u tests/test_winpe_init.py --dual-entry "$media" "$nt" "$mu" "$fd42" "$acpi"
+~~~
+
+Cette sonde s’arrête au retour de l’appel PSCI sur le primaire. XHC1 est désactivé dans la DSDT en mémoire. Utiliser séparément le profil USB pour tester le clavier. L’option `--all-cpus` reste un témoin à un seul moteur.
+
+Pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
 
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
 | Aucune | Première page remise à zéro après initialisation de l’horloge | 45 s |
+| `--dual-entry` | Deux moteurs, entrée en EL1 du CPU 1 puis retour de `CPU_ON` au CPU 0 | 90 s |
 | `--phase1` | Retour de `KeStartAllProcessors` sans PSCI `CPU_ON`, puis entrée dans `IoInitSystem` | 90 s |
 | `--drivers` | Dix codes nuls de `IopInitializeBuiltinDriver` | 130 s |
 | `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |

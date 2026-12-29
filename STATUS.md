@@ -1,5 +1,7 @@
 # OpenBoot ARM · 29 décembre 2026
 
+**Windows PE, deux moteurs.** Le [premier appel CPU_ON](TESTS.md#winpe-dual-entry) de Windows PE a démarré le CPU 1 en EL1h. Le CPU 0 a retrouvé son mode d’origine et la bonne adresse avec X0 nul. Le test s’arrête après huit instructions du secondaire. Le clavier et la console ont été testés séparément sur un seul CPU.
+
 **Clavier HID sous Mu.** Sur le [banc combiné](TESTS.md#mu-hid), l’application UEFI a lu les descripteurs puis les rapports d’appui et de relâchement de V. Windows PE a lu le descripteur de rapport, demandé des lectures et piloté les voyants. Après correction du relâchement des touches, les trois commandes `ver`, `cd` et `echo test 6040` ont rendu la main via XHC1 avec le WIM d’origine. Les 44 rapports et les 93 interruptions ont été vérifiés. Scénario automatique monocœur. Le mode `--usb-interactive` a ensuite vérifié cinq réponses, dont une après correction avec Retour arrière. Le choix reste limité à quatre commandes connues sur le média anglais.
 
 **Contrôleur xHCI sous Mu.** Le [banc 42 bits](TESTS.md#mu-xhci) a validé la première commande No-Op, son événement en mémoire et la route de niveau 857 dans m1n1. Les trois démarrages du profil USB et les trois témoins GICv3 sur le SPI 89 reviennent au shell. Ce premier essai se limitait à une commande sans périphérique.
@@ -16,7 +18,7 @@
 
 **Windows PE en mode utilisateur.** Le [banc monocœur](TESTS.md#winpe-nt) a observé un retour nul des trois routines d’initialisation des pilotes et des E/S. Sur 71 appels au chargement intégré, 70 ont renvoyé zéro. Le refus de `sacdrv` n’a pas interrompu la séquence. À 620 secondes, la fenêtre de commande affichait `X:\Windows\System32>wpeinit`. Pic résident de 2 951 Mio. Le contrôleur XHC1 est absent du profil. Le test d’interruption PPI 17 a retrouvé la valeur complète de HCR_EL2 après acquittement par Mu.
 
-**Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). Le démarrage multicœur de Windows et le matériel restent à vérifier.
+**Windows PE ARM64 en émulation sur un CPU.** Mu recompilé pour le plan 42 bits valide sa MADT active. Le disque GPT permet de passer de `BOOTAA64.EFI` à `winload.efi`. Après `ExitBootServices`, le banc reconnaît [l’entrée du noyau](TESTS.md#winpe). La console multicœur de Windows et le matériel restent à vérifier.
 
 **PSCI et GICv3 sous charge en émulation.** Les [deux essais combinés](TESTS.md#psci-gic) ont rejoint le shell. Sur 60,43 secondes, les 12 calculs progressent à chacun des 60 relevés. Les CPU 1 et 2 envoient simultanément les SGI 5 et 7 au CPU 11. Le CPU 3 effectue 45 écritures GICR distantes. La cible reçoit les 60 SGI attendues et son minuteur reste actif.
 

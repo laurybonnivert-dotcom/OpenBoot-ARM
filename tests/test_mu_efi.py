@@ -9,7 +9,7 @@ import sys
 import test_psci_gic as smp
 import test_hv_icc as icc
 import test_hv_timer as timer
-from mu_boot import FB, RAM, RAM_BOOT_SIZE, UART, arm, require, uni
+from mu_boot import FB, RAM, RAM_BOOT_SIZE, UART, arm, map_ram, require, uni
 from mu_console import PC, PS, PROMPT
 from mu_handoff import HOST, main
 from mu_media import BOOT, WIM, entry_point, esp, fat32, winpe
@@ -39,10 +39,10 @@ class Loader(smp.Platform):
         self.isar_reads = 0
         super().build()
         # La fenêtre basse accueille BOOTAA64, puis les images de Windows PE.
-        self.vm.mem_map(BACKING, LOW_TAIL-BACKING)
+        map_ram(self.vm, BACKING, LOW_TAIL-BACKING)
         # Compléter la banque que platform_vm alloue partiellement avant la vidéo.
         start = RAM+RAM_BOOT_SIZE
-        self.vm.mem_map(start, FB-start)
+        map_ram(self.vm, start, FB-start)
 
 
 class Trace:
@@ -221,7 +221,7 @@ def kernel_entry(console):
     require(stages == ['winload', 'exit', 'ntoskrnl'], f'transfert incomplet {stages}')
 
 
-def run(folder, flat=False, kernel=False, loader=Loader, *, keys=False, interactive=False):
+def run(folder, flat=False, kernel=False, loader=Loader, *, keys=False, interactive=False, shared=None):
     files = winpe(folder)
     if kernel or flat:
         require(hashlib.sha256(files[WIM]).hexdigest() == WIM_HASH, 'WIM hors profil épinglé')
@@ -237,7 +237,7 @@ def run(folder, flat=False, kernel=False, loader=Loader, *, keys=False, interact
         files.clear()
         return disk if flat else esp(disk)
 
-    console = main(stage2=loader, media_factory=media,
+    console = main(stage2=loader, media_factory=media, shared=shared,
                    console_factory=lambda stage, ref, image: Trace(stage, boot, flat))
     if kernel:
         kernel_entry(console)

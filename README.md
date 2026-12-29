@@ -4,9 +4,17 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## 29 décembre · Windows PE lance un deuxième processeur en émulation
+
+**Windows PE ARM64 a demandé le démarrage du CPU 1 dans `KeStartAllProcessors`.** m1n1 a accepté `CPU_ON`. Le second moteur a exécuté les huit premières instructions à l’adresse fournie par Windows. Le CPU 0 a repris à l’instruction suivant l’appel, avec un résultat nul.
+
+Ce [test à deux moteurs](TESTS.md#winpe-dual-entry) s’arrête à cette reprise. Les moteurs avancent par étapes. Le retour de `KeStartAllProcessors`, les interruptions du secondaire et l’invite à deux CPU restent à vérifier. Le clavier ci-dessous utilise encore un seul CPU.
+
+[Reproduire le test](BUILD.md#winpe-nt-build) · [Détails et limites](audit/winpe-nt.md)
+
 ## 29 décembre · Clavier USB interactif sous m1n1 et Mu
 
-Sur le WIM d’origine, le [mode interactif](BUILD.md#mu-hid) permet de choisir jusqu’à six commandes dans une même session. Le terminal propose `cd`, `ver`, `dir /b cmd.exe` et `echo test 6040`. La commande locale `:corriger` saisit `vev`, efface le dernier caractère et complète `ver`. Le test compare les pixels avant Entrée puis contrôle chaque réponse et le retour de l’invite.
+Sur le WIM d’origine, le [mode interactif](BUILD.md#mu-hid) permet de choisir jusqu’à six commandes dans une même session. Cinq commandes ont rendu la main, dont une après correction avec Retour arrière. Le terminal propose `cd`, `ver`, `dir /b cmd.exe` et `echo test 6040`. La commande locale `:corriger` saisit `vev`, efface le dernier caractère et complète `ver`. Le test compare les pixels avant Entrée puis contrôle chaque réponse et le retour de l’invite.
 
 [Résultats USB](TESTS.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 
@@ -123,7 +131,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage multicœur de WinPE, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage complet de WinPE sur plusieurs cœurs, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
@@ -179,6 +187,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
+| [Deux CPU sous WinPE](audit/winpe-nt.md) | Le CPU 1 entre dans le code invité. Le CPU 0 reprend après le SMC. | Suivre la mise en place des tables du secondaire et sa première interruption, puis vérifier le retour de `KeStartAllProcessors`. |
 | [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Tester des sorties de plusieurs écrans dans la [console invitée](audit/winpe-nt.md) et les attentes prolongées sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |

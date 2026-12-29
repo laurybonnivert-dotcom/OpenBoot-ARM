@@ -88,7 +88,7 @@ class Stage2:
         # Plan de RAM du profil assisté. Les zones inutilisées restent sans
         # pages physiques dans Unicorn. Seul le dernier bloc bas sert à Mu.
         vm.mem_unmap(LOW_END-BLOCK, BLOCK)
-        vm.mem_map(LOW_TAIL, BLOCK)
+        map_ram(vm, LOW_TAIL, BLOCK)
         vm.mem_map(ADT_PAGE, PAGE)
         self.map(RAM, RAM, END-RAM)
         self.map(LOW, BACKING, LENGTH)
