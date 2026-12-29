@@ -6,9 +6,10 @@
 
 [Procédure](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 
-- **Hors média** — 72 tests Python et 41 vérifications en C réussis via `sh scripts/test.sh`, dont 11 tests du modèle de clavier.
+- **Hors média** — 73 tests Python et 41 vérifications en C réussis via `sh scripts/test.sh`, dont 12 tests du modèle de clavier.
 - **Application UEFI** — Port 1, Enable Slot, Address Device, descripteur de périphérique (18 octets), configuration (9 puis 34 octets), HID (9 octets) et rapport (63 octets). Après SET_CONFIGURATION et SET_PROTOCOL, les deux lectures de 8 octets sur 0x81 ont renvoyé l’usage 0x19 puis zéro. Une interruption 857 acquittée, retour au shell.
 - **Windows PE ARM64, clavier présent au démarrage** — Avec le WIM original, le noyau a lu le périphérique et la configuration contenant le descripteur HID. Les requêtes optionnelles de chaîne 0xEE et de qualificateur ont reçu STALL. Le pilote a désactivé l’emplacement, puis demandé à le réactiver. Arrêt volontaire du test après `smss.exe`, sans appel système EL0 observé. Onze acquittements du SPI 857, aucun rapport clavier.
+- **Premier essai de saisie après correction de l’AIC et de BSR** — Le [journal de diagnostic](audit/mu-hid.md) distingue les deux réponses vérifiées de la troisième ligne mal saisie. À l’expiration du délai de 1 300 s, 42 rapports transmis et 91 interruptions acquittées. La troisième commande n’a pas été exécutée.
 
 <a name="mu-xhci"></a>
 

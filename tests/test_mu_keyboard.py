@@ -202,6 +202,36 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.consume(2, 32), 0x2220)
         self.assertEqual(self.mem_read(0x2800, 8), bytes(8))
 
+    def test_input_across_event_ring_wraps(self):
+        # Rejouer les 22 appuis et relâchements des trois commandes.
+        self.consume(0, 34)
+        self.hc.out = 0x2000
+        self.hc.ep[3] = k.Ring(self, 0x2201)
+        self.hc.device.config = 1
+        keys = [25, 8, 21, 40, 6, 7, 40, 8, 6, 11, 18, 44, 23, 8, 22, 23,
+                44, 35, 39, 33, 39, 40]
+        for i, key in enumerate(keys):
+            self.hc.device.queue(key)
+            for j, expected in enumerate([key, 0]):
+                n = 2*i+j
+                trb = 0x2200 + 32*n
+                self.put(trb, 0x3000, 8, 1 << 10 | 17)
+                self.put(trb+16, 0x9000+n, 0, 7 << 10 | 33)
+                self.write(x.DOORBELL+4, 3)
+                self.assertEqual(self.hc.used, 1)
+                self.assertEqual(self.mem_read(0x3000, 8), bytes([0, 0, expected])+bytes(5))
+                event = (n+1) % 16
+                addr, status, flags = k.TRB.unpack(self.mem_read(0x800+16*event, 16))
+                cycle = 1 ^ (((n+1)//16) & 1)
+                self.assertEqual((addr, status, flags),
+                                 (0x9000+n, 1 << 24 | 8, 1 << 24 | 3 << 16 | 32 << 10 | 4 | cycle))
+                self.write(x.STS, 8)
+                self.write(x.IMAN, 3)
+                self.write(x.ERDP, 0x808+16*((event+1) % 16))
+        self.assertEqual(self.transitions, [True, False]*45)
+        self.assertEqual(self.hc.device.current, bytes(8))
+        self.assertFalse(self.hc.used)
+
     def test_link_cycle(self):
         self.put(0x1800, 0x1810, 0, 6 << 10 | 3)
         self.put(0x1810, 0x2800, 8, 1 << 10)

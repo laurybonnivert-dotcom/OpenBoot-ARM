@@ -502,7 +502,7 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
 )
 ~~~
 
-`--usb` conserve le WIM original et la DSDT native. L’essai utilise le primaire émulé et le clavier virtuel, sans clavier hôte. Le clavier est présent dès le démarrage du contrôleur. Le test attend deux observations de l’invite avant toute frappe. Le succès exige les trois commandes, leurs réponses et le retour de l’invite. Un simple chargement du pilote ne suffit pas. Le marqueur `STOP` et les limites du banc NT restent actifs. [Détails et limites](audit/mu-hid.md).
+`--usb` conserve le WIM original et la DSDT native. L’essai utilise le primaire émulé et le clavier virtuel, sans clavier hôte. Le clavier est présent dès le démarrage du contrôleur. Le test attend deux observations de l’invite avant toute frappe. Le succès exige les trois commandes, leurs réponses et le retour de l’invite. Un simple chargement du pilote ne suffit pas. Le marqueur `STOP` et la limite résidente de 4 Gio restent actifs. Le banc laisse 1 500 s au noyau et au scénario de frappe. [Détails et limites](audit/mu-hid.md).
 
 <a name="winpe-nt-build"></a>
 
@@ -535,7 +535,7 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 OB_RV_M
 )
 ~~~
 
-Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
+Pour `--usb`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
 
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
@@ -545,6 +545,7 @@ Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option a
 | `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
 | `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
+| `--usb` | [WIM original avec XHC1](#mu-hid), trois commandes au clavier USB émulé, réponses et retour à l’invite. | 1 500 s |
 | `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
 | `--interactive` | Une à seize lignes dans la même console, vérification de chaque réponse. | 1 500 s |
 

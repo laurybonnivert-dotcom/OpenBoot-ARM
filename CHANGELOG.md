@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Premières réponses au clavier USB sous Mu
+
+Validation visuelle de `ver` et `cd` dans le même Windows PE avec le WIM d’origine. Après les répétitions de caractères de la troisième ligne, modification du délai de relâchement et ajout des régressions sur la file de rapports et la temporisation. Les 73 tests Python hors média et 41 vérifications en C passent.
+
 ## 29 décembre · Clavier HID sur le profil USB de Mu
 
 Ajout du clavier USB virtuel, des files EP0 et interrupt IN, de la sonde UEFI et du profil WinPE monocœur `--usb` avec XHC1 et le SPI 857. Le test vérifie les touches et les réponses dans le framebuffer de la VM sans modifier le WIM. [État des validations](TESTS.md#mu-hid).

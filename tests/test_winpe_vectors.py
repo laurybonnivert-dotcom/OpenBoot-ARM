@@ -76,6 +76,32 @@ class USBTransport(unittest.TestCase):
                 Commands().step(1, hc, None)
             self.assertFalse(hc.device.pending)
 
+    def test_release_does_not_wait_for_next_character(self):
+        from winpe_usb import Commands, Keyboard
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.descriptors = {1, 2, 34}
+        hc.device.config = 1
+        hc.ep[3] = None
+
+        def drain():
+            hc.device.delivered.append(hc.device.pending.popleft()[2])
+
+        hc.poll = drain
+        session = Commands()
+        session.chars = 've'
+        session.step(0, hc, None)
+        hc.used = 1
+        session.step(.001, hc, None)
+        self.assertEqual(hc.device.delivered, [25])
+        hc.used = 0
+        session.step(.002, hc, None)
+        self.assertEqual(hc.device.delivered, [25, 0])
+        session.step(.12, hc, None)
+        self.assertEqual(hc.device.delivered, [25, 0])
+        session.step(.21, hc, None)
+        session.step(.22, hc, None)
+        self.assertEqual(hc.device.delivered, [25, 0, 8, 0])
+
     def test_require_visible_input_before_enter(self):
         from unittest.mock import patch
         from winpe_usb import Commands, Keyboard

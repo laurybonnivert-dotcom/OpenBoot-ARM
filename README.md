@@ -8,7 +8,7 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **Mu détecte le clavier virtuel, lit ses descripteurs USB et HID et reçoit la touche V puis son relâchement.** Une application UEFI vérifie les deux rapports de huit octets et le retour au shell.
 
-Le profil expérimental `--usb` démarre Windows PE avec XHC1 actif et le WIM d’origine. Le pilote Windows a demandé les descripteurs du périphérique et de sa configuration.
+**Premières commandes dans Windows PE avec le clavier USB de m1n1/Mu.** Le profil expérimental `--usb` conserve le WIM d’origine et active XHC1. Dans une même session, `ver` a affiché la version 10.0.26100.1 et `cd` a renvoyé `X:\Windows\System32`. L’essai a bloqué Entrée sur la troisième ligne à cause de caractères répétés.
 
 [Résultats USB](TESTS.md#mu-hid) · [Reproduire les essais](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 

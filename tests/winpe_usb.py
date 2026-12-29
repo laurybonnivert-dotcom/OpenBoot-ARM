@@ -55,17 +55,20 @@ class Commands:
         self.expected = []
 
     def step(self, now, controller, vm):
-        if now < self.next:
-            return False
-        self.next = now+.12
         dev = controller.device
+        # Espacer les frappes, jamais le relâchement. Une attente hôte peut
+        # dépasser le délai de répétition de Windows après un WFI.
+        if not dev.pending and now < self.next:
+            return False
         require(dev.config and {1, 2, 34} <= dev.descriptors and 3 in controller.ep,
                 f'clavier USB non initialisé, descripteurs {dev.descriptors}')
-        if dev.pending:
-            controller.poll()
-            return False
         if controller.used:
             return False
+        if dev.pending:
+            controller.poll()
+            self.next = now+.18
+            return False
+        self.next = now+.18
         if self.chars:
             key = usage(self.chars[0])
             self.chars = self.chars[1:]

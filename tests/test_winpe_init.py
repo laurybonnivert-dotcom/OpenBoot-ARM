@@ -664,7 +664,7 @@ def main():
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
     if options.extended:
-        signal.alarm(215 + (KEYS_SECONDS if options.keys else CONSOLE_SECONDS))
+        signal.alarm(215 + (KEYS_SECONDS if options.keys or options.usb else CONSOLE_SECONDS))
     else:
         signal.alarm(475 if options.user_mode else 360)
     threading.Thread(target=watch_memory, daemon=True).start()
@@ -695,7 +695,7 @@ def run_test(options, stop):
         seconds = 160
     if options.extended or options.user_mode:
         seconds = CONSOLE_SECONDS if options.extended else 220
-    if options.keys:
+    if options.keys or options.usb:
         seconds = KEYS_SECONDS
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
