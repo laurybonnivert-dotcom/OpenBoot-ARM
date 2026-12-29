@@ -1,4 +1,5 @@
 """Traduction de second niveau par m1n1 sur le banc Mu, en RAM émulée."""
+import os
 import struct
 
 from mu_layout import sites
@@ -9,7 +10,10 @@ from mu_handoff import HOST, LAB, RESULT, call, main
 INIT, MAP, LEAF, TRANSLATE = sites(0x1c854, 0x1cd1c, 0x1d33c, 0x1d40c)
 PAGE, BLOCK = 0x4000, 0x2000000
 POOL, LIMIT = HOST+0x1000000, HOST+0x1400000
-LOW, BACKING, LENGTH = 0x100000, 0x8a0100000, 0x3ff00000
+LOW, LENGTH = 0x100000, 0x3ff00000
+# NT utilise aussi la RAM haute qui servait de stockage à la fenêtre basse.
+# L'isoler après la banque du guest, hors de ses IPA en identité.
+BACKING = END+LOW if os.environ.get('OB_UC_WINPE') == '1' else 0x8a0100000
 LOW_END = LOW+LENGTH
 LOW_TAIL = BACKING+LENGTH-BLOCK
 ADT_PAGE = 0x840000000  # destination synthétique distincte de l’adresse invitée
@@ -54,7 +58,9 @@ class Stage2:
         # Cortex-A57 du banc, 44 bits, niveau initial L1 et granule de 16 Kio.
         require(self.vm.cpr_read(*VTCR) == 0x4b594, 'VTCR_EL2')
         require(self.vm.cpr_read(*VTTBR) == POOL, 'VTTBR_EL2')
-        require(self.vm.cpr_read(*HCR) == (self.guest_hcr if enabled else 1 << 31), 'HCR_EL2')
+        expected = self.guest_hcr if enabled else 1 << 31
+        actual = self.vm.cpr_read(*HCR)
+        require(actual == expected, f'HCR_EL2 {actual:#x} attendu {expected:#x}')
 
     def map(self, ipa, pa, length):
         require(self.hooks and length > 0 and min(ipa, pa) >= 0 and

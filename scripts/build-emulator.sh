@@ -21,6 +21,7 @@ if [ "${1:-}" = --timer ]; then dest=cache/uc-timer; fi
 if [ "${1:-}" = --ipi ]; then dest=cache/uc-ipi; fi
 if [ "${1:-}" = --sgi ]; then dest=cache/uc-sgi; fi
 if [ "${1:-}" = --multi ]; then dest=cache/uc-multi; fi
+if [ "${1:-}" = --winpe ]; then dest=cache/uc-winpe; fi
 if [ ! -d "$dest" ]; then
     mkdir "$dest"
     tar xzf "$archive" --strip-components=1 -C "$dest"
@@ -30,11 +31,11 @@ if [ ! -d "$dest" ]; then
 fi
 grep -q 'defined(__aarch64__) && !defined(__APPLE__)' "$dest/src/qemu/util/cacheinfo.c"
 case "$dest" in
-    cache/uc-el2|cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi|cache/uc-multi)
+    cache/uc-el2|cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi|cache/uc-multi|cache/uc-winpe)
         python3 -B scripts/uc_el2.py "$dest" ;;
 esac
 case "$dest" in
-    cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi|cache/uc-multi)
+    cache/uc-irq|cache/uc-timer|cache/uc-ipi|cache/uc-sgi|cache/uc-multi|cache/uc-winpe)
         python3 -B scripts/uc_irq.py "$dest" ;;
 esac
 # The QEMU check targets Makefiles. Ninja escapes colons in volume names.
@@ -46,7 +47,7 @@ fi
 export PKG_CONFIG="$(command -v pkg-config || echo /usr/bin/false)"
 export ARCHFLAGS="-arch arm64"
 atomic=
-if [ "$dest" = cache/uc-multi ]; then
+if [ "$dest" = cache/uc-multi ] || [ "$dest" = cache/uc-winpe ]; then
     # Le backend Darwin arm64 dispose de CAS 64 bits. Sans ce drapeau
     # le chemin parallèle de STXR finit dans cpu_loop_exit_atomic.
     atomic=-DCMAKE_C_FLAGS=-DCONFIG_ATOMIC64=1

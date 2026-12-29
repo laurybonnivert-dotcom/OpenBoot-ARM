@@ -1,5 +1,44 @@
 # Journal
 
+## 29 décembre · Première commande Windows PE ARM64
+
+- Retrouver l’invite après `wpeinit` sur le média d’origine. Porter la limite du témoin à 1 300 s après un succès à 1 096,4 s.
+- Ajouter `--keys` et une sonde ARM64 sur copie temporaire. Vérifier le retour nul de `wpeinit`, l’écho de `ver`, la réponse 10.0.26100.1 et le retour à l’invite.
+- Reconnaître le curseur complet de 8 × 4 pixels de la capture. Refuser les fragments et les anciennes invites. Vérifier le témoin négatif et les deux nouvelles captures.
+- Tester l’arrêt par fichier sur une boucle AArch64. Valider 29 tests Python, 17 scénarios C, 18 tests du moteur et le contrôle de PPI 17.
+
+## 29 décembre · Détection de la dernière invite WinPE
+
+- Refuser une ligne suivie de texte et réinitialiser la comparaison au démarrage d’un nouveau programme de console.
+- Horodater les demandes de création depuis l’entrée du noyau. Signaler les programmes observés à l’arrêt.
+- Traiter Ctrl+C et le fichier STOP de la session depuis un fil de surveillance. Conserver la capture de fin du diagnostic NT.
+- Isoler dix contrôles sans Unicorn ni média Microsoft. Ajouter la relecture hors ligne d’un BMP produit par l’émulateur.
+- Vérifier les dix contrôles de console et les six du disque virtuel sur GitHub. Les seize ont réussi au commit `fb537dc`.
+
+## 24 décembre · Affichage du shell Windows PE
+
+- Suivre les demandes de création de `winpeshl.exe`, `Conhost.exe`, `cmd.exe` et `wpeinit.exe`.
+- Distinguer visuellement la commande de démarrage et le retour à une invite vide dans le framebuffer de la VM. Garder les captures locales hors Git.
+
+## 24 décembre · Mémoire, interruptions en attente et pilotes de démarrage
+
+- Limiter la banque haute du profil WinPE à 1 792 Mio et tester que la fenêtre basse reste isolée.
+- Reproduire une PPI 17 en attente au point de contrôle de HCR_EL2 et laisser Mu terminer son traitement avant la comparaison intégrale.
+- Déclarer XHC1 absent dans la DSDT émulée du profil monocœur. Contrôler les retours du stockage et de `IopInitializeBootDrivers`.
+- Acheminer le piège WFI vers m1n1 dans le moteur WinPE. Surveiller les réveils, les tentatives de création de processus et les appels système depuis EL0.
+
+## 24 décembre · Réarmement du minuteur virtuel
+
+- Séparer l’acquittement de la ligne FIQ par EL2 du masque CNTV lu par Windows dans le modèle Unicorn sans VHE. Conserver le masque explicitement posé par l’invité.
+- Vérifier les lectures et écritures AArch64 sur les deux niveaux et suivre les acquittements au-delà des trois premières interruptions. Réserver un budget d’interruptions à NT après la sortie du chargeur.
+- Corréler les appels et retours du chargement des pilotes intégrés avec le pointeur de pile. Afficher seulement le nom du service quand il est lisible.
+
+## 24 décembre · Premières exceptions Windows PE sur le primaire émulé
+
+- Isoler le moteur WinPE. Livrer les exceptions synchrones à EL1 et les défauts de traduction du vGIC à m1n1. Séparer la RAM basse de la RAM haute dans ce profil.
+- Ajouter la découverte du GICv3, les priorités par octet et CNTV sur la PPI 18. Conserver CNTP sur la PPI 17 et rétablir le calcul du décalage du compteur de cycles dans le moteur.
+- Contrôler les retours du distributeur, de l’horloge et de la mise à zéro. Déclarer un seul CPU actif dans la MADT en RAM, garder le témoin à douze CPU et suivre la phase 1 jusqu’au début du chargement des pilotes. [Diagnostic et limites](audit/winpe-nt.md).
+
 ## 24 décembre · Mu 42 bits et disque virtuel Windows PE ARM64
 
 - Compiler Mu avec les adresses du vGIC et de la MADT intégrées. Contrôler le FD chargé avant l’entrée de Mu et conserver le témoin UART précédent.

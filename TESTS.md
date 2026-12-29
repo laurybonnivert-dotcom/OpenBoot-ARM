@@ -1,5 +1,52 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-nt"></a>
+
+## 29 décembre · Régressions de la console sans média
+
+[Dix scénarios](tests/test_winpe_console.py) utilisent des motifs synthétiques et un faux moteur. Ils couvrent la commande de démarrage seule, une invite ancienne suivie de texte, une commande saisie, le curseur, une ligne initiale inconnue, les quatre noms de programmes et les trois secondes d’intervalle, la perte ou le déplacement du candidat, l’arrêt par fichier ou signal et la conservation des erreurs ordinaires.
+
+[Résultat du commit `fb537dc`](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52534856547) sur Linux, 16 tests réussis. Les dix contrôles de la console et de l’arrêt ont pris 0,455 s, les six contrôles du disque virtuel 0,140 s. Les trois fichiers Python du banc ont passé la vérification syntaxique. Le test de capture vérifie un BMP synthétique, y compris les refus d’en-tête et de longueur. La comparaison amont signale deux références à examiner sur douze. Le test ne lance ni Mu ni Windows.
+
+## 29 décembre · Retour de la commande de démarrage
+
+Le lecteur BMP refuse la capture à 620 s (code 1). Sur un nouveau démarrage sans modification du WIM, `--continue` a relevé `cmd.exe` à 511,7 s, `wpeinit.exe` à 541,2 s et `DrvInst.exe` à 1 053,5 s. À 1 096,4 s après l’entrée NT, la seconde observation de l’invite vide a arrêté le moteur. La dernière ligne est à 134 px. Relecture BMP positive (code 0). Le test a compté 272 765 SVC depuis EL0, 616 865 acquittements de PPI 18 et 1 093 reprises MMIO. Pic résident de 2 947 Mio. Les démarrages suivants disposent de 1 300 s pour éviter de dépendre d’une marge de 3,6 s.
+
+Les [18 contrôles du moteur](tests/test_winpe_vectors.py) passent. Un invité exécute une boucle AArch64 sans rappel Python après avoir déclenché la création de `STOP`. Le moteur s’arrête avant le délai de deux secondes, le surveillant se termine et le contexte signale 130. Ce contrôle ne teste pas l’éjection du disque.
+
+Les [17 contrôles en C](tests/test_winpe_keys.c) couvrent les huit événements ordonnés, l’absence d’invite, le curseur déplacé, les accès incomplets, la mauvaise version, l’écho absent et trois états du retour de démarrage. Les trois nouveaux [tests du média](tests/test_mu_media.py) refusent une mauvaise empreinte, une commande initiale inattendue et une copie dont la sonde diffère. Les 29 tests Python de `scripts/test.sh` passent. La construction ARM64 et la relecture de la copie avec wimlib ont réussi sur le SSD. Empreinte de la sonde `b2447d1621ce3ba28ca12b46bb90ed407f0bc6b5c166f8ae111579aae7790aa1`.
+
+## 29 décembre · Première commande de la console en émulation
+
+`--keys` a observé `wpeinit.exe` à 531,6 s et la sonde à 1 072,5 s après l’entrée NT. Le code `0x4f424b00` indique un retour nul du programme de démarrage, huit événements acceptés et une réponse complète. Le test s’est terminé avec le code 0. La capture montre `ver`, `Microsoft Windows [Version 10.0.26100.1]` et une nouvelle invite. Pic de 3 268 Mio, 273 153 SVC depuis EL0, 606 150 acquittements de PPI 18 et 1 093 reprises MMIO. L’empreinte du WIM d’origine a été vérifiée à nouveau après l’essai. Le contrôle séparé de PPI 17 a retrouvé `HCR_EL2` à `0x300800c2039` après acquittement.
+
+La première relecture du BMP a pris le curseur pour du texte. Après correction, le lecteur refuse toujours le témoin de 620 s et reconnaît les invites à 134 px sur le média intact et 198 px après la commande. Les onze tests synthétiques du lecteur et de l’arrêt passent, y compris le rejet d’un rectangle partiel. La correction a été vérifiée en rejouant les captures. La lecture des caractères pendant la commande utilise l’API de console, indépendante du rendu.
+
+## 24 décembre · Noyau Windows PE sur un cœur émulé
+
+Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements apportés à la plateforme et les limites du banc.
+
+| Contrôle | Observation |
+|---|---|
+| m1n1 du profil WinPE | Deux constructions avec les mêmes empreintes. |
+| Dix-sept tests ciblés | SVC, BRK, instruction non définie, retour après faute de page, découverte du GIC, priorités, compteur de cycles, registres de minuteurs, MADT à un CPU, validation des syndromes de faute, masquage indépendant des PPI, séparation du masque CNTV en EL2 et lecture bornée des noms. Contrôles supplémentaires des limites de la RAM, du bit VI, du réveil WFI et de SVC en EL0. |
+| Démarrage avec douze CPU déclarés et un moteur | GICv3 initialisé, PPI 18 acquittée, retour de la mise à zéro d’une page. |
+| Poursuite après correction du compteur de cycles | Phase 1 atteinte, puis arrêt NT sur le refus PSCI de démarrer un secondaire. |
+| Un seul CPU activé dans la MADT | Retour de `KeStartAllProcessors` sans `CPU_ON`, puis entrée dans `IoInitSystem` et `IopInitializeBootDrivers`. |
+| Avant séparation du masque CNTV, 130 secondes après l’entrée NT | 1 093 reprises MMIO. Trois acquittements de la PPI 18 et un de la SGI 0. Délai atteint dans `KeZeroPages` sans invite vérifiée. |
+| `--drivers` avec quota NT distinct | 17 099 passages à l’écriture de CNTV_CVAL, 17 096 acquittements de la PPI 18 et 1 093 reprises MMIO. Sur 11 retours, 10 codes nuls et un `0xC000025E`. |
+| Répétition avec le nom des services | 17 383 interruptions CNTV acquittées. `sacdrv` renvoie `0xC000025E`, puis `vdrvroot` renvoie zéro. Arrêt volontaire à ce retour. |
+| Diagnostic prolongé avec le masque séparé, avant le quota distinct | Arrêt par le surveillant mémoire au-delà de 4 Gio, après le début du chargement des pilotes. |
+| Fin de lecture du média avec une PPI 17 en attente | HCR_EL2 passe de `0x300800c20b9` à `0x300800c2039` après acquittement et réarmement par Mu. |
+| RAM haute de 1 792 Mio et DSDT intacte | 58 retours nuls sur 59, puis accès hors vGIC à la base de XHC1. Pic de 2 946 Mio. |
+| XHC1 absent, ancien quota d’interruptions | 70 retours nuls sur 71, dont ceux de `Ramdisk` et `disk`. Retour nul de `IopInitializeBootDrivers`, entrée dans `IopInitializeSystemDrivers`, puis arrêt sur WFI après 56 320 FIQ. Pic de 2 955 Mio. |
+| Diagnostic NT de 280 s | 70 retours nuls sur 71, 25 passages par `IopLoadDriver`, trois retours nuls des routines d’E/S, 9 392 SVC depuis EL0. 147 526 acquittements de la PPI 18 et 1 093 reprises MMIO. Délai atteint après la tentative de création de `services.exe`. |
+| Contrôles hors média | 15 tests ordinaires réussis. Génération répétée des sources Unicorn WinPE et multi à partir des sources intactes. |
+| Diagnostic interrompu à 620 s | 158 495 SVC depuis EL0, 342 731 acquittements de la PPI 18, 1 093 reprises MMIO. Fenêtre `cmd.exe` affichant `X:\Windows\System32>wpeinit`. Le contrôle d’invite vide rejette cette image. |
+| Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
+
+Le 24 décembre, cet essai n’avait pas encore atteint le retour à l’invite. Aucun essai de démarrage matériel.
+
 <a name="winpe"></a>
 
 ## 24 décembre · Mu recompilé et média Windows PE ARM64

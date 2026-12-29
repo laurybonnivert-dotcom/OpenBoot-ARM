@@ -2,11 +2,23 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**24 décembre 2026 · [develop](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop) · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe)**
+**29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-**Le premier cœur émulé atteint le point d’entrée du noyau Windows PE.** Mu a été recompilé avec les adresses 42 bits du vGIC et de la MADT. Depuis une partition EFI sur disque virtuel GPT, `BOOTAA64.EFI` ouvre le BCD, `boot.wim` et `boot.sdi`. Puis `winload.efi` quitte les services UEFI et passe la main à `ntoskrnl.exe`.
+**Première commande réussie sous Windows PE ARM64 en émulation.** Après `wpeinit`, le clavier de console a envoyé `ver` et Entrée. La fenêtre de la VM a affiché la version puis une nouvelle invite.
 
-**Prochaine vérification** — suivre l’initialisation du noyau jusqu’à une invite de commandes WinPE. L’essai [s’arrête à l’entrée du noyau](audit/winpe.md). Aucun démarrage physique, aucune installation. [Reproduire le test](BUILD.md#winpe-build).
+~~~text
+X:\Windows\System32>ver
+
+Microsoft Windows [Version 10.0.26100.1]
+
+X:\Windows\System32>
+~~~
+
+**Deux démarrages sur un cœur émulé.** Avec le média d’origine, le banc retrouve l’invite vide à 1 096,4 s après l’entrée dans le noyau. Sur une copie temporaire, la sonde vérifie le retour nul de `wpeinit`, la saisie et la réponse de `cmd.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
+
+**Prochaine étape** — répéter la saisie dans la même session et vérifier la lecture du disque en RAM. La sonde actuelle envoie quatre touches fixes au moyen de l’API de console. L’entrée interactive et les pilotes de clavier restent à développer.
+
+Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 
 ## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 
@@ -90,7 +102,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | Un CPU émulé. L’initialisation du noyau et la console restent à vérifier. |
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite retrouvée après wpeinit](TESTS.md#winpe-nt) sur un seul CPU émulé. XHC1 absent. |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
@@ -118,7 +130,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Partiel | Atteindre une invite WinPE ARM64 utilisable en simulation depuis le disque virtuel. |
+| 0.6 | Première commande validée | WinPE ARM64 depuis le disque virtuel. Reste à tester la saisie interactive. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -128,7 +140,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Conserver ce témoin, tracer la suite du démarrage et identifier la première sortie ou attente du noyau. |
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Vérifier la stabilité de la [console invitée](audit/winpe-nt.md) et le réveil WFI sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

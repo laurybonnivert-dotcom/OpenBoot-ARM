@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 sh scripts/build.sh
-for test in tests/test_profile.py tests/test_m1n1.py tests/test_mu_media.py audit/test_windows.py; do
+keys=$(mktemp -d build/test-keys.XXXXXX)
+trap 'rm -f "$keys/test"; rmdir "$keys"' EXIT
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_winpe_keys.c -o "$keys/test"
+"$keys/test"
+for test in tests/test_profile.py tests/test_m1n1.py tests/test_mu_media.py tests/test_winpe_console.py audit/test_windows.py; do
     python3 -B "$test" -v
 done

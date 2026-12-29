@@ -1,13 +1,16 @@
 """Contrôles du disque virtuel sans Mu, Windows ni périphérique hôte."""
+import hashlib
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 import zlib
 
 sys.path.insert(0, 'scripts')
+import winpe_keys as k
 from mu_media import BCD, BOOT, SDI, WIM, LIMIT, alias, entry_point, esp, fat32, winpe
 
 
@@ -108,6 +111,45 @@ class Media(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<QQ', entries, 32), (2048, 2055))
         for sector in (2048, 2054):
             self.assertEqual(struct.unpack_from('<I', disk, sector*512+28)[0], 2048)
+
+
+class KeyboardImage(unittest.TestCase):
+    data = b'image factice'
+    digest = hashlib.sha256(data).hexdigest()
+
+    def test_unknown_image(self):
+        with patch.object(k.tempfile, 'TemporaryDirectory') as folder:
+            with self.assertRaisesRegex(ValueError, 'WIM de départ'):
+                k.with_keys(self.data+b'!', self.digest)
+            folder.assert_not_called()
+
+    def test_unknown_startnet(self):
+        with patch.object(k.subprocess, 'check_output', return_value=b'autre commande') as read, \
+                patch.object(k, 'compile_probe') as build:
+            with self.assertRaisesRegex(ValueError, 'startnet'):
+                k.with_keys(self.data, self.digest)
+            build.assert_not_called()
+            self.assertFalse(read.call_args.kwargs['cwd'].exists())
+
+    def test_verify_copy(self):
+        def update(args, *, cwd, input, **kwargs):
+            self.assertEqual(args[2], 'copy.wim')
+            self.assertEqual((cwd/'copy.wim').read_bytes(), self.data)
+            self.assertEqual((cwd/'startnet.cmd').read_bytes(), k.SCRIPT)
+            self.assertEqual(k.SCRIPT.splitlines()[0], b'wpeinit')
+            self.assertNotIn(b'ver', k.SCRIPT.lower())
+            (cwd/'copy.wim').write_bytes(b'copie')
+
+        for probe in (b'sonde', b'autre'):
+            with patch.object(k, 'compile_probe', return_value=b'sonde'), \
+                    patch.object(k.subprocess, 'run', side_effect=update), \
+                    patch.object(k.subprocess, 'check_output', side_effect=[k.ORIGINAL, k.SCRIPT, probe]) as read:
+                if probe == b'sonde':
+                    self.assertEqual(k.with_keys(self.data, self.digest), b'copie')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'incomplète'):
+                        k.with_keys(self.data, self.digest)
+                self.assertFalse(read.call_args.kwargs['cwd'].exists())
 
 
 if __name__ == '__main__':
