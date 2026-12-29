@@ -4,6 +4,7 @@ from pathlib import Path
 import signal
 import struct
 import sys
+import time
 
 from test_winpe_init import Kernel
 from winpe_smp import Memory, with_secondary, entry_address, RETURN
@@ -16,7 +17,9 @@ from test_mu_psci import ON64
 
 
 def probe(ref, fd, mode):
-    cls = with_secondary(Kernel, ref)
+    from mu_layout import WINPE_USB
+    from winpe_usb import with_usb
+    cls = with_secondary(with_usb(Kernel) if WINPE_USB else Kernel, ref)
     vm = platform_vm(bytes(4096), True, model=cls.cpu_model, shared=Memory())
     relocate(vm, load_host(ref, cls.profile), cls.profile)
     stage = cls(vm)
@@ -54,6 +57,73 @@ def probe(ref, fd, mode):
     require(stage.mode == mode, 'mode de l’appelant perdu')
     require(u64(vm, entry_address(entry)+64) == context+1, 'écriture secondaire absente')
     print('PSCI synthétique, calcul du CPU 1 visible depuis le CPU 0')
+    exercise_pair(stage, entry)
+    if WINPE_USB:
+        exercise_spi(stage, entry)
+
+
+def exercise_spi(stage, entry):
+    from test_winpe_init import DIST
+
+    def access(client, offset, word, value=0):
+        cpu = client.vm
+        pc = entry+128
+        cpu.mem_write(entry_address(pc), struct.pack('<II', word, 0xd503201f))
+        cpu.reg_write(X0, DIST+offset)
+        cpu.reg_write(X0+1, value)
+        marker = cpu.hook_add(uni.UC_HOOK_CODE, lambda vm, *_: vm.emu_stop(),
+                              begin=pc+4, end=pc+4)
+        try:
+            cpu.ctl_flush_tb()
+            cpu.emu_start(pc, 0, count=50000)
+            require(cpu.reg_read(PC) == pc+4 and client.pending is None, 'accès SPI non repris')
+            return cpu.reg_read(X0+1)
+        finally:
+            cpu.hook_del(marker)
+
+    # STR W1, [X0] puis accès à la priorité sur un octet.
+    ap = stage.core.stage
+    access(stage, 0, 0xb9000001, 0x12)
+    access(ap, 0x400+857, 0x39000001, 0x98)
+    require(access(stage, 0x400+857, 0x39400001) == 0x98, 'priorité distante invisible')
+    require(stage.bus.masked, 'SPI actif avant autorisation')
+    access(ap, 0x100+4*26, 0xb9000001, 1 << 25)
+    require(not stage.bus.masked, 'SPI non activé par le CPU 1')
+    access(ap, 0x180+4*26, 0xb9000001, 1 << 25)
+    require(stage.bus.masked, 'SPI non masqué par le CPU 1')
+    print('SPI 857, priorité partagée et masque de la ligne USB commandé par le CPU 1')
+
+
+def exercise_pair(stage, entry):
+    from winpe_pair import alternate, connect
+    core = stage.core.stage
+    connect(stage, core)
+    vms = (stage.vm, core.vm)
+    from mu_boot import ADT, PCI, UART
+    for address in (entry_address(ADT), PCI, UART):
+        require(vms[1].mem_read(address, 32) == vms[0].mem_read(address, 32),
+                'zone de plateforme absente du secondaire')
+    counters = entry_address(entry)+72
+    for i, cpu in enumerate(vms):
+        # Chaque invité incrémente son propre compteur dans la même page.
+        # MOVZ X4, #0x30, LSL #16 / LDR / ADD / STR / B vers LDR.
+        offset = (9+i) << 10
+        code = struct.pack('<5I', 0xd2a00604, 0xf9400085 | offset, 0x910004a5,
+                           0xf9000085 | offset, 0x17fffffd)
+        cpu.mem_write((BASE+4, entry_address(entry)+32)[i], code)
+        cpu.ctl_flush_tb()
+    samples = []
+
+    def done():
+        current = struct.unpack('<QQ', vms[0].mem_read(counters, 16))
+        if all(a > b for a, b in zip(current, samples[-1] if samples else (0, 0))):
+            require(vms[1].mem_read(counters, 16) == struct.pack('<QQ', *current), 'RAM divergente')
+            samples.append(current)
+        return len(samples) >= 3
+
+    alternate(vms, time.monotonic()+3, done, lambda turns: None)
+    require(len(samples) == 3, 'progression alternée absente')
+    print('Trois relevés en hausse pour les deux compteurs partagés')
 
 
 if __name__ == '__main__':

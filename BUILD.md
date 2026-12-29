@@ -560,11 +560,48 @@ OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1 \
 
 Cette sonde s’arrête au retour de l’appel PSCI sur le primaire. XHC1 est désactivé dans la DSDT en mémoire. Utiliser séparément le profil USB pour tester le clavier. L’option `--all-cpus` reste un témoin à un seul moteur.
 
-Pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
+<a name="winpe-pair"></a>
+
+### Maintenir deux processeurs dans Windows PE
+
+Recompiler le moteur avec `sh scripts/build-emulator.sh --winpe` pour activer le découpage en tranches. Utiliser la configuration du [profil USB](#mu-hid), avec le média d’origine. Pour le profil multicœur, recompiler séparément m1n1 en ajoutant `OB_HV_WINPE_PAIR=1`. Affecter à `ntpair` le dossier affiché sur la première ligne. Garder `ntusb` pour le témoin monocœur.
+
+~~~sh
+OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
+    OB_RV_MIXED=1 OB_AIC_RELAY=1 OB_HV_IRQ=1 OB_HV_TIMER=1 OB_TIMER_PARK=1 \
+    OB_HV_DIST=1 OB_HV_SYNC42=1 OB_HV_IPI=1 OB_HV_SGI=1 OB_HV_XHCI=1 \
+    OB_HV_SMP_GIC=1 OB_HV_WINPE=1 OB_HV_WINPE_PAIR=1 sh scripts/reference.sh t6040-halt
+~~~
+
+Les commandes suivantes lancent les contrôles sans Windows, puis le scénario automatique à deux CPU.
+
+~~~sh
+(
+    set -e
+    ulimit -c 0
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B tests/test_winpe_vectors.py "$nt" -v
+    python3 -B tests/test_winpe_secondary.py "$nt" "$fd42"
+    manifest="$PWD/audit/t6040-winpe-pair.sha256"
+    (cd "$ntpair/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+    export OB_UC_WINPE_USB=1
+    python3 -B tests/test_winpe_secondary.py "$ntpair" "$fd42"
+    python3 -B -u tests/test_winpe_init.py --dual --usb "$media" "$ntpair" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+Pour la saisie guidée, remplacer `--usb` par `--usb-interactive`. Le moteur attend l’invite stable avant la première frappe. Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnement, utiliser `"$nt"` et choisir `--dual --phase1` ou `--dual --continue`. Le premier mode vise `IoInitSystem` en 165 s, les modes prolongés visent la console en 2 400 s après l’entrée NT. Le plafond de mémoire résidente reste de 4 Gio. La présence d’un fichier STOP ou un arrêt du noyau invalide l’essai.
+
+### Profils de référence
+
+En monocœur, pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
 
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
 | Aucune | Première page remise à zéro après initialisation de l’horloge | 45 s |
+| `--dual --phase1` | Retour de `KeStartAllProcessors` après un `CPU_ON` et suivi des deux minuteurs | 165 s |
+| `--dual --continue` | Invite stable avec deux CPU, sans XHC1 | 2 400 s |
+| `--dual --usb` ou `--dual --usb-interactive` | [Profil à deux CPU avec XHC1](#winpe-pair), commandes automatiques ou guidées | 2 400 s |
 | `--dual-entry` | Deux moteurs, entrée en EL1 du CPU 1 puis retour de `CPU_ON` au CPU 0 | 90 s |
 | `--phase1` | Retour de `KeStartAllProcessors` sans PSCI `CPU_ON`, puis entrée dans `IoInitSystem` | 90 s |
 | `--drivers` | Dix codes nuls de `IopInitializeBuiltinDriver` | 130 s |

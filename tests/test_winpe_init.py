@@ -154,6 +154,11 @@ class Kernel(e.Loader):
     running = False
     all_described = False
     engines = 1
+    dual = False
+
+    def execute_nt(self, base, seconds, probes, finished):
+        run_bounded(self.vm, self.vm.reg_read(PC), seconds)
+
     usb = False
 
     def timer_pending(self):
@@ -262,7 +267,11 @@ class Kernel(e.Loader):
             return
         if self.running and pc == HOST+self.fiq:
             ctl = [vm.cpr_read(3, 3, 14, k, 1) for k in (2, 3)]
-            require(5 in ctl, 'FIQ sans minuteur échu')
+            if 5 not in ctl and self.dual:
+                from test_window_ipi import COUNT
+                require(COUNT(vm._uch, 4), 'FIQ sans IPI ni minuteur')
+            else:
+                require(5 in ctl, 'FIQ sans minuteur échu')
             self.timers[tuple(ctl)] += 1
             return
         if not self.running and pc == HOST+e.timer.SYNC:
@@ -297,6 +306,11 @@ class Kernel(e.Loader):
             require(e.kernel_ipa(vm, far) == ipa, 'HPFAR en désaccord avec TTBR1')
         require(DIST <= ipa < DIST+0x10000 or REDIST <= ipa < REDIST+0x180000 or
                 ITS <= ipa < ITS+0x10000, f'IPA hors du vGIC {ipa:#x}')
+        if self.usb and self.dual and ipa in (DIST+0x100+4*26, DIST+0x180+4*26,
+                                               DIST+0x400+857, DIST+0x6000+8*857):
+            if esr & 64 and self.eoir[18]:
+                print('Écriture GICD USB', hex(ipa-DIST), 'CPU', vm.cpr_read(3, 4, 13, 0, 2),
+                      flush=True)
         self.mmio[ipa, bool(esr & 64), 1 << (esr >> 22 & 3)] += 1
         self.pending = (vm.cpr_read(*ELR_EL2), ipa)
 
@@ -348,6 +362,10 @@ class Kernel(e.Loader):
                 code = cpu.reg_read(X0)
                 lr = cpu.reg_read(arm.UC_ARM64_REG_LR)
                 stop.append(f'arrêt NT {code:#x}, appelant {lr-base:#x}')
+                if code == 0xa:
+                    fault, level, access, ip = [cpu.reg_read(X0+i) for i in range(1, 5)]
+                    print('Accès NT, CPU', int(cpu is not vm), 'IRQL', level, 'type', access,
+                          'page', hex(fault >> 12), 'instruction relative', hex(ip-base), flush=True)
                 if code == 0xa0 and cpu.reg_read(X0+1) == 0xbeef:
                     stop.append(f'PSCI {cpu.reg_read(X0+3):#x}, réponse {cpu.reg_read(X0+4):#x}')
             print('Arrêt détecté', *stop, flush=True)
@@ -399,7 +417,11 @@ class Kernel(e.Loader):
             require(base <= lr < base+0x1249000, 'appelant HAL inconnu')
             listen(lr, done if pc == base+0x47b9b0 else clock_return)
 
+        probes = []
+
         def listen(addr, callback):
+            if self.dual and addr >= base:
+                probes.append((addr, callback))
             signals.append(vm.hook_add(uni.UC_HOOK_CODE, callback, begin=addr, end=addr))
 
         listen(HOST+0x78a0, self.returning)
@@ -512,10 +534,10 @@ class Kernel(e.Loader):
 
             def count(cpu, pc, size, user):
                 events[observation[pc-base]] += 1
-                if (extended and pc == base+0x212ecc and events['EL0 vérifié']
+                if (extended and cpu is vm and pc == base+0x212ecc and events['EL0 vérifié']
                         and not events['invite visible']):
                     inspect_prompt(cpu)
-                if self.usb and events['invite visible'] and pc == base+0x212ecc:
+                if self.usb and cpu is vm and events['invite visible'] and pc == base+0x212ecc:
                     if self.session.step(time.monotonic(), self.keyboard, cpu):
                         cpu.emu_stop()
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
@@ -553,7 +575,12 @@ class Kernel(e.Loader):
         listen(base+BUGCHECK2_RVA, bugcheck)
         listen(base+HALT_RVA, bugcheck)
         try:
-            run_bounded(vm, vm.reg_read(PC), seconds)
+            def finished():
+                return (stop or self.interrupted() or
+                        (phase1 and 'IoInitSystem' in progress) or
+                        (self.session.verified if self.usb else events['invite visible']))
+
+            self.execute_nt(base, seconds, probes, finished)
         finally:
             if self.usb:
                 self.usb_status()
@@ -577,6 +604,9 @@ class Kernel(e.Loader):
             for hook in signals:
                 vm.hook_del(hook)
         require(not stop, str(stop))
+        if self.dual and not self.interrupted():
+            from winpe_pair import verify_pair
+            verify_pair(self)
         require(hal == [0], f'initialisation du distributeur incomplète {hal}')
         require(self.idle is None and self.wakes == self.syndromes[1], 'WFI sans reprise')
         require(self.pending is None and self.resumed == sum(self.mmio.values()), 'MMIO sans reprise')
@@ -590,13 +620,16 @@ class Kernel(e.Loader):
             require(progress[:2] == ['Phase1Initialization', 'KeStartAllProcessors'] and
                     self.smc[0xc4000003] == 1 and not self.smc[0x84000003],
                     'démarrage du secondaire non observé')
-        if phase1 or drivers or storage or user_mode:
+        if phase1 or drivers or storage or user_mode or self.dual:
             require(self.eoir[18] > 3, 'réarmement de CNTV interrompu')
             required = ['Phase1Initialization', 'KeStartAllProcessors',
                         'retour de KeStartAllProcessors', 'IoInitSystem']
             require([v for v in progress if v in required] == required, 'phase 1 incomplète')
-            require(not (self.smc[0xc4000003] or self.smc[0x84000003]), 'CPU_ON en mode monocœur')
-            print('Phase 1 sur le primaire, retour de KeStartAllProcessors sans CPU_ON, entrée dans IoInitSystem')
+            if self.dual:
+                print('Deux CPU, retour de KeStartAllProcessors et entrée dans IoInitSystem')
+            else:
+                require(not (self.smc[0xc4000003] or self.smc[0x84000003]), 'CPU_ON en mode monocœur')
+                print('Phase 1 sur le primaire, retour de KeStartAllProcessors sans CPU_ON, entrée dans IoInitSystem')
         if storage or user_mode:
             require(events['stockage vérifié'], 'étape de stockage absente')
         if user_mode:
@@ -659,11 +692,15 @@ def main():
                       help='tester ver via le clavier de console sur une copie du WIM')
     mode.add_argument('--interactive', action='store_true',
                       help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
+    parser.add_argument('--dual', action='store_true',
+                        help='maintenir deux moteurs actifs pour phase1, continue ou USB')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
-    if options.dual_entry and options.all_cpus:
+    if options.dual and not (options.phase1 or options.extended or options.usb or options.usb_interactive):
+        parser.error('--dual exige --phase1, --continue, --usb ou --usb-interactive')
+    if (options.dual_entry or options.dual) and options.all_cpus:
         parser.error('choisir deux moteurs ou le témoin à douze CPU déclarés')
     if options.usb_interactive:
         options.usb = True
@@ -680,7 +717,9 @@ def main():
         parser.error('la vérification de phase 1 exige la MADT monocœur')
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    if options.extended:
+    if options.dual and options.extended:
+        signal.alarm(2750)
+    elif options.extended:
         signal.alarm(215 + (KEYS_SECONDS if options.keys or options.usb else CONSOLE_SECONDS))
     else:
         signal.alarm(475 if options.user_mode else 360)
@@ -695,15 +734,23 @@ def main():
 def run_test(options, stop):
     loader = Kernel
     shared = None
-    if options.dual_entry:
-        from winpe_smp import Memory, with_secondary
-        loader = with_secondary(Kernel, Path(sys.argv[1]))
-        shared = Memory()
     if options.usb:
         from winpe_usb import with_usb
         loader = with_usb(Kernel, options.usb_interactive)
 
+    if options.dual_entry or options.dual:
+        from mu_layout import WINPE_USB
+        from winpe_smp import Memory, with_secondary
+        require(WINPE_USB == options.usb, 'profil SMP incompatible, vérifier OB_UC_WINPE_USB')
+        loader = with_secondary(loader, Path(sys.argv[1]))
+        shared = Memory()
+
     class Monitored(loader):
+        dual = options.dual
+
+        def interrupted(self):
+            return stop.requested
+
         def build(self):
             stop.vm = self.vm
             super().build()
@@ -719,6 +766,8 @@ def run_test(options, stop):
         seconds = CONSOLE_SECONDS if options.extended else 220
     if options.keys or options.usb:
         seconds = KEYS_SECONDS
+    if options.dual:
+        seconds = 2400 if options.extended else 165
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,

@@ -252,6 +252,21 @@ class Topology(unittest.TestCase):
         with self.assertRaises(ValueError):
             enabled_cpus(dual, 2)
 
+    def test_timer_activity(self):
+        from types import SimpleNamespace
+        from winpe_pair import Activity
+        stages = [SimpleNamespace(eoir={18: 50}), SimpleNamespace(eoir={18: 0})]
+        activity = Activity(0, stages)
+        stages[0].eoir[18] += 1
+        stages[1].eoir[18] += 1
+        activity.sample(1)
+        self.assertEqual(activity.advances, [1, 1])
+        for now in (16, 31):
+            stages[0].eoir[18] += 1
+            activity.sample(now)
+        with self.assertRaisesRegex(ValueError, 'CPU 1'):
+            activity.sample(46)
+
     def test_secondary_address(self):
         from mu_stage2 import LOW_END
         from winpe_smp import entry_address
@@ -451,6 +466,27 @@ class Vectors(unittest.TestCase):
         self.assertEqual(vm.cpr_read(3, 0, 5, 2, 0), esr)
         self.assertEqual(vm.reg_read(PS) & 0x3cf, mode)
 
+    def test_peer_remap(self):
+        # Même adresse virtuelle, deux sections de 1 Gio. Une autre unité
+        # change le descripteur pendant que le moteur testé est à l’arrêt.
+        from winpe_pair import refresh
+        vm = self.vm
+        data = LOW+0x3000
+        vm.mem_write(BACKING, struct.pack('<II', 0xf9400020, 0xd503201f))  # LDR X0, [X1]
+        vm.mem_write(BACKING+0x3000, struct.pack('<Q', 0x6040))
+        vm.mem_write(0x880000000+data, struct.pack('<Q', 0x6041))
+        vm.reg_write(PS, 0x3c5)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        vm.reg_write(X0+1, 0x40000000+data)
+        vm.hook_add(uni.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=LOW+4, end=LOW+4)
+        vm.ctl_flush_tb()
+        for target, expected in ((0, 0x6040), (0x880000000, 0x6041), (0, 0x6040)):
+            vm.mem_write(BACKING+8200, struct.pack('<Q', target | 0x401))
+            refresh(vm)
+            vm.emu_start(LOW, 0, count=4)
+            self.assertEqual(vm.reg_read(PC), LOW+4)
+            self.assertEqual(vm.reg_read(X0), expected)
+
     def test_cycle_counter(self):
         vm = self.vm
         # Activer PMCR.E, LC et PMCNTENSET.C, semer PMCCNTR, puis le relire.
@@ -527,7 +563,10 @@ class Vectors(unittest.TestCase):
     def test_idle_half_second(self):
         self.check_wake(2)
 
-    def check_wake(self, divisor):
+    def test_idle_yields_to_peer(self):
+        self.check_wake(1, paired=True)
+
+    def check_wake(self, divisor, paired=False):
         # EL1 WFI piégé par TWI. Le vecteur EL2 attend à son tour la FIQ.
         from test_hv_timer import TICKS
         vm = self.vm
@@ -542,7 +581,7 @@ class Vectors(unittest.TestCase):
 
         def observe(cpu, pc, size, user):
             route.append(pc)
-            if pc == vector:
+            if pc == vector and len(route) == 2:
                 self.assertEqual(cpu.cpr_read(3, 4, 5, 2, 0), 0x07e00000)
                 self.assertEqual(cpu.cpr_read(3, 4, 4, 0, 1), LOW)
                 hz = cpu.cpr_read(3, 3, 14, 0, 0)
@@ -555,8 +594,20 @@ class Vectors(unittest.TestCase):
 
         vm.hook_add(uni.UC_HOOK_CODE, observe)
         vm.ctl_flush_tb()
+        if paired:
+            from test_window_ipi import LINK
+            peer = platform_vm(bytes(4096), True, model=Kernel.cpu_model)
+            self.assertTrue(LINK(peer._uch, 1, 1, vm._uch))
         vm.emu_start(LOW, 0, count=8)
-        self.assertEqual(route, [LOW, vector, vector+4])
+        if paired:
+            self.assertEqual(route, [LOW, vector])
+            self.assertEqual(vm.reg_read(PC), vector)
+            self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1), 1)
+            vm.cpr_write(3, 3, 14, 3, 2, 1)
+            vm.emu_start(vector, 0, count=8)
+            self.assertEqual(route, [LOW, vector, vector, vector+4])
+        else:
+            self.assertEqual(route, [LOW, vector, vector+4])
         self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1), 5)
 
     def test_user_call(self):

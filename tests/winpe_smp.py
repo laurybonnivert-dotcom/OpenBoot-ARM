@@ -7,13 +7,13 @@ import test_mu_secondary as smp
 from test_mu_parallel import Core, Shared, hook
 from test_psci_timer import GuestClock, ESR, SMC
 from test_hv_timer import SYNC
-from mu_boot import END, RAM, arm, require, uni
+from mu_boot import ADT, END, PCI, RAM, UART, arm, require, uni
 from mu_console import PC, PS
 from mu_handoff import ENTER, ERET, HOST
 from mu_init import CORE_DATA
-from mu_layout import WINPE
+from mu_layout import WINPE, WINPE_USB
 from mu_retry import VECTOR
-from mu_stage2 import BACKING, LOW, LOW_END, LOW_TAIL
+from mu_stage2 import ADT_PAGE, BACKING, LOW, LOW_END, LOW_TAIL, PAGE
 from mu_start import MPIDR, STARTED, X0
 from mu_sync import IN_GUEST, u64
 
@@ -22,7 +22,7 @@ RETURN = HOST+0x78a0  # ERET après restauration des registres, image NT épingl
 
 class Memory(Shared):
     """Les deux moteurs voient les mêmes pages hôte, tables et banques invitées."""
-    extra_regions = (LOW_TAIL, BACKING)
+    extra_regions = (LOW_TAIL, BACKING, ADT_PAGE, UART, PCI, 0x300000000)
 
     def map(self, vm, address, length):
         if RAM <= address < END:
@@ -35,6 +35,8 @@ def entry_address(ipa):
     require(not ipa & 3, 'entrée CPU_ON non alignée')
     if LOW <= ipa <= LOW_END-4:
         return BACKING+ipa-LOW
+    if ADT <= ipa < ADT+PAGE:
+        return ADT_PAGE+ipa-ADT
     require(RAM <= ipa <= END-4, 'entrée CPU_ON hors RAM')
     return ipa
 
@@ -80,7 +82,14 @@ class Secondary(Core):
 
 
 def with_secondary(base, ref):
+    if WINPE_USB:
+        from dataclasses import replace
+        profile_usb = replace(base.profile, manifest='audit/t6040-winpe-pair.sha256',
+                              begin=0x8fca0, end=0x95208)
+
     class Dual(base):
+        if WINPE_USB:
+            profile = profile_usb
         engines = 2
         request = None
         returned = False
@@ -125,6 +134,7 @@ def with_secondary(base, ref):
 
         def prepare_secondary(self):
             require(WINPE and isinstance(self.vm.shared_ram, Memory), 'moteur WinPE partagé requis')
+            require(self.usb == WINPE_USB, 'sélectionner les sites SMP du bon profil USB')
             vm = self.vm
             self.stage = self  # Interface de Core.setup_cpu, commune avec le banc Mu.
             self.clock = GuestClock(vm)
@@ -148,7 +158,20 @@ def with_secondary(base, ref):
         def initialize_nt(self, *args, **kwargs):
             self.prepare_secondary()
             super().initialize_nt(*args, **kwargs)
+            if not self.dual:
+                self.finish_secondary()
+
+        def execute_nt(self, base, seconds, probes, finished):
+            if not self.dual:
+                return super().execute_nt(base, seconds, probes, finished)
+            import time
+            from winpe_pair import run_pair
+            deadline = time.monotonic()+seconds
+            super().execute_nt(base, min(seconds, 100), probes, finished)
+            if finished():
+                return
             self.finish_secondary()
+            run_pair(self, base, deadline, probes, finished)
 
         def finish_secondary(self):
             vm = self.vm
@@ -173,6 +196,6 @@ def with_secondary(base, ref):
                     vm.reg_read(PC) == self.resume, f'adresse de reprise incorrecte, passages {len(reached)}')
             require(reached[0][1] == self.mode, f'mode de reprise {reached[0][1]} au lieu de {self.mode}')
             require(reached[0][2] == 0, 'retour de CPU_ON non nul en EL1')
-            print('CPU 0 de retour en EL1, CPU_ON réussi, arrêt du banc à deux moteurs', flush=True)
+            print('CPU 0 de retour en EL1, CPU_ON réussi', flush=True)
 
     return Dual

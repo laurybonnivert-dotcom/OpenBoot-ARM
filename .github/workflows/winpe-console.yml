@@ -1,7 +1,7 @@
 name: Console WinPE hors média
 on:
   push:
-    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, feature/winpe-dual-entry, develop]
+    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, feature/winpe-dual-entry, feature/winpe-dual-run, develop]
     paths:
       - scripts/mu_keyboard.py
       - tests/test_mu_keyboard.py
@@ -25,6 +25,11 @@ on:
       - tests/test_winpe_secondary.py
       - tests/test_winpe_vectors.py
       - tests/winpe_smp.py
+      - tests/winpe_pair.py
+      - scripts/uc_el2.py
+      - scripts/reference.sh
+      - port/lab_pair.patch
+      - audit/t6040-winpe-pair.sha256
       - scripts/mu_layout.py
       - scripts/mu_stage2.py
       - port/winpe_keys.c
@@ -54,9 +59,13 @@ jobs:
           git checkout "$GITHUB_SHA" -- scripts/mu_keyboard.py tests/test_mu_keyboard.py tests/winpe_usb.py
           git checkout "$GITHUB_SHA" -- tests/test_winpe_secondary.py tests/test_winpe_vectors.py tests/winpe_smp.py
           git checkout "$GITHUB_SHA" -- scripts/mu_layout.py scripts/mu_stage2.py tests/test_mu_parallel.py
+          git checkout "$GITHUB_SHA" -- scripts/uc_el2.py tests/winpe_pair.py
+          git checkout "$GITHUB_SHA" -- scripts/reference.sh port/lab_pair.patch audit/t6040-winpe-pair.sha256
           mkdir -p build
       - name: Vérifier la syntaxe et les scénarios sans média
         run: |
+          sh -n scripts/reference.sh
+          git apply --stat port/lab_pair.patch
           python3 -m py_compile tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
           python3 -m py_compile scripts/winpe_keys.py tests/test_mu_efi.py
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_winpe_keys.c -o build/test-keys
@@ -66,7 +75,7 @@ jobs:
           python3 -B tests/test_winpe_terminal.py -v
           python3 -B tests/test_winpe_console.py -v
           python3 -B tests/test_winpe_hid.py -v
-          python3 -m py_compile tests/winpe_usb.py
+          python3 -m py_compile tests/winpe_usb.py tests/winpe_pair.py scripts/uc_el2.py
           python3 -m py_compile tests/test_winpe_secondary.py tests/test_winpe_vectors.py tests/winpe_smp.py
           python3 -m py_compile scripts/mu_layout.py scripts/mu_stage2.py tests/test_mu_parallel.py
           python3 -B tests/test_mu_keyboard.py -v

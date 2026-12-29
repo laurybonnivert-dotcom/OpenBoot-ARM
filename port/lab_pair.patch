@@ -1,0 +1,16 @@
+--- a/src/lab_dist.h
++++ b/src/lab_dist.h
+@@ -73,5 +73,5 @@
+         } else if (n == OB_SPI / 32) {
+             if (write && (input & BIT(OB_SPI % 32))) {
+-                if (cpu != boot_cpu_idx)
++                if (cpu != boot_cpu_idx && !ob_spi_online(cpu))
+                     return false;
+                 ob_spi_set = enable;
+@@ -89,5 +89,5 @@
+             u32 *word = &distributor->gicd_interrupt_priority_regs[n];
+             if (write) {
+-                if (cpu != boot_cpu_idx)
++                if (cpu != boot_cpu_idx && !ob_spi_online(cpu))
+                     return false;
+                 *word = (*word & ~0xff00u) | (input & 0xf800);

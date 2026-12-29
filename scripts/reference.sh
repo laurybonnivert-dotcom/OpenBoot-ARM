@@ -142,6 +142,11 @@ if [ "${OB_HV_WINPE:-0}" = 1 ]; then
     git apply --directory="$out/m1n1_windows" port/lab_winpe.patch
     tag="$tag-winpe"
 fi
+if [ "${OB_HV_WINPE_PAIR:-0}" = 1 ]; then
+    test "${OB_HV_WINPE:-0}:${OB_HV_XHCI:-0}" = 1:1 || { echo "Le profil à deux CPU exige WinPE et XHC1" >&2; exit 2; }
+    git apply --directory="$out/m1n1_windows" port/lab_pair.patch
+    tag="$tag-pair"
+fi
 fat=$(git -C upstream/paulsmir/m1n1_windows rev-parse "$pin:rust/vendor/rust-fatfs")
 git -C upstream/rafalh/rust-fatfs archive "$fat" > "$out/fat.tar"
 tar xf "$out/fat.tar" -C "$out/m1n1_windows/rust/vendor/rust-fatfs"
