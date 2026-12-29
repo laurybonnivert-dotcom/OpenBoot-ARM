@@ -1,8 +1,10 @@
 name: Console WinPE hors média
 on:
   push:
-    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, develop]
+    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, develop]
     paths:
+      - scripts/winpe_hid.py
+      - tests/test_winpe_hid.py
       - tests/winpe_console.py
       - tests/test_winpe_console.py
       - tests/test_winpe_init.py
@@ -36,6 +38,7 @@ jobs:
           git checkout "$GITHUB_SHA" -- tests/test_winpe_keys.c port/winpe_keys.c scripts/winpe_keys.py tests/test_mu_efi.py
           git checkout "$GITHUB_SHA" -- tests/test_winpe_terminal.py tests/winpe_terminal.py tests/winpe_scroll.txt
           git checkout "$GITHUB_SHA" -- tests/test_winpe_interactive.c port/winpe_interactive.h
+          git checkout "$GITHUB_SHA" -- scripts/winpe_hid.py tests/test_winpe_hid.py
           mkdir -p build
       - name: Vérifier la syntaxe et les scénarios sans média
         run: |
@@ -47,6 +50,7 @@ jobs:
           build/interactive
           python3 -B tests/test_winpe_terminal.py -v
           python3 -B tests/test_winpe_console.py -v
+          python3 -B tests/test_winpe_hid.py -v
           python3 -B tests/test_mu_media.py -v
       - name: Comparer les références amont sur demande explicite
         if: contains(github.event.head_commit.message, '[upstream-status]')

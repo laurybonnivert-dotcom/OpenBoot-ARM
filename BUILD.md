@@ -494,6 +494,20 @@ python3 -B tests/test_winpe_init.py --keys "$media" "$nt" "$mu" "$fd42" "$acpi"
 
 L’arrêt par fichier `STOP` et la sauvegarde de `gop.bmp` sont identiques à ceux de `--continue`. Le [détail des codes de sortie de la sonde](audit/winpe-nt.md) aide à distinguer un problème de démarrage, de frappe et de réponse.
 
+### Clavier USB virtuel sous QEMU
+
+Ce test indépendant du banc Mu emploie la machine `virt`, EDK2 et le média ARM64 en-US d’origine. Depuis la racine du dépôt sur le SSD, utiliser le dossier Media déjà préparé. Le profil de compilation séparé requiert Pixman et GLib déjà disponibles dans `/opt/homebrew` et les [archives locales vérifiées](audit/qemu-deps.sha256).
+
+~~~sh
+. scripts/env.sh
+sh scripts/build-qemu.sh --hid
+python3 -B scripts/winpe_hid.py "$media"
+~~~
+
+Pour choisir l’ordre des commandes, relancer avec `python3 -B scripts/winpe_hid.py --interactive "$media"`. Attendre l’invite du terminal. Entrer au plus six lignes parmi `ver`, `cd` et `echo test 6040`. La ligne `:quit` ferme le banc. Une saisie non reconnue arrête le test avant transmission. Délai de saisie de 90 secondes par ligne, limite globale de 480 secondes pour la VM.
+
+Le dernier écran reste dans `screen.ppm` dans le dossier `build/winpe-hid.*` affiché au lancement. Les tests sans média se lancent avec `python3 -B tests/test_winpe_hid.py -v`. [Méthode et limites](audit/winpe-hid.md).
+
 ### Saisir plusieurs commandes WinPE
 
 Depuis le terminal du banc, une fois les variables et l’environnement du test NT préparés, lancer une seule instance.

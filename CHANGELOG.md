@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Clavier USB virtuel de Windows PE
+
+Ajout du profil QEMU avec Pixman, des frappes USB par QMP et de la vérification des réponses sur la sortie vidéo. Trois commandes automatiques et six interactives ont réussi sans modifier le WIM. Huit tests hors média ajoutés. Le profil cible Mu reste inchangé.
+
 ## 29 décembre · Réponses sur plusieurs lignes dans Windows PE
 
 - Passer de 5 à 16 commandes et vérifier les inventaires de trois filtres de `dir /b` sur le WIM épinglé.

@@ -7,10 +7,20 @@ test -x cache/buildtools/bin/ninja
 test -f /opt/homebrew/lib/pkgconfig/glib-2.0.pc
 root=cache/qemu-lab
 mkdir -p "$root"
-if [ -x "$root/current/out/qemu-system-aarch64" ]; then
-    exec "$root/current/out/qemu-system-aarch64" --version
+profile=current
+graphics=--disable-pixman
+jobs=6
+if [ "${1:-}" = --hid ]; then
+    profile=hid
+    graphics=--enable-pixman
+    jobs=3
+    test -f /opt/homebrew/lib/pkgconfig/pixman-1.pc
+    shift
 fi
-test ! -e "$root/current" && test ! -L "$root/current" || exit 1
+if [ -x "$root/$profile/out/qemu-system-aarch64" ]; then
+    exec "$root/$profile/out/qemu-system-aarch64" --version
+fi
+test ! -e "$root/$profile" && test ! -L "$root/$profile" || exit 1
 fetch() {
     file=${1##*/}
     if [ ! -f "$root/$file" ]; then
@@ -50,10 +60,10 @@ trap 'unlink "$aliasdir/cache"; rmdir "$aliasdir"' EXIT
     cd out
     sh ../qemu-11.2.0/configure --python=/opt/homebrew/bin/python3.13 \
         --target-list=aarch64-softmmu --disable-download --disable-docs \
-        --without-default-features --enable-tcg --enable-fdt=internal --disable-rust \
+        --without-default-features "$graphics" --enable-tcg --enable-fdt=internal --disable-rust \
         --disable-werror --disable-tools --disable-guest-agent --disable-plugins \
         --ninja="$aliasdir/cache/buildtools/bin/ninja" >../configure.log 2>&1
-    ninja -j6 qemu-system-aarch64 >../compile.log 2>&1
+    ninja -j"$jobs" qemu-system-aarch64 >../compile.log 2>&1
     ./qemu-system-aarch64 --version
 )
-ln -s "$(basename "$work")" "$root/current"
+ln -s "$(basename "$work")" "$root/$profile"
