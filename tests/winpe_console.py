@@ -42,11 +42,14 @@ def inspect_frame(frame):
     for y in range(BOTTOM-13, START+15, -1):
         if row(y)[:PREFIX] != first[:PREFIX] or glyphs(y, PREFIX) != first:
             continue
+        # Curseur clignotant du profil 8 × 16. Accepter le rectangle
+        # complet observé ou le fond, jamais un fragment de caractère.
+        end = PREFIX + 8*4
+        cursor = bytes.fromhex('cccccc00') * 8
+        visible = row(y+9)[PREFIX:end] == cursor
         for offset in range(min(16, BOTTOM-y)):
-            # Seules les rangées basses de la cellule du curseur
-            # peuvent différer du fond après le chevron.
-            x = PREFIX + (8*4 if offset >= 11 else 0)
-            if row(y+offset)[x:] != blank[x:]:
+            cell = cursor if visible and 9 <= offset <= 12 else blank[PREFIX:end]
+            if row(y+offset)[PREFIX:] != cell + blank[end:]:
                 return 'texte après le chevron', None
         if any(row(i) != blank for i in range(y+16, BOTTOM)):
             return 'sortie sous une ancienne invite', None

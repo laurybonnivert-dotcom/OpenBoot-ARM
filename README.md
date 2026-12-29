@@ -4,13 +4,19 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-**Windows PE ARM64 affiche la fenêtre de commande sur un cœur émulé.** La dernière capture du diagnostic de 620 secondes montre `X:\Windows\System32>wpeinit`. Le retour à une invite vide et la saisie au clavier restent à vérifier.
+**Première commande réussie sous Windows PE ARM64 en émulation.** Après `wpeinit`, le clavier de console a envoyé `ver` et Entrée. La fenêtre de la VM a affiché la version puis une nouvelle invite.
 
-Mu lance `BOOTAA64.EFI` depuis un disque virtuel GPT. Après `winload.efi`, le noyau termine l’initialisation des pilotes et des entrées-sorties. Le banc a relevé 158 495 appels système depuis EL0 et les demandes de création de `winpeshl.exe`, `Conhost.exe`, `cmd.exe` et `wpeinit.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
+~~~text
+X:\Windows\System32>ver
 
-[16 tests hors média réussis](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52534856547) sur GitHub, dont dix sur la console et l’arrêt, et six sur le disque virtuel.
+Microsoft Windows [Version 10.0.26100.1]
 
-**Prochain test** — attendre la fin de `wpeinit` et vérifier que l’invite est la dernière ligne de la console. Le banc rejette désormais les anciennes invites suivies de texte. [Relire une capture sans démarrer Windows et arrêter un essai](BUILD.md#winpe-nt-build).
+X:\Windows\System32>
+~~~
+
+**Deux démarrages sur un cœur émulé.** Avec le média d’origine, le banc retrouve l’invite vide à 1 096,4 s après l’entrée dans le noyau. Sur une copie temporaire, la sonde vérifie le retour nul de `wpeinit`, la saisie et la réponse de `cmd.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
+
+**Prochaine étape** — répéter la saisie dans la même session et vérifier la lecture du disque en RAM. La sonde actuelle envoie quatre touches fixes au moyen de l’API de console. L’entrée interactive et les pilotes de clavier restent à développer.
 
 Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 
@@ -96,7 +102,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Chargement des pilotes commencé](TESTS.md#winpe-nt) sur un CPU. Console à vérifier. |
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Invite retrouvée après wpeinit](TESTS.md#winpe-nt) sur un seul CPU émulé. XHC1 absent. |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
@@ -124,7 +130,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Partiel | Atteindre une invite WinPE ARM64 utilisable en simulation depuis le disque virtuel. |
+| 0.6 | Première commande validée | WinPE ARM64 depuis le disque virtuel. Reste à tester la saisie interactive. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -134,7 +140,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | [Suivre les retours des pilotes](audit/winpe-nt.md), la mémoire résidente et la première entrée en mode utilisateur. Reproduire l’écart intermittent sur `HCR_EL2`. |
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Vérifier la stabilité de la [console invitée](audit/winpe-nt.md) et le réveil WFI sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

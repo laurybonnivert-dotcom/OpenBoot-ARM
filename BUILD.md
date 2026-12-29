@@ -482,11 +482,20 @@ Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option a
 | `--drivers` | Dix codes nuls de `IopInitializeBuiltinDriver` | 130 s |
 | `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
-| `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 100 s |
+| `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
+| `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
+
+Pour tester la saisie après le témoin `--continue`, reprendre les mêmes variables et la même configuration d’environnement. Le test exige Apple Clang, le `rust-lld` du cache local et `wimlib-imagex` sur le chemin de recherche. Il refuse `--all-cpus`. La copie de travail est créée dans `build/` puis supprimée après lecture. La sonde s’exécute dans la VM, jamais sur macOS.
+
+~~~sh
+python3 -B tests/test_winpe_init.py --keys "$media" "$nt" "$mu" "$fd42" "$acpi"
+~~~
+
+L’arrêt par fichier `STOP` et la sauvegarde de `gop.bmp` sont identiques à ceux de `--continue`. Le [détail des codes de sortie de la sonde](audit/winpe-nt.md) aide à distinguer un problème de démarrage, de frappe et de réponse.
 
 Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe. Le contrôle visuel est propre au WIM, à la police, à la position de la fenêtre et à la résolution de 2 560 × 1 600. Un rendu différent demande une nouvelle vérification manuelle. L’arrêt sur invite visible ne teste aucune saisie. Une expiration reste un échec du test.
 
-Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 1 315 s pour le diagnostic prolongé, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
+Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 1 515 s pour `--continue`, 1 715 s pour `--keys`, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
 
 <a name="winpe-build"></a>
 

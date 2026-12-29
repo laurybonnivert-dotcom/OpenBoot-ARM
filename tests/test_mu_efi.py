@@ -221,10 +221,14 @@ def kernel_entry(console):
     require(stages == ['winload', 'exit', 'ntoskrnl'], f'transfert incomplet {stages}')
 
 
-def run(folder, flat=False, kernel=False, loader=Loader):
+def run(folder, flat=False, kernel=False, loader=Loader, *, keys=False):
     files = winpe(folder)
     if kernel or flat:
         require(hashlib.sha256(files[WIM]).hexdigest() == WIM_HASH, 'WIM hors profil épinglé')
+    if keys:
+        require(kernel and not flat, 'la sonde exige le profil NT sur GPT')
+        from winpe_keys import with_keys
+        files[WIM] = with_keys(files[WIM], WIM_HASH)
     boot = files[BOOT]
     print('BOOTAA64.EFI', len(boot), hashlib.sha256(boot).hexdigest(), flush=True)
 

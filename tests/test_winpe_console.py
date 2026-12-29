@@ -61,10 +61,20 @@ class Display(unittest.TestCase):
 
     def test_cursor(self):
         self.draw(self.y, self.prefix)
-        pos = (self.y+13)*c.STRIDE + c.LEFT + c.PREFIX
-        self.frame[pos:pos+32] = bytes([255])*32
+        pos = (self.y+9)*c.STRIDE + c.LEFT + c.PREFIX
+        for i in range(4):
+            start = pos + i*c.STRIDE
+            self.frame[start:start+32] = bytes.fromhex('cccccc00')*8
+            if i < 3:
+                self.assertIsNone(c.prompt_line(self.frame))
         self.assertEqual(c.prompt_line(self.frame), self.y)
         self.frame[pos+32] = 255
+        self.assertIsNone(c.prompt_line(self.frame))
+
+    def test_fragment_after_prompt(self):
+        self.draw(self.y, self.prefix)
+        pos = (self.y+13)*c.STRIDE + c.LEFT + c.PREFIX
+        self.frame[pos:pos+32] = bytes([255])*32
         self.assertIsNone(c.prompt_line(self.frame))
 
     def test_unrecognized_startup(self):

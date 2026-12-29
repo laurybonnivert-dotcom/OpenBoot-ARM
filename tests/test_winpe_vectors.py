@@ -3,6 +3,7 @@ from pathlib import Path
 import signal
 import struct
 import sys
+import tempfile
 import unittest
 
 from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, VI, fault_ipa
@@ -12,6 +13,8 @@ from mu_console import PC, PS
 from mu_handoff import HOST, RESULT, call, load_host, relocate
 from mu_stage2 import BACKING, HCR, LOW
 from mu_start import X0
+from test_psci_timer import run_bounded
+from winpe_console import LabStop
 
 REF = Path(sys.argv.pop(1))
 VBAR = LOW+4096
@@ -257,6 +260,27 @@ class Vectors(unittest.TestCase):
         self.assertEqual(vm.cpr_read(3, 3, 14, 3, 1) & 3, 3)
         self.assertEqual(vm.cpr_read(3, 3, 14, 3, 2), 103)
         self.assertEqual(vm.cpr_read(3, 3, 14, 2, 2), 102)
+
+    def test_stop_running_guest(self):
+        vm = self.vm
+        # NOP puis B . sans rappel Python dans la boucle.
+        vm.mem_write(BACKING, struct.pack('<II', 0xd503201f, 0x14000000))
+        vm.reg_write(PS, 0x3c5)
+        vm.cpr_write(*HCR, self.stage.guest_hcr)
+        returned = False
+        with tempfile.TemporaryDirectory(dir='build') as folder:
+            marker = Path(folder)/'STOP'
+            vm.hook_add(uni.UC_HOOK_CODE, lambda *_: marker.touch(), begin=LOW, end=LOW)
+            vm.ctl_flush_tb()
+            with self.assertRaises(SystemExit) as stopped:
+                with LabStop(marker) as stop:
+                    stop.vm = vm
+                    run_bounded(vm, LOW, 2)
+                    returned = True
+            self.assertEqual(stopped.exception.code, 130)
+            self.assertTrue(returned and marker.is_file())
+            self.assertFalse(stop.worker.is_alive())
+            self.assertEqual(vm.reg_read(PC), LOW+4)
 
     def test_idle_wake(self):
         # EL1 WFI piégé par TWI. Le vecteur EL2 attend à son tour la FIQ.

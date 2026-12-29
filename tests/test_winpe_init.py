@@ -21,7 +21,7 @@ from mu_handoff import HOST
 from mu_start import X0
 from mu_volume import GIC42, checksum
 from test_psci_timer import run_bounded
-from winpe_console import FRAME_BYTES, LabStop, PromptWatch, prompt_line
+from winpe_console import FRAME_BYTES, SHELLS, LabStop, PromptWatch, prompt_line
 
 CPTR_EL3 = (3, 6, 1, 1, 2)
 ELR_EL2 = (3, 4, 4, 0, 1)
@@ -33,6 +33,8 @@ BUGCHECK_RVA = 0x25d0f0
 HALT_RVA = 0x452f20
 BUGCHECK2_RVA = 0x25c400
 VI = 1 << 7
+CONSOLE_SECONDS = 1300
+KEYS_SECONDS = 1500
 
 
 def pending_timer(expected, hcr, lrs, ctl, pmr):
@@ -299,7 +301,7 @@ class Kernel(e.Loader):
         self.resumed += 1
 
     def initialize_nt(self, extended=False, *, phase1=False, drivers=False,
-                      storage=False, user_mode=False, seconds=45):
+                      storage=False, user_mode=False, keys=False, seconds=45):
         vm = self.vm
         base = vm.reg_read(PC)-ENTRY_RVA
         self.running = True
@@ -427,7 +429,10 @@ class Kernel(e.Loader):
                 console_program = prompt.process(name)
                 if name == 'smss.exe' and 'NtCreateUserProcess' in progress:
                     events['smss.exe'] += 1
-                if events['PspInsertProcess'] <= 32 or console_program:
+                probe = keys and (name or '').lower() == 'obkeys.exe'
+                if probe:
+                    events['OBKEYS.EXE'] += 1
+                if events['PspInsertProcess'] <= 32 or console_program or probe:
                     print('PspInsertProcess', name or 'inconnu',
                           f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
 
@@ -448,22 +453,44 @@ class Kernel(e.Loader):
 
             listen(base+0x8c1790, process)
             listen(base+0x604c00, user_vector)
+            if keys:
+                def exit_probe(cpu, pc, size, user):
+                    # NtTerminateProcess, W1 = ExitStatus sur le noyau épinglé.
+                    status = cpu.reg_read(arm.UC_ARM64_REG_X1) & 0xffffffff
+                    if events['OBKEYS.EXE'] and status & 0xffffff00 == 0x4f424b00:
+                        events['résultat clavier'] = status
+                        init = {0: 'nul', 1: 'non nul'}.get((status >> 4) & 15, 'inconnu')
+                        print(f'Retour de wpeinit {init}, sortie de la sonde clavier {status:#x}',
+                              flush=True)
+                        cpu.emu_stop()
+
+                listen(base+0x8d0090, exit_probe)
             # L'horloge et les pilotes peuvent se répéter. Éviter les traces par appel.
             observation = {0x212ecc: 'CNTV_CVAL', 0x46f3d8: 'CNTV_CTL',
                            0x2124c0: 'HalpTimerClockInterrupt',
                            0xb029a8: 'IopInitializeBuiltinDriver', 0x7fdb70: 'IopLoadDriver'}
 
+            last_report = 0
+
             def inspect_prompt(cpu):
-                row = prompt.inspect(time.monotonic(), lambda: cpu.mem_read(e.FB, FRAME_BYTES))
+                nonlocal last_report
+                now = time.monotonic()
+                if prompt.programs == SHELLS and now-last_report >= 60:
+                    last_report = now
+                    print(f'Console à +{now-started:.1f} s depuis NT,',
+                          events['SVC EL0'], 'SVC et', self.eoir[18], 'PPI 18 acquittées', flush=True)
+                row = prompt.inspect(now, lambda: cpu.mem_read(e.FB, FRAME_BYTES))
                 if row is not None:
                     events['invite visible'] = row
                     print('Deux observations de l’invite vide à la ligne de pixels', row,
                           f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
-                    cpu.emu_stop()
+                    if not keys:
+                        cpu.emu_stop()
 
             def count(cpu, pc, size, user):
                 events[observation[pc-base]] += 1
-                if extended and pc == base+0x212ecc and events['EL0 vérifié']:
+                if (extended and pc == base+0x212ecc and events['EL0 vérifié']
+                        and not events['invite visible']):
                     inspect_prompt(cpu)
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
                     calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
@@ -547,7 +574,12 @@ class Kernel(e.Loader):
                     and events['IopInitializeBuiltinDriver'] >= 10, 'retours pilotes absents')
             require(events['CNTV_CVAL'] > 3, 'réarmements CNTV manquants')
             print('Dix retours nuls de IopInitializeBuiltinDriver observés')
-        if extended:
+        if keys:
+            require(events['EL0 vérifié'] and prompt.programs == SHELLS and
+                    events['OBKEYS.EXE'] == 1 and events['résultat clavier'] == 0x4f424b00,
+                    'commande ver non vérifiée dans la console Windows PE')
+            print('Console WinPE, écho de ver, version 10.0.26100 et nouvelle invite vérifiés')
+        elif extended:
             require(events['EL0 vérifié'] and events['invite visible'] and
                     events['invite visible'] == prompt_line(vm.mem_read(e.FB, FRAME_BYTES)),
                     'fin du diagnostic sans invite Windows vérifiée')
@@ -577,15 +609,23 @@ def main():
                       help='contrôler le stockage, les pilotes système et le premier SVC après smss.exe')
     mode.add_argument('--continue', dest='extended', action='store_true',
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
+    mode.add_argument('--keys', action='store_true',
+                      help='tester ver via le clavier de console sur une copie du WIM')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
-    if (options.phase1 or options.drivers or options.storage or options.user_mode) and options.all_cpus:
+    if options.keys:
+        options.extended = True
+    if options.all_cpus and (options.phase1 or options.drivers or options.storage or
+                             options.user_mode or options.keys):
         parser.error('la vérification de phase 1 exige la MADT monocœur')
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    signal.alarm(1315 if options.extended else 475 if options.user_mode else 360)
+    if options.extended:
+        signal.alarm(215 + (KEYS_SECONDS if options.keys else CONSOLE_SECONDS))
+    else:
+        signal.alarm(475 if options.user_mode else 360)
     threading.Thread(target=watch_memory, daemon=True).start()
     folder = Path(tempfile.mkdtemp(dir='build', prefix='mu-winpe.'))
     with LabStop(folder/'STOP') as stop:
@@ -600,18 +640,20 @@ def run_test(options, stop):
             stop.vm = self.vm
             super().build()
 
-    console = e.run(options.media, kernel=True, loader=Monitored)
+    console = e.run(options.media, kernel=True, loader=Monitored, keys=options.keys)
     if stop.requested:
         return
     seconds = 130 if options.drivers else 90 if options.phase1 else 45
     if options.storage:
         seconds = 160
     if options.extended or options.user_mode:
-        seconds = 1100 if options.extended else 220
+        seconds = CONSOLE_SECONDS if options.extended else 220
+    if options.keys:
+        seconds = KEYS_SECONDS
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,
-                                    user_mode=options.user_mode, seconds=seconds)
+                                    user_mode=options.user_mode, keys=options.keys, seconds=seconds)
     finally:
         if options.extended:
             # Lire uniquement la surface vidéo émulée du profil de laboratoire.

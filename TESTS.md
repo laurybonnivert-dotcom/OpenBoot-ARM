@@ -8,7 +8,19 @@
 
 [Résultat du commit `fb537dc`](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/actions/runs/52534856547) sur Linux, 16 tests réussis. Les dix contrôles de la console et de l’arrêt ont pris 0,455 s, les six contrôles du disque virtuel 0,140 s. Les trois fichiers Python du banc ont passé la vérification syntaxique. Le test de capture vérifie un BMP synthétique, y compris les refus d’en-tête et de longueur. La comparaison amont signale deux références à examiner sur douze. Le test ne lance ni Mu ni Windows.
 
-Sur le SSD, vérifier que le témoin de 620 s reste négatif, puis relancer `--continue`. Vérifier séparément le code 130 lors d’une demande d’arrêt et la fermeture du journal avant d’éjecter le SSD. Ces essais restent à faire sur le banc complet.
+## 29 décembre · Retour de la commande de démarrage
+
+Le lecteur BMP refuse la capture à 620 s (code 1). Sur un nouveau démarrage sans modification du WIM, `--continue` a relevé `cmd.exe` à 511,7 s, `wpeinit.exe` à 541,2 s et `DrvInst.exe` à 1 053,5 s. À 1 096,4 s après l’entrée NT, la seconde observation de l’invite vide a arrêté le moteur. La dernière ligne est à 134 px. Relecture BMP positive (code 0). Le test a compté 272 765 SVC depuis EL0, 616 865 acquittements de PPI 18 et 1 093 reprises MMIO. Pic résident de 2 947 Mio. Les démarrages suivants disposent de 1 300 s pour éviter de dépendre d’une marge de 3,6 s.
+
+Les [18 contrôles du moteur](tests/test_winpe_vectors.py) passent. Un invité exécute une boucle AArch64 sans rappel Python après avoir déclenché la création de `STOP`. Le moteur s’arrête avant le délai de deux secondes, le surveillant se termine et le contexte signale 130. Ce contrôle ne teste pas l’éjection du disque.
+
+Les [17 contrôles en C](tests/test_winpe_keys.c) couvrent les huit événements ordonnés, l’absence d’invite, le curseur déplacé, les accès incomplets, la mauvaise version, l’écho absent et trois états du retour de démarrage. Les trois nouveaux [tests du média](tests/test_mu_media.py) refusent une mauvaise empreinte, une commande initiale inattendue et une copie dont la sonde diffère. Les 29 tests Python de `scripts/test.sh` passent. La construction ARM64 et la relecture de la copie avec wimlib ont réussi sur le SSD. Empreinte de la sonde `b2447d1621ce3ba28ca12b46bb90ed407f0bc6b5c166f8ae111579aae7790aa1`.
+
+## 29 décembre · Première commande de la console en émulation
+
+`--keys` a observé `wpeinit.exe` à 531,6 s et la sonde à 1 072,5 s après l’entrée NT. Le code `0x4f424b00` indique un retour nul du programme de démarrage, huit événements acceptés et une réponse complète. Le test s’est terminé avec le code 0. La capture montre `ver`, `Microsoft Windows [Version 10.0.26100.1]` et une nouvelle invite. Pic de 3 268 Mio, 273 153 SVC depuis EL0, 606 150 acquittements de PPI 18 et 1 093 reprises MMIO. L’empreinte du WIM d’origine a été vérifiée à nouveau après l’essai. Le contrôle séparé de PPI 17 a retrouvé `HCR_EL2` à `0x300800c2039` après acquittement.
+
+La première relecture du BMP a pris le curseur pour du texte. Après correction, le lecteur refuse toujours le témoin de 620 s et reconnaît les invites à 134 px sur le média intact et 198 px après la commande. Les onze tests synthétiques du lecteur et de l’arrêt passent, y compris le rejet d’un rectangle partiel. La correction a été vérifiée en rejouant les captures. La lecture des caractères pendant la commande utilise l’API de console, indépendante du rendu.
 
 ## 24 décembre · Noyau Windows PE sur un cœur émulé
 
@@ -33,7 +45,7 @@ Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements 
 | Diagnostic interrompu à 620 s | 158 495 SVC depuis EL0, 342 731 acquittements de la PPI 18, 1 093 reprises MMIO. Fenêtre `cmd.exe` affichant `X:\Windows\System32>wpeinit`. Le contrôle d’invite vide rejette cette image. |
 | Régression séparée sous Mu | Sur douze CPU, quatre paires de SGI, huit acquittements et contrôle GICR distant réussis. |
 
-La console est visible. Le retour à une invite vide après `wpeinit` et la saisie restent à confirmer. Aucun essai de démarrage matériel.
+Le 24 décembre, cet essai n’avait pas encore atteint le retour à l’invite. Aucun essai de démarrage matériel.
 
 <a name="winpe"></a>
 

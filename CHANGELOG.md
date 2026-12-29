@@ -1,5 +1,12 @@
 # Journal
 
+## 29 décembre · Première commande Windows PE ARM64
+
+- Retrouver l’invite après `wpeinit` sur le média d’origine. Porter la limite du témoin à 1 300 s après un succès à 1 096,4 s.
+- Ajouter `--keys` et une sonde ARM64 sur copie temporaire. Vérifier le retour nul de `wpeinit`, l’écho de `ver`, la réponse 10.0.26100.1 et le retour à l’invite.
+- Reconnaître le curseur complet de 8 × 4 pixels de la capture. Refuser les fragments et les anciennes invites. Vérifier le témoin négatif et les deux nouvelles captures.
+- Tester l’arrêt par fichier sur une boucle AArch64. Valider 29 tests Python, 17 scénarios C, 18 tests du moteur et le contrôle de PPI 17.
+
 ## 29 décembre · Détection de la dernière invite WinPE
 
 - Refuser une ligne suivie de texte et réinitialiser la comparaison au démarrage d’un nouveau programme de console.
