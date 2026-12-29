@@ -43,6 +43,31 @@ class Display(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.inspect_bmp(BytesIO(bad))
 
+    def test_scrolled_window(self):
+        self.draw(c.START, bytes(len(self.command)))
+        self.draw(502, self.command)
+        self.draw(518, b'sortie')
+        self.draw(550, self.prefix)
+        self.assertIsNone(c.prompt_line(self.frame))
+        self.assertEqual(c.inspect_frame(self.frame, scrolled=True)[1], 550)
+        pos = 559*c.STRIDE + c.LEFT + c.PREFIX
+        for i in range(4):
+            start = pos + i*c.STRIDE
+            self.frame[start:start+32] = bytes.fromhex('cccccc00')*8
+        self.assertEqual(c.inspect_frame(self.frame, scrolled=True)[1], 550)
+        self.frame[pos+3*c.STRIDE+32] = 255
+        self.assertIsNone(c.inspect_frame(self.frame, scrolled=True)[1])
+        self.draw(550, self.command)
+        self.assertIsNone(c.inspect_frame(self.frame, scrolled=True)[1])
+
+    def test_scrolled_missing_evidence(self):
+        self.assertIsNone(c.inspect_frame(self.frame, scrolled=True)[1])
+        self.draw(550, self.prefix)
+        self.assertIsNone(c.inspect_frame(self.frame, scrolled=True)[1])
+        self.draw(502, self.prefix)
+        self.draw(518, b'sortie')
+        self.assertIsNone(c.inspect_frame(self.frame, scrolled=True)[1])
+
     def test_startup_only(self):
         self.assertIsNone(c.prompt_line(self.frame))
         with self.assertRaises(ValueError):

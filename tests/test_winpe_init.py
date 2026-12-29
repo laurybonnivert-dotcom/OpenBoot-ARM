@@ -21,7 +21,7 @@ from mu_handoff import HOST
 from mu_start import X0
 from mu_volume import GIC42, checksum
 from test_psci_timer import run_bounded
-from winpe_terminal import Terminal, attach
+from winpe_terminal import CHOICES, Terminal, attach
 from winpe_console import FRAME_BYTES, SHELLS, LabStop, PromptWatch, prompt_line
 
 CPTR_EL3 = (3, 6, 1, 1, 2)
@@ -439,7 +439,7 @@ class Kernel(e.Loader):
                     events['OBKEYS.EXE'] += 1
                     if terminal is not None and events['OBKEYS.EXE'] == 1:
                         print('Console prête après contrôle de l’invite. Choix possibles', flush=True)
-                        print('ver, cd, dir /b cmd.exe, echo texte, :quit', flush=True)
+                        print(CHOICES, flush=True)
                         signals.append(attach(cpu, terminal, uni, arm))
                 if events['PspInsertProcess'] <= 32 or console_program or probe:
                     print('PspInsertProcess', name or 'inconnu',
@@ -589,7 +589,8 @@ class Kernel(e.Loader):
                     'échec du clavier de console Windows PE')
             if terminal is not None:
                 require(terminal.verified(), 'session WinPE incomplète')
-                print(f'Console WinPE, {terminal.done} commandes vérifiées dans la même session')
+                print(f'Console WinPE, {terminal.done} commandes vérifiées dans la même session, '
+                      f'{terminal.rows} lignes de réponse et {terminal.scrolled} lignes de défilement')
             else:
                 print('Console WinPE, écho de ver, version 10.0.26100 et nouvelle invite vérifiés')
         elif extended:
@@ -625,7 +626,7 @@ def main():
     mode.add_argument('--keys', action='store_true',
                       help='tester ver via le clavier de console sur une copie du WIM')
     mode.add_argument('--interactive', action='store_true',
-                      help='saisir jusqu’à cinq lignes dans la console WinPE via stdin')
+                      help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)

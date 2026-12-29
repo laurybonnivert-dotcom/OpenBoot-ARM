@@ -1,5 +1,12 @@
 # Journal
 
+## 29 décembre · Réponses sur plusieurs lignes dans Windows PE
+
+- Passer de 5 à 16 commandes et vérifier les inventaires de trois filtres de `dir /b` sur le WIM épinglé.
+- Garder l’écho et les réponses dans le tampon pendant le défilement. Mesurer le déplacement de la fenêtre et contrôler le retour à l’invite.
+- Rejouer les captures après correction de la dernière ligne visible. Conserver un mode distinct pour le diagnostic de démarrage.
+- Vérifier les 16 commandes, les 48 lignes de réponse, les 56 lignes de défilement et les 292 reprises WFI sur un seul cœur émulé.
+
 ## 29 décembre · Terminal WinPE et réveil du cœur émulé
 
 - Ajouter `--interactive` pour saisir une ligne depuis le terminal du banc et lire la réponse de la console Windows. Contrôler chaque ligne côté hôte et invité.

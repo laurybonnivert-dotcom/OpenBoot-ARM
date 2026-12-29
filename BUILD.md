@@ -484,7 +484,7 @@ Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option a
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
 | `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
 | `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
-| `--interactive` | Une à cinq lignes dans la même console, vérification de chaque réponse. | 1 500 s |
+| `--interactive` | Une à seize lignes dans la même console, vérification de chaque réponse. | 1 500 s |
 
 Pour tester la saisie après le témoin `--continue`, reprendre les mêmes variables et la même configuration d’environnement. Le test exige Apple Clang, le `rust-lld` du cache local et `wimlib-imagex` sur le chemin de recherche. Il refuse `--all-cpus`. La copie de travail est créée dans `build/` puis supprimée après lecture. La sonde s’exécute dans la VM, jamais sur macOS.
 
@@ -502,19 +502,32 @@ Depuis le terminal du banc, une fois les variables et l’environnement du test 
 python3 -B tests/test_winpe_init.py --interactive "$media" "$nt" "$mu" "$fd42" "$acpi"
 ~~~
 
-Attendre le message `WinPE [1/5] >`. Saisir une commande puis Entrée. Le terminal affiche la réponse de Windows avant de proposer la ligne suivante. Le premier démarrage peut demander une vingtaine de minutes.
+Attendre le message `WinPE [1/16] >`. Saisir une commande puis Entrée. Le terminal affiche la réponse de Windows avant de proposer la ligne suivante. Le premier démarrage peut demander une vingtaine de minutes.
 
 | Saisie | Contrôle |
 |---|---|
 | `ver` | Version du WIM épinglé |
 | `cd` | Répertoire courant sur X: |
 | `dir /b cmd.exe` | Présence de l’exécutable dans le répertoire courant |
+| `dir /b win*.exe` | Trois exécutables commençant par win |
+| `dir /b wp*.exe` | Trois exécutables commençant par wp |
+| `dir /b w*.exe` | Treize exécutables commençant par w |
 | `echo bonjour 29` | Restitution du texte choisi |
 | `:quit` | Fin de session gérée par le banc, sans envoi à Windows |
 
 Pour `echo`, saisir de 1 à 32 caractères parmi les lettres minuscules ASCII, les chiffres et les espaces internes. Les textes `on` et `off` sont réservés. La saisie se fait ligne par ligne avec les touches d’édition du terminal avant validation. Les messages peuvent apparaître dans les journaux locaux et la capture GOP. N’utiliser que des données de test.
 
-La session se termine après cinq commandes, sur `:quit` ou en fin de flux. Une session vide, une réponse incorrecte ou la perte de l’invite ne valident pas le test. La sonde attend au maximum 480 fois 250 ms invitées par ligne, dans la limite globale du banc. Le fichier `STOP` et Ctrl+C restent disponibles pendant l’attente.
+La session se termine après seize commandes, sur `:quit` ou en fin de flux. Une session vide, une réponse incorrecte ou la perte de l’invite ne valident pas le test. La sonde attend au maximum 480 fois 250 ms invitées par ligne, dans la limite globale du banc. Le fichier `STOP` et Ctrl+C restent disponibles pendant l’attente.
+
+### Rejouer le défilement de la console
+
+Le [scénario de seize commandes](tests/winpe_scroll.txt) intercale six listes de fichiers et des réponses courtes. Le terminal lit la ligne suivante après validation du résultat précédent. Exécuter ce test séparément de la saisie manuelle.
+
+~~~sh
+python3 -B tests/test_winpe_init.py --interactive "$media" "$nt" "$mu" "$fd42" "$acpi" < tests/winpe_scroll.txt
+~~~
+
+Vérifier le code 0, les 16 commandes, les 48 lignes de réponse non vides et un déplacement positif de la fenêtre. Pour relire la capture finale, passer le chemin de `gop.bmp` affiché par le banc à `python3 -B tests/winpe_console.py --scrolled`. Garder le mode sans option pour le témoin de démarrage.
 
 Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe. Le contrôle visuel est propre au WIM, à la police, à la position de la fenêtre et à la résolution de 2 560 × 1 600. Un rendu différent demande une nouvelle vérification manuelle. L’arrêt sur invite visible ne teste aucune saisie. Une expiration reste un échec du test.
 

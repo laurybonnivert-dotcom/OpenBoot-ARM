@@ -14,7 +14,7 @@ ORIGINAL = b'wpeinit\r\n'
 SCRIPT = ORIGINAL + b'@set "OB_WPEINIT_RC=%errorlevel%"\r\n' + b'@start "" /b X:\\Windows\\System32\\OBKEYS.EXE\r\n'
 LINK = Path('cache/toolchain/lib/rustlib/aarch64-apple-darwin/bin/rust-lld')
 EXPORTS = ('GetStdHandle', 'GetEnvironmentVariableA', 'GetConsoleMode', 'GetConsoleScreenBufferInfo',
-           'ReadConsoleOutputCharacterW', 'WriteConsoleInputW', 'Sleep', 'ExitProcess')
+           'SetConsoleScreenBufferSize', 'ReadConsoleOutputCharacterW', 'WriteConsoleInputW', 'Sleep', 'ExitProcess')
 
 
 def compile_probe(folder, interactive=False):

@@ -129,6 +129,20 @@ Le [profil Unicorn WinPE](../scripts/uc_el2.py) autorise désormais 40 000 consu
 
 Après ces deux corrections, les cinq commandes ont été vérifiées dans le même `cmd.exe` avec 357 reprises sur 357 WFI. Le [relevé complet](../TESTS.md#winpe-nt) distingue les deux échecs antérieurs de la session terminée avec le code 0. La borne reste finie et le comportement lors d’attentes plus longues reste à vérifier.
 
+## 29 décembre · Réponses sur plusieurs lignes et défilement
+
+L’[API de console Windows](https://learn.microsoft.com/en-us/windows/console/window-and-screen-buffer-size) distingue la fenêtre affichée du tampon qui garde les lignes. Le [lecteur de la sonde](../port/winpe_interactive.h) utilise les coordonnées absolues du curseur et la position haute de la fenêtre renvoyées par [GetConsoleScreenBufferInfo](https://learn.microsoft.com/en-us/windows/console/getconsolescreenbufferinfo). Il relit l’écho et les lignes de résultat par [ReadConsoleOutputCharacterW](https://learn.microsoft.com/en-us/windows/console/readconsoleoutputcharacter), même si une ligne est sortie du champ visible. Le déplacement mesuré est la somme des variations de la première ligne visible avant et après chaque commande.
+
+S’il reste moins de 20 lignes sous le curseur, la sonde demande un tampon de 512 lignes à largeur inchangée par [SetConsoleScreenBufferSize](https://learn.microsoft.com/en-us/windows/console/setconsolescreenbuffersize). Elle relit l’invite avant toute frappe. Une géométrie incompatible fait échouer le contrôle avec le code 8. L’agrandissement et son refus sont testés sur la console simulée en C. Le journal de la VM ne mesure pas le nombre de redimensionnements.
+
+Les trois filtres de [dir /b](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/dir) restent limités à `win*.exe`, `wp*.exe` et `w*.exe` dans le répertoire courant. Le banc a relevé les 13 noms attendus directement dans `Windows/System32` avec `wimlib-imagex dir` sur l’image épinglée. Le terminal vérifie l’inventaire sans imposer l’ordre ni la casse, et refuse tout ajout, doublon ou oubli. Les lignes vides sont ignorées. La sonde transmet le séparateur `0x201` entre les lignes non vides et termine par `0x200` sans défilement ou par `0x300` plus le déplacement positif. Les commandes à réponse unique gardent leur contrôle strict.
+
+La relecture GOP avec `--scrolled` ne requiert plus les pixels de la commande de démarrage. Elle vérifie une commande antérieure, une sortie visible et le retour du dernier chevron sur la ligne du bas. Une image seule ne prouve ni le déplacement de la fenêtre ni le résultat de chaque commande. Le chemin standard de `--continue` garde son contrôle de `wpeinit`.
+
+Le contrôle amont retrouve les deux écarts AsahiLinux/m1n1 et WatariBoot déjà examinés. L’appel Git pour AsahiLinux/linux a expiré après 45 s. L’API GitHub a confirmé la révision `8488d50bbc52` sur cette dernière référence, soit dix références stables sur douze. Aucune révision de fabrication modifiée.
+
+Sur la capture du [test complet](../TESTS.md#winpe-nt), la fenêtre de texte commence à 83 px et s’arrête avant la bordure à 563 px. Les glyphes de la dernière invite commencent à 550 px. La grille de lecture a été recalée sur ces mesures et testée avec le curseur visible et invisible.
+
 ## Sources comparées
 
 - [m1n1_windows, révision 57541fa](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73). Le code de diagnostic d’un autre noyau n’apporte pas les adresses de ce WIM. Les [symboles publics de Microsoft](https://msdl.microsoft.com/download/symbols/ntkrnlmp.pdb/9B3C83B580575E719D5592619E29C0531/ntkrnlmp.pdb) et les retours observés servent à identifier les étapes. Voir aussi la [fiche Microsoft sur 0x5C](https://learn.microsoft.com/fr-fr/windows-hardware/drivers/debugger/bug-check-0x5c--hal-initialization-failed).

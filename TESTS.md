@@ -2,6 +2,14 @@
 
 <a name="winpe-nt"></a>
 
+## 29 décembre · Défilement dans la console Windows PE
+
+Le [scénario de 16 commandes](tests/winpe_scroll.txt) a été exécuté dans un seul `cmd.exe`. Les 14 premières lignes ont été placées dans le terminal, puis `dir /b cmd.exe` et `echo openboot 16` ont été saisies séparément après les deux listes de 13 fichiers. Six listes de 3, 3 et 13 fichiers, chacune lue deux fois, et dix réponses courtes donnent 48 lignes non vides. Le déplacement cumulé de la fenêtre atteint 56 lignes. Le retour de `wpeinit` est nul. La sonde ARM64 de 5 632 octets (`ffc4d0ddb686420e9bc73b3d0dc3f0fd7465bf2ea144c6a2491be562779f0a50`) a rendu `0x4f424b00` et le test a terminé avec le code 0.
+
+Sur le primaire émulé, le banc relève 288 637 SVC depuis EL0, 635 486 acquittements de PPI 18, 1 093 reprises MMIO et 292 reprises sur 292 WFI. Pic résident de 2 900 Mio. L’empreinte du WIM original est inchangée. La première analyse du BMP cherchait l’invite une ligne trop haut. Après correction, la relecture retrouve la dernière invite à 550 px et les trois anciennes à 134, 198 et 390 px. Le témoin à 620 s reste négatif.
+
+Les 44 tests Python et 41 contrôles C de `scripts/test.sh`, les 21 tests du moteur et le contrôle de PPI 17 passent. Le banc synthétique couvre aussi les listes tronquées ou dupliquées, le refus d’agrandir le tampon, les changements de largeur et une sortie trop longue. [Procédure](BUILD.md#rejouer-le-défilement-de-la-console) · [Conception et limites](audit/winpe-nt.md).
+
 ## 29 décembre · Terminal de la VM
 
 Le troisième démarrage avec `--interactive` valide les cinq commandes du [README](README.md) dans l’ordre indiqué. Le banc a refusé `help` après la deuxième réponse et proposé à nouveau le troisième emplacement. La sonde a relevé le nom de `cmd.exe` dans le disque en RAM et a confirmé deux messages distincts. La capture GOP montre les cinq commandes, leurs réponses et la dernière invite à 390 px. Le WIM d’origine conserve son SHA-256.

@@ -1,8 +1,11 @@
 /* Banc monocœur. Une seule ligne à la fois, sans accès aux périphériques.
  * Le moteur fournit les octets à la demande et reçoit la réponse lue.
- * Maximum de 5 commandes pour éviter le défilement dans la fenêtre du WIM. */
+ * Les coordonnées restent absolues dans le tampon de la console. */
 #define MAX_TEXT 40
-#define MAX_REQUESTS 5
+#define MAX_REQUESTS 16
+#define MAX_ROWS 20
+
+IMPORT int SetConsoleScreenBufferSize(Handle, Coord);
 #define TAG 0x4f424b494f310000ull
 #define REPLY 0x4f424b494f320000ull
 
@@ -25,7 +28,9 @@ static int equal(const char *a, const char *b)
 
 static int allowed(const char *cmd, unsigned n)
 {
-    if (equal(cmd, "ver") || equal(cmd, "cd") || equal(cmd, "dir /b cmd.exe"))
+    if (equal(cmd, "ver") || equal(cmd, "cd") || equal(cmd, "dir /b cmd.exe") ||
+        equal(cmd, "dir /b win*.exe") || equal(cmd, "dir /b wp*.exe") ||
+        equal(cmd, "dir /b w*.exe"))
         return 1;
     if (n < 6 || n > 37 || cmd[5] == ' ' || cmd[n-1] == ' ') return 0;
     for (unsigned i = 0; i < 5; ++i)
@@ -46,6 +51,7 @@ static void pair(Key *k, char c)
     uint16_t vk = c, scan = 0;
     if (c >= 'a' && c <= 'z') { vk = c-'a'+'A'; scan = scans[c-'a']; }
     else if (c >= '0' && c <= '9') scan = c == '0' ? 11 : c-'0'+1;
+    else if (c == '*') { vk = 106; scan = 55; }
     else if (c == '/') { vk = 191; scan = 53; }
     else if (c == '.') { vk = 190; scan = 52; }
     else if (c == ' ') scan = 57;
@@ -68,25 +74,39 @@ static unsigned submit(Handle input, Handle output, int start, const char *cmd, 
     pair(&records[2*n], '\r');
     if (!prompt(output, &s) || s.cursor.y != start || s.cursor.x+(int)n >= s.size.x)
         return 2;
+    /* Conserver l’écho et la réponse même si la fenêtre visible défile.
+     * Agrandir seulement si la fin du tampon pourrait effacer la commande. */
+    if (start + MAX_ROWS >= s.size.y) {
+        if (!SetConsoleScreenBufferSize(output, (Coord){s.size.x, 512}) ||
+            !prompt(output, &s) || s.cursor.y != start || start + MAX_ROWS >= s.size.y)
+            return 8;
+    }
+    int top = s.window[1], width = s.size.x;
     if (!WriteConsoleInputW(input, records, count, &sent) || sent != count)
         return 3;
     for (unsigned attempt = 0; attempt < 120; ++attempt) {
         Sleep(500);
-        if (!prompt(output, &s) || s.cursor.y <= start+1 || s.cursor.y > start+8)
-            continue;
+        if (!prompt(output, &s) || s.cursor.y <= start+1) continue;
+        int scroll = s.window[1]-top;
+        if (s.cursor.y > start+MAX_ROWS || s.size.x != width ||
+            scroll < 0 || scroll > MAX_ROWS) return 8;
         if (!read_line(output, start, s.size.x) || !matches(expected, 0))
             return 4;
         unsigned lines = 0;
         for (int y = start+1; y < s.cursor.y; ++y) {
             if (!read_line(output, y, s.size.x)) return 5;
             if (!line[0]) continue;
-            if (++lines != 1) return 5;
+            if (lines && exchange(0x201) != 1) return 5;
+            ++lines;
             for (unsigned i = 0; line[i]; ++i) {
                 if (line[i] < 32 || line[i] > 126 || exchange(0x100 | line[i]) != 1)
                     return 5;
             }
         }
-        if (lines != 1 || exchange(0x200) != 1) return 5;
+        int end = s.cursor.y;
+        if (!lines || !prompt(output, &s) || s.cursor.y != end ||
+            s.size.x != width || s.window[1] != top+scroll) return 5;
+        if (exchange(scroll ? 0x300u + scroll : 0x200u) != 1) return 5;
         return 0;
     }
     return 6;
