@@ -102,6 +102,67 @@ class USBTransport(unittest.TestCase):
         session.step(.22, hc, None)
         self.assertEqual(hc.device.delivered, [25, 0, 8, 0])
 
+    def test_live_input(self):
+        import os
+        from winpe_usb import Input
+        r, w = os.pipe()
+        try:
+            reader = Input(r)
+            choices = {'ver', 'cd'}
+            self.assertEqual(reader.poll(0, choices), '')
+            os.write(w, b've')
+            self.assertEqual(reader.poll(0, choices), '')
+            os.write(w, b'r\r\ncd&ver\ncd\n:corriger\n:quit\n')
+            self.assertEqual(reader.poll(0, choices), 'ver')
+            self.assertEqual(reader.poll(1, choices), '')
+            self.assertEqual(reader.poll(1, choices), 'cd')
+            self.assertEqual(reader.poll(2, choices), ':corriger')
+            self.assertIsNone(reader.poll(3, choices))
+            self.assertIsNone(reader.poll(6, choices))
+        finally:
+            os.close(w)
+            os.close(r)
+
+    def test_incomplete_input(self):
+        import os
+        from winpe_usb import Input
+        r, w = os.pipe()
+        try:
+            os.write(w, b'cd')
+            os.close(w)
+            with self.assertRaisesRegex(ValueError, 'incomplète'):
+                Input(r).poll(0, {'cd'})
+        finally:
+            os.close(r)
+
+    def test_feedback_and_backspace(self):
+        from unittest.mock import Mock, patch
+        from winpe_usb import Commands, Keyboard, usage
+        reader = Mock()
+        reader.poll.side_effect = [':corriger', '', 'dir /b cmd.exe', None]
+        session = Commands(reader)
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.descriptors = {1, 2, 34}
+        hc.device.config = 1
+        hc.ep[3] = None
+
+        def drain():
+            hc.device.current = hc.device.pending.popleft()
+            hc.device.delivered.append(hc.device.current[2])
+
+        hc.poll = drain
+        with patch('winpe_usb.surface', return_value=b''), patch.object(
+                session.screen, 'matches', return_value=True) as matches:
+            for now in range(80):
+                if session.step(now, hc, None):
+                    break
+            self.assertTrue(session.verified)
+            self.assertEqual(session.done, 2)
+            self.assertEqual(matches.call_args_list[1].args[1][2][0], 23)
+            self.assertEqual([usage('\b'), usage('/'), usage('.')], [42, 56, 55])
+            self.assertEqual(hc.device.delivered,
+                             [n for c in 'vev\br\ndir /b cmd.exe\n' for n in (usage(c), 0)])
+
     def test_require_visible_input_before_enter(self):
         from unittest.mock import patch
         from winpe_usb import Commands, Keyboard

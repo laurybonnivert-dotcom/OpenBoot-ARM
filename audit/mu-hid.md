@@ -34,4 +34,10 @@ La révision `995e16e` a terminé le [test complet](../TESTS.md#mu-hid) avec le 
 
 ## Limites
 
-Le périphérique émulé ne modélise qu’un clavier pleine vitesse et un seul emplacement xHCI. La mise en veille du lien et le réveil distant ne sont pas reproduits. L’application UEFI et Windows utilisent deux démarrages séparés. Le profil Windows active uniquement le CPU 0 et vérifie trois commandes fixes sur une image en anglais. Aucun accès aux touches, aux ports USB ou au disque de démarrage physiques.
+Le périphérique émulé ne modélise qu’un clavier pleine vitesse et un seul emplacement xHCI. La mise en veille du lien et le réveil distant ne sont pas reproduits. L’application UEFI et Windows utilisent deux démarrages séparés. Le profil Windows active uniquement le CPU 0 sur une image en anglais. Le mode automatique vérifie trois commandes fixes, le mode interactif propose quatre commandes et un essai de correction. Aucun accès aux touches, aux ports USB ou au disque de démarrage physiques.
+
+## Session interactive par USB
+
+Le lecteur reprend le principe de [winpe_terminal.py](../tests/winpe_terminal.py) et le contrôle de l’affichage du [scénario QEMU](../scripts/winpe_hid.py). Le clavier de QEMU reçoit les événements d’appui et de relâchement via QMP. Le [banc Mu](../tests/winpe_usb.py) encode chaque touche en usage HID et attend les transferts de l’invité. La saisie se fait ligne par ligne sans capture globale du clavier. Aucun texte n’est interprété par le système hôte.
+
+Les empreintes de `dir /b cmd.exe` et de la réponse `cmd.exe` proviennent des cellules de la console Mu d’un essai antérieur sur la même version. Le scénario de correction utilise l’empreinte de `vev` du témoin QEMU. Avant chaque Entrée, le test exige une ligne conforme et l’absence de texte inattendu en dessous. La réponse doit ensuite apparaître avec une nouvelle invite. Les essais synthétiques couvrent les saisies fragmentées, un flux fermé en milieu de ligne, le refus des commandes composées et la correction par Retour arrière.

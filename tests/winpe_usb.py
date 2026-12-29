@@ -1,6 +1,8 @@
 """Profil WinPE avec la DSDT native et XHC1 sur le SPI 857."""
 from dataclasses import replace
 import hashlib
+import os
+import select
 
 from mu_boot import END, RAM, require
 from mu_stage2 import BACKING, LOW, LOW_END
@@ -21,7 +23,7 @@ def usage(c):
         return ord(c)-ord('a')+4
     if '1' <= c <= '9':
         return ord(c)-ord('1')+30
-    return {'0': 39, ' ': 44, '\n': 40}[c]
+    return {'0': 39, ' ': 44, '/': 56, '.': 55, '\b': 42, '\n': 40}[c]
 
 
 def surface(vm):
@@ -41,12 +43,55 @@ def surface(vm):
     return result
 
 
+class Input:
+    # Six sorties de ver, y compris les blancs, tiennent sans défilement.
+    limit = 6
+
+    def __init__(self, fd=0):
+        self.fd = fd
+        self.pending = bytearray()
+        self.waiting = False
+
+    def poll(self, done, choices):
+        if done == self.limit:
+            return None
+        if not self.waiting:
+            print(f'USB [{done+1}/{self.limit}]', *choices, ':corriger :quit >', flush=True)
+            self.waiting = True
+        for _ in range(64):
+            if not select.select([self.fd], [], [], 0)[0]:
+                return ''
+            c = os.read(self.fd, 1)
+            if not c:
+                require(not self.pending, 'ligne USB incomplète')
+                return None
+            if c == b'\n':
+                self.waiting = False
+                cmd = self.pending.removesuffix(b'\r').decode('ascii', 'replace')
+                self.pending.clear()
+                if cmd == ':quit':
+                    return None
+                if cmd == ':corriger' or cmd in choices:
+                    return cmd
+                print('Ligne refusée, aucune frappe transmise', flush=True)
+                return ''
+            if len(self.pending) < 64:
+                self.pending.extend(c)
+        return ''
+
+
 class Commands:
-    def __init__(self):
+    def __init__(self, reader=None):
         import winpe_hid as screen
         self.screen = screen
         self.lines = [(27, screen.START), None]
+        self.reader = reader
+        self.choices = dict(screen.EXPECTED)
         self.commands = iter(screen.EXPECTED)
+        if reader is not None:
+            self.choices['dir /b cmd.exe'] = (
+                '318444b04fb2fcc9e46f32d1c9eb1619de3972ca81a4d1f7ff541c972104f577',
+                'cmd.exe', 'df9d635613824f48c52b1fe38e5f74fc4c0e0f9f6db00ee6e10a163e0e7c4c59', 0)
         self.next = 0
         self.chars = ''
         self.done = 0
@@ -77,28 +122,47 @@ class Commands:
             controller.poll()
             return False
         screen = self.screen
-        target = self.lines if self.phase == 'saisie' else self.lines+[(20, screen.PROMPT)]
+        target = (self.lines if self.phase in ('saisie', 'faute') else
+                  self.lines+[(20, screen.PROMPT)])
         if not screen.matches(surface(vm), target):
             self.next = now+.5
             return False
+        if self.phase == 'faute':
+            print('USB, vev visible avant Retour arrière', flush=True)
+            self.chars = '\br'
+            self.lines[-1] = (23, self.choices['ver'][0])
+            self.phase = 'saisie'
+            return False
         if self.phase == 'saisie':
             print('USB, saisie visible', self.cmd, flush=True)
-            _, answer, rendered, gap = screen.EXPECTED[self.cmd]
+            _, answer, rendered, gap = self.choices[self.cmd]
             self.lines.extend([None]*gap+[(len(answer), rendered), None])
             self.chars = '\n'
             self.phase = 'réponse'
             return False
         if self.phase == 'réponse':
-            print('USB, réponse visible', screen.EXPECTED[self.cmd][1], flush=True)
+            print('USB, réponse visible', self.choices[self.cmd][1], flush=True)
             self.done += 1
-        self.cmd = next(self.commands, None)
+            self.phase = 'invite'
+        self.cmd = (next(self.commands, None) if self.reader is None else
+                    self.reader.poll(self.done, self.choices))
+        if self.cmd == '':
+            return False
         if self.cmd is None:
-            require(dev.delivered == self.expected and self.done == len(screen.EXPECTED),
+            require(dev.delivered == self.expected and not any(dev.current),
                     'rapports clavier incomplets')
+            require(self.done > 0 if self.reader is not None else self.done == len(screen.EXPECTED),
+                    'session USB vide ou incomplète')
             self.verified = True
             return True
+        if self.cmd == ':corriger':
+            self.cmd = 'ver'
+            self.chars = 'vev'
+            self.lines.append((23, screen.TYPO))
+            self.phase = 'faute'
+            return False
         self.chars = self.cmd
-        self.lines.append((20+len(self.cmd), screen.EXPECTED[self.cmd][0]))
+        self.lines.append((20+len(self.cmd), self.choices[self.cmd][0]))
         self.phase = 'saisie'
         return False
 
@@ -147,7 +211,7 @@ class Bus:
         self.event(self.raised)
 
 
-def with_usb(base):
+def with_usb(base, interactive=False):
     def site(addr):
         return addr-4 if 0x44698 <= addr < 0x79000 else addr
 
@@ -181,7 +245,7 @@ def with_usb(base):
             self.map(BASE, BASE, 0x100000)
             require(self.snapshot() == self.maps, 'fenêtre xHCI')
             vm = self.vm
-            self.session = Commands()
+            self.session = Commands(Input() if interactive else None)
             self.bus = Bus(vm)
             self.vector_count = 0
             self.keyboard = Keyboard(self.bus, LOW, END, self.bus.event, attached=True)

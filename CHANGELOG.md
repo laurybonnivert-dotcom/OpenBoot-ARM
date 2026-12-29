@@ -1,5 +1,9 @@
 # Journal
 
+## 29 décembre · Saisie interactive sur XHC1
+
+Le [clavier USB](TESTS.md#mu-hid) reçoit les lignes au fil de la session sur le média original. Le test vérifie l’effacement d’une faute, la lecture du répertoire et la dernière invite. Une commande composée refusée ne consomme aucun emplacement.
+
 ## 29 décembre · Trois commandes Windows PE via XHC1
 
 Le [scénario USB](TESTS.md#mu-hid) a terminé avec le code 0 sur l’image d’origine. Après les deux premières réponses, `echo test 6040` a affiché `test 6040` puis rendu la main. Les 44 rapports de touches sont conformes. Les 26 tests du moteur WinPE et le retour de la sonde UEFI au shell ont également réussi.

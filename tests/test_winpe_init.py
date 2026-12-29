@@ -641,6 +641,8 @@ def main():
                       help='contrôler le stockage, les pilotes système et le premier SVC après smss.exe')
     mode.add_argument('--continue', dest='extended', action='store_true',
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
+    mode.add_argument('--usb-interactive', action='store_true',
+                      help='choisir jusqu’à six commandes par USB sur le WIM original')
     mode.add_argument('--usb', action='store_true', help='clavier USB sur le WIM original')
     mode.add_argument('--keys', action='store_true',
                       help='tester ver via le clavier de console sur une copie du WIM')
@@ -650,6 +652,8 @@ def main():
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
+    if options.usb_interactive:
+        options.usb = True
     if options.usb:
         if options.all_cpus:
             parser.error('profil USB monocœur uniquement')
@@ -679,7 +683,7 @@ def run_test(options, stop):
     loader = Kernel
     if options.usb:
         from winpe_usb import with_usb
-        loader = with_usb(Kernel)
+        loader = with_usb(Kernel, options.usb_interactive)
 
     class Monitored(loader):
         def build(self):
