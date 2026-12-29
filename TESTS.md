@@ -2,6 +2,16 @@
 
 <a name="winpe-nt"></a>
 
+## 29 décembre · Terminal de la VM
+
+Le troisième démarrage avec `--interactive` valide les cinq commandes du [README](README.md) dans l’ordre indiqué. Le banc a refusé `help` après la deuxième réponse et proposé à nouveau le troisième emplacement. La sonde a relevé le nom de `cmd.exe` dans le disque en RAM et a confirmé deux messages distincts. La capture GOP montre les cinq commandes, leurs réponses et la dernière invite à 390 px. Le WIM d’origine conserve son SHA-256.
+
+Le noyau a lancé `wpeinit.exe` à 499,9 s et la sonde à 1 032,9 s. Le test s’est terminé avec le code 0 après 275 669 appels SVC depuis EL0, 587 822 acquittements de PPI 18, 1 093 reprises MMIO et 357 reprises sur 357 WFI. Pic résident de 3 074 Mio. Le test valide l’interface de console de ce WIM sur un CPU émulé.
+
+Les [huit tests de terminal](tests/test_winpe_terminal.py) vérifient les lectures fragmentées, l’ordre des réponses, le refus des lignes non prises en charge, la fin de flux et la limite de cinq commandes. Les [tests de la sonde](tests/test_winpe_interactive.c) simulent neuf scénarios et refusent onze lignes, avec des contrôles de la position du curseur, de l’écho et des envois incomplets. Avec les essais précédents, `sh scripts/test.sh` passe 37 tests Python et 37 contrôles en C.
+
+Le moteur ARM64 passe 21 tests, dont trois nouveaux contrôles. Les requêtes marquées passent uniquement en EL0. Les six séquences d’accès au registre du minuteur conservent les bits attendus. Le réveil WFI à 500 ms échouait avant l’ajustement du délai. Les [deux premiers essais du terminal](audit/winpe-nt.md) restent en échec, même si le second a affiché les réponses à trois commandes. Empreinte de la sonde interactive ARM64 de 5 120 octets, `2f583759021f106963367cf80481f17d743a742e78f82fbe79d52f4835724f48`.
+
 ## 29 décembre · Régressions de la console sans média
 
 [Dix scénarios](tests/test_winpe_console.py) utilisent des motifs synthétiques et un faux moteur. Ils couvrent la commande de démarrage seule, une invite ancienne suivie de texte, une commande saisie, le curseur, une ligne initiale inconnue, les quatre noms de programmes et les trois secondes d’intervalle, la perte ou le déplacement du candidat, l’arrêt par fichier ou signal et la conservation des erreurs ordinaires.

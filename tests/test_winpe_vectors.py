@@ -15,12 +15,42 @@ from mu_stage2 import BACKING, HCR, LOW
 from mu_start import X0
 from test_psci_timer import run_bounded
 from winpe_console import LabStop
+from winpe_terminal import REPLY, TAG, attach
 
 REF = Path(sys.argv.pop(1))
 VBAR = LOW+4096
 ERET = 0xd69f03e0
 # MRS X1, ELR_EL1 / ADD X1, X1, #4 / MSR ELR_EL1, X1 / ERET
 NEXT = (0xd5384021, 0x91001021, 0xd5184021, ERET)
+
+
+class TerminalChannel(unittest.TestCase):
+    def test_only_tagged_user_reads(self):
+        requests = []
+
+        class Reader:
+            def exchange(self, request):
+                requests.append(request)
+                return ord('v')
+
+        vm = uni.Uc(uni.UC_ARCH_ARM64, uni.UC_MODE_ARM)
+        address = 0x20000
+        vm.mem_map(address, 4096)
+        # MRS X0, TPIDRRO_EL0 puis MRS X1, TPIDRRO_EL0.
+        vm.mem_write(address, struct.pack('<II', 0xd53bd060, 0xd53bd061))
+        vm.cpr_write(3, 3, 13, 0, 3, 1234)
+        hook = attach(vm, Reader(), uni, arm)
+        for mode, value, expected in [(0x3c5, TAG, 1234), (0x3c0, 0, 1234),
+                                      (0x3c0, TAG | 3, REPLY | ord('v'))]:
+            vm.reg_write(PS, mode)
+            vm.reg_write(X0, value)
+            vm.reg_write(X0+1, TAG)
+            vm.emu_start(address, address+8, count=2)
+            self.assertEqual(vm.reg_read(X0), expected)
+            self.assertEqual(vm.reg_read(X0+1), 1234)
+        self.assertEqual(requests, [3])
+        self.assertEqual(vm.cpr_read(3, 3, 13, 0, 3), 1234)
+        vm.hook_del(hook)
 
 
 class Topology(unittest.TestCase):
@@ -124,6 +154,23 @@ class Registers(unittest.TestCase):
         if not valid or value is not None:
             self.assertEqual(result, value if value is not None else 0xabcdef)
         return result
+
+    def test_fiq_routes(self):
+        # Exécuter les séquences MRS / AND ou ORR / MSR de hv_update_fiq.
+        vm, stage = self.vm, self.stage
+        stage.init_hooks = []
+        stage.shadow = {'fiq': 0x43}
+        for offset in stage.fiq_regs:
+            op = int.from_bytes(vm.mem_read(HOST+offset, 4), 'little')
+            self.assertIn(op, (0xd53df168, 0xd51df168))
+            stage.listen(offset, stage.apple, op)
+        for offset, expected in [(0x211f4, 0x42), (0x21328, 0x43), (0x20ee8, 0x41),
+                                 (0x21010, 0x43), (0x211f4, 0x42), (0x21350, 0x43),
+                                 (0x20ee8, 0x41), (0x21024, 0x43)]:
+            pc = HOST+offset
+            vm.emu_start(pc, pc+12, count=8)
+            self.assertEqual(vm.reg_read(PC), pc+12)
+            self.assertEqual(stage.shadow['fiq'], expected, hex(offset))
 
     def test_memory_boundary(self):
         self.assertEqual(END-RAM, 1792 << 20)
@@ -283,6 +330,12 @@ class Vectors(unittest.TestCase):
             self.assertEqual(vm.reg_read(PC), LOW+4)
 
     def test_idle_wake(self):
+        self.check_wake(200)
+
+    def test_idle_half_second(self):
+        self.check_wake(2)
+
+    def check_wake(self, divisor):
         # EL1 WFI piégé par TWI. Le vecteur EL2 attend à son tour la FIQ.
         from test_hv_timer import TICKS
         vm = self.vm
@@ -302,7 +355,7 @@ class Vectors(unittest.TestCase):
                 self.assertEqual(cpu.cpr_read(3, 4, 4, 0, 1), LOW)
                 hz = cpu.cpr_read(3, 3, 14, 0, 0)
                 now = cpu.cpr_read(3, 3, 14, 0, 2)
-                cpu.cpr_write(3, 3, 14, 3, 2, now+hz//200)
+                cpu.cpr_write(3, 3, 14, 3, 2, now+hz//divisor)
                 cpu.cpr_write(3, 3, 14, 3, 1, 1)
                 TICKS(cpu._uch, 1)
             elif pc == vector+4:

@@ -452,7 +452,7 @@ Pour analyser une capture déjà enregistrée, passer le chemin du fichier `gop.
 
 Chaque lancement de `test_winpe_init.py` affiche le chemin d’un fichier `STOP` dans un dossier de travail unique. Pour interrompre le test, utiliser Ctrl+C ou créer ce fichier vide depuis la racine du dépôt avec `touch` suivi du chemin exact affiché. Le surveillant vérifie la demande toutes les 200 ms et appelle `emu_stop` sur ce seul moteur. Attendre la fin du processus avant l’éjection du disque. Le code 130 signale une interruption. Quand le diagnostic `--continue` a atteint le noyau, le bloc de sortie tente aussi d’écrire `gop.bmp` dans ce dossier. Une coupure brutale ou la limite mémoire peuvent empêcher cette écriture.
 
-Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur après les modifications de CNTV et de WFI, même si une version précédente existe dans le cache. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
+Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur avec `sh scripts/build-emulator.sh --winpe` après les modifications de CNTV et de WFI, même si une version précédente existe dans le cache. Vérifier en particulier le test `test_idle_half_second` avant la saisie interactive. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
 
 ~~~sh
 sh scripts/build-emulator.sh --winpe
@@ -484,6 +484,7 @@ Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option a
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
 | `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
 | `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
+| `--interactive` | Une à cinq lignes dans la même console, vérification de chaque réponse. | 1 500 s |
 
 Pour tester la saisie après le témoin `--continue`, reprendre les mêmes variables et la même configuration d’environnement. Le test exige Apple Clang, le `rust-lld` du cache local et `wimlib-imagex` sur le chemin de recherche. Il refuse `--all-cpus`. La copie de travail est créée dans `build/` puis supprimée après lecture. La sonde s’exécute dans la VM, jamais sur macOS.
 
@@ -493,9 +494,31 @@ python3 -B tests/test_winpe_init.py --keys "$media" "$nt" "$mu" "$fd42" "$acpi"
 
 L’arrêt par fichier `STOP` et la sauvegarde de `gop.bmp` sont identiques à ceux de `--continue`. Le [détail des codes de sortie de la sonde](audit/winpe-nt.md) aide à distinguer un problème de démarrage, de frappe et de réponse.
 
+### Saisir plusieurs commandes WinPE
+
+Depuis le terminal du banc, une fois les variables et l’environnement du test NT préparés, lancer une seule instance.
+
+~~~sh
+python3 -B tests/test_winpe_init.py --interactive "$media" "$nt" "$mu" "$fd42" "$acpi"
+~~~
+
+Attendre le message `WinPE [1/5] >`. Saisir une commande puis Entrée. Le terminal affiche la réponse de Windows avant de proposer la ligne suivante. Le premier démarrage peut demander une vingtaine de minutes.
+
+| Saisie | Contrôle |
+|---|---|
+| `ver` | Version du WIM épinglé |
+| `cd` | Répertoire courant sur X: |
+| `dir /b cmd.exe` | Présence de l’exécutable dans le répertoire courant |
+| `echo bonjour 29` | Restitution du texte choisi |
+| `:quit` | Fin de session gérée par le banc, sans envoi à Windows |
+
+Pour `echo`, saisir de 1 à 32 caractères parmi les lettres minuscules ASCII, les chiffres et les espaces internes. Les textes `on` et `off` sont réservés. La saisie se fait ligne par ligne avec les touches d’édition du terminal avant validation. Les messages peuvent apparaître dans les journaux locaux et la capture GOP. N’utiliser que des données de test.
+
+La session se termine après cinq commandes, sur `:quit` ou en fin de flux. Une session vide, une réponse incorrecte ou la perte de l’invite ne valident pas le test. La sonde attend au maximum 480 fois 250 ms invitées par ligne, dans la limite globale du banc. Le fichier `STOP` et Ctrl+C restent disponibles pendant l’attente.
+
 Le test séparé `test_winpe_irq.py` observe la PPI de Mu avant l’entrée du noyau. Le profil monocœur active uniquement le premier GICC et déclare XHC1 absent dans les tables ACPI en RAM. Avec `--all-cpus --continue`, les tables restent intactes pour reproduire le refus PSCI avec douze CPU annoncés et un seul moteur. Aucun de ces profils ne pilote de périphérique physique. Le diagnostic prolongé enregistre la surface vidéo de la VM dans un nouveau dossier `build/mu-winpe.*/gop.bmp`. Cet affichage reste sur le SSD externe. Le contrôle visuel est propre au WIM, à la police, à la position de la fenêtre et à la résolution de 2 560 × 1 600. Un rendu différent demande une nouvelle vérification manuelle. L’arrêt sur invite visible ne teste aucune saisie. Une expiration reste un échec du test.
 
-Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 1 515 s pour `--continue`, 1 715 s pour `--keys`, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
+Une alarme couvre le lancement complet (165 s pour le test de la PPI, 475 s pour `--user`, 1 515 s pour `--continue`, 1 715 s pour `--keys` ou `--interactive`, 360 s pour les autres essais du noyau). Le banc surveille le pic de mémoire résidente du processus chaque seconde et arrête le test au-delà de 4 Gio (code 91). [Résultats et limites](audit/winpe-nt.md).
 
 <a name="winpe-build"></a>
 
