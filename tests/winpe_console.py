@@ -1,6 +1,9 @@
 """Surveillance du banc WinPE, testable sans Unicorn ni média Windows."""
+import argparse
 import hashlib
+from pathlib import Path
 import signal
+import struct
 import threading
 
 STRIDE = 2560 * 4
@@ -17,7 +20,7 @@ STARTUP = '5f52ec30d41cb4e27c4ef08ade76f901a24608ed3d957108e70b465b42b0432e'
 SHELLS = frozenset(('cmd.exe', 'conhost.exe', 'winpeshl.exe', 'wpeinit.exe'))
 
 
-def prompt_line(frame):
+def inspect_frame(frame):
     """Retenir uniquement la dernière invite de la console du WIM épinglé."""
     if len(frame) != FRAME_BYTES:
         raise ValueError('surface vidéo incomplète')
@@ -32,7 +35,7 @@ def prompt_line(frame):
     first = glyphs(START, PREFIX)
     if (hashlib.sha256(first).hexdigest() != PROMPT or
             hashlib.sha256(glyphs(START, 216*4)).hexdigest() != STARTUP):
-        return None
+        return 'rendu de démarrage inconnu', None
 
     # Partir du bas. Une ancienne invite suivie de texte ne compte jamais.
     blank = BG * (LINE_BYTES // 4)
@@ -44,11 +47,27 @@ def prompt_line(frame):
             # peuvent différer du fond après le chevron.
             x = PREFIX + (8*4 if offset >= 11 else 0)
             if row(y+offset)[x:] != blank[x:]:
-                return None
+                return 'texte après le chevron', None
         if any(row(i) != blank for i in range(y+16, BOTTOM)):
-            return None
-        return y
-    return None
+            return 'sortie sous une ancienne invite', None
+        return 'invite vide visible', y
+    return 'wpeinit visible sans retour confirmé', None
+
+
+def prompt_line(frame):
+    return inspect_frame(frame)[1]
+
+
+def inspect_bmp(stream):
+    """Lire le format exact produit par save_frame, sans décodeur graphique."""
+    header = struct.pack('<2sIHHIIiiHH6I', b'BM', 54+FRAME_BYTES, 0, 0, 54, 40,
+                         2560, -1600, 1, 32, 0, FRAME_BYTES, 0, 0, 0, 0)
+    if stream.read(54) != header:
+        raise ValueError('en-tête BMP différent du profil GOP')
+    data = stream.read(FRAME_BYTES+1)
+    if len(data) != FRAME_BYTES:
+        raise ValueError('longueur BMP incorrecte')
+    return inspect_frame(data)
 
 
 class PromptWatch:
@@ -117,3 +136,23 @@ class LabStop:
         if self.requested:
             print('Essai WinPE interrompu, résultat non validé', flush=True)
             raise SystemExit(130) from None
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Relire une capture GOP du banc WinPE')
+    parser.add_argument('capture', type=Path)
+    args = parser.parse_args()
+    try:
+        with args.capture.open('rb') as stream:
+            state, y = inspect_bmp(stream)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(state)
+    if y is None:
+        return 1
+    print(f'Position verticale {y} px. Image isolée, stabilité et saisie non vérifiées.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

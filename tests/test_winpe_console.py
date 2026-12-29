@@ -1,5 +1,7 @@
 """Régressions hors ligne, sans WIM, Unicorn, capture ni disque physique."""
 import hashlib
+from io import BytesIO
+import struct
 from pathlib import Path
 import signal
 import tempfile
@@ -27,6 +29,19 @@ class Display(unittest.TestCase):
         for i in range(y, y+13):
             pos = i*c.STRIDE + c.LEFT
             self.frame[pos:pos+len(pattern)] = pattern
+
+    def test_capture(self):
+        # Format du BMP de mu_boot.save_frame. Aucun fichier de Windows.
+        size = len(self.frame)
+        header = struct.pack('<2sIHHIIiiHH6I', b'BM', 54+size, 0, 0, 54, 40,
+                             2560, -1600, 1, 32, 0, size, 0, 0, 0, 0)
+        self.assertEqual(c.inspect_bmp(BytesIO(header+self.frame)),
+                         ('wpeinit visible sans retour confirmé', None))
+        self.draw(self.y, self.prefix)
+        self.assertEqual(c.inspect_bmp(BytesIO(header+self.frame)), ('invite vide visible', self.y))
+        for bad in (b'XX'+header[2:], header+b'court', header+self.frame+b'!'):
+            with self.assertRaises(ValueError):
+                c.inspect_bmp(BytesIO(bad))
 
     def test_startup_only(self):
         self.assertIsNone(c.prompt_line(self.frame))

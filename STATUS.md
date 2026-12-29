@@ -1,6 +1,6 @@
 # OpenBoot ARM · 29 décembre 2026
 
-**Contrôle de la console.** La détection tient compte des lignes affichées sous l’invite, du curseur et des nouvelles fenêtres. Le test peut recevoir une demande d’arrêt sans lever d’exception dans les rappels Unicorn. La dernière capture réelle du banc date du 24 décembre. Le retour après `wpeinit` et l’arrêt du moteur sur le Mac restent à valider.
+**Contrôle de la console.** La détection tient compte des lignes affichées sous l’invite, du curseur et des nouvelles fenêtres. Le test peut recevoir une demande d’arrêt sans lever d’exception dans les rappels Unicorn. Le lecteur BMP autonome permet de rejouer le contrôle sur une capture du banc. La dernière capture réelle du banc date du 24 décembre. Le retour après `wpeinit` et l’arrêt du moteur sur le Mac restent à valider.
 
 **Windows PE en mode utilisateur.** Le [banc monocœur](TESTS.md#winpe-nt) a observé un retour nul des trois routines d’initialisation des pilotes et des E/S. Sur 71 appels au chargement intégré, 70 ont renvoyé zéro. Le refus de `sacdrv` n’a pas interrompu la séquence. À 620 secondes, la fenêtre de commande affichait `X:\Windows\System32>wpeinit`. Pic résident de 2 951 Mio. Le retour à une invite vide et la saisie restent à vérifier. Le contrôleur XHC1 est absent du profil. Le test d’interruption PPI 17 a retrouvé la valeur complète de HCR_EL2 après acquittement par Mu.
 

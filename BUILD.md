@@ -448,6 +448,8 @@ Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="
 
 Pour vérifier seulement le détecteur et la gestion de l’arrêt avec Python 3, exécuter `python3 -B tests/test_winpe_console.py -v` depuis la racine. Aucun média n’est requis.
 
+Pour analyser une capture déjà enregistrée, passer le chemin du fichier `gop.bmp` à `python3 -B tests/winpe_console.py`. Le lecteur attend le BMP 32 bits de 2 560 × 1 600 généré par `save_frame`. Il renvoie 0 si l’image montre une invite vide, 1 si elle reste incertaine et 2 si le fichier est invalide. Une image isolée ne mesure ni les trois secondes de stabilité ni la réponse à une commande.
+
 Chaque lancement de `test_winpe_init.py` affiche le chemin d’un fichier `STOP` dans un dossier de travail unique. Pour interrompre le test, utiliser Ctrl+C ou créer ce fichier vide depuis la racine du dépôt avec `touch` suivi du chemin exact affiché. Le surveillant vérifie la demande toutes les 200 ms et appelle `emu_stop` sur ce seul moteur. Attendre la fin du processus avant l’éjection du disque. Le code 130 signale une interruption. Quand le diagnostic `--continue` a atteint le noyau, le bloc de sortie tente aussi d’écrire `gop.bmp` dans ce dossier. Une coupure brutale ou la limite mémoire peuvent empêcher cette écriture.
 
 Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur après les modifications de CNTV et de WFI, même si une version précédente existe dans le cache. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.

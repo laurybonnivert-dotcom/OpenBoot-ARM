@@ -6,6 +6,9 @@ on:
       - tests/winpe_console.py
       - tests/test_winpe_console.py
       - tests/test_winpe_init.py
+      - tests/test_mu_media.py
+      - scripts/mu_media.py
+      - scripts/mu_volume.py
       - .github/workflows/winpe-console.yml
 
 permissions: {}
@@ -15,12 +18,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Lire les trois fichiers du commit public
+      - name: Lire les fichiers du commit public
         run: |
           git init -q
           git fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
+          git checkout "$GITHUB_SHA" -- tests/test_mu_media.py scripts/mu_media.py scripts/mu_volume.py
+          mkdir -p build
       - name: Vérifier la syntaxe et les scénarios sans média
         run: |
           python3 -m py_compile tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
           python3 -B tests/test_winpe_console.py -v
+          python3 -B tests/test_mu_media.py -v
+      - name: Comparer les références amont sur demande explicite
+        if: contains(github.event.head_commit.message, '[upstream-status]')
+        run: |
+          git checkout "$GITHUB_SHA" -- scripts/upstream-status.py audit/upstream-refs.txt
+          rc=0
+          python3 -B scripts/upstream-status.py > build/upstream.txt || rc=$?
+          cat build/upstream.txt
+          if [ "$rc" = 1 ] && grep -q ' à examiner ' build/upstream.txt; then
+            echo "::warning::Références amont modifiées, révisions de fabrication inchangées"
+          else
+            exit "$rc"
+          fi

@@ -8,7 +8,7 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 Mu lance `BOOTAA64.EFI` depuis un disque virtuel GPT. Après `winload.efi`, le noyau termine l’initialisation des pilotes et des entrées-sorties. Le banc a relevé 158 495 appels système depuis EL0 et les demandes de création de `winpeshl.exe`, `Conhost.exe`, `cmd.exe` et `wpeinit.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
 
-**Prochain test** — attendre la fin de `wpeinit` et vérifier que l’invite est la dernière ligne de la console. Le banc rejette désormais les anciennes invites suivies de texte. [Contrôles sans média et arrêt d’un essai](BUILD.md#winpe-nt-build).
+**Prochain test** — attendre la fin de `wpeinit` et vérifier que l’invite est la dernière ligne de la console. Le banc rejette désormais les anciennes invites suivies de texte. [Relire une capture sans démarrer Windows et arrêter un essai](BUILD.md#winpe-nt-build).
 
 Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 

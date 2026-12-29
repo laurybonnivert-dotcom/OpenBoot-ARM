@@ -5,7 +5,7 @@
 - Refuser une ligne suivie de texte et réinitialiser la comparaison au démarrage d’un nouveau programme de console.
 - Horodater les demandes de création depuis l’entrée du noyau. Signaler les programmes observés à l’arrêt.
 - Traiter Ctrl+C et le fichier STOP de la session depuis un fil de surveillance. Conserver la capture de fin du diagnostic NT.
-- Isoler neuf contrôles sans Unicorn ni média Microsoft.
+- Isoler dix contrôles sans Unicorn ni média Microsoft. Ajouter la relecture hors ligne d’un BMP produit par l’émulateur.
 
 ## 24 décembre · Affichage du shell Windows PE
 
