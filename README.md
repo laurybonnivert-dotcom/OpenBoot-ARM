@@ -4,6 +4,16 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## 29 décembre · Clavier USB virtuel sous Windows PE
+
+**Six commandes vérifiées dans la même session avec le WIM d’origine.** Sur le banc indépendant QEMU virt/EDK2, Windows a répondu deux fois à chacune des commandes `cd`, `echo test 6040` et `ver`. Un autre démarrage a vérifié la correction de `vev` par Retour arrière avant validation de `ver`. Le test compare les pixels de chaque saisie, de chaque réponse et de la nouvelle invite.
+
+[Rejouer le test USB](BUILD.md#clavier-usb-virtuel-sous-qemu) · [Résultats](TESTS.md#winpe-hid) · [Limites et références](audit/winpe-hid.md)
+
+**Étape suivante** — émuler le contrôleur USB et ses interruptions dans le profil cible m1n1/Mu. Aucun essai physique sur Mac.
+
+## 29 décembre · Console instrumentée sous m1n1/Mu
+
 **16 commandes et 48 lignes de réponse vérifiées dans la même console Windows PE ARM64 en émulation.** La fenêtre a défilé de 56 lignes. Le terminal a accepté deux commandes supplémentaires saisies après les 14 premières. La dernière, `echo openboot 16`, a affiché `openboot 16` et rendu la main.
 
 | Commande | Résultat observé |
@@ -17,7 +27,7 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 Les 292 mises en veille ont toutes été suivies d’une reprise. La session s’est terminée avec le code 0. Le WIM d’origine conserve son empreinte. [Résultats et limites](audit/winpe-nt.md) · [Démarrer le terminal](BUILD.md#saisir-plusieurs-commandes-winpe) · [Rejouer les 16 commandes](tests/winpe_scroll.txt).
 
-**Prochaine étape** — tester une attente prolongée, l’interruption d’une ligne et les sorties qui occupent plusieurs écrans. La sonde accepte une liste limitée de commandes en mode texte. Le pilote de clavier HID reste à développer.
+**À tester dans la console Mu** — une attente prolongée, l’interruption d’une ligne et les sorties qui occupent plusieurs écrans. La sonde accepte une liste limitée de commandes en mode texte. La voie USB reste à raccorder à ce profil.
 
 Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 

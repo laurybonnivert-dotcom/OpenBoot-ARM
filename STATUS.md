@@ -1,5 +1,7 @@
 # OpenBoot ARM · 29 décembre 2026
 
+**Clavier USB virtuel.** [Six commandes interactives](TESTS.md#winpe-hid) ont rendu la main dans WinPE ARM64 sur QEMU virt avec EDK2 et un CPU. Ce profil emploie le WIM d’origine. Le scénario automatique vérifie aussi Retour arrière. Le clavier du profil m1n1/Mu reste une sonde de console sur une copie de travail. Le contrôleur XHC1 y reste désactivé.
+
 **Défilement WinPE ARM64.** Le [test de seize commandes](TESTS.md#winpe-nt) a vérifié 48 lignes de réponse non vides et mesuré 56 lignes de défilement. Les deux dernières commandes ont été saisies séparément. La sonde a rendu `0x4f424b00`, le test a terminé avec le code 0 et la capture montre l’invite vide à 550 px. Pic résident de 2 900 Mio. Les sept formes de commande restent limitées au profil monocœur, sans pilote HID.
 
 **Premier terminal WinPE ARM64.** Le [troisième essai du terminal](TESTS.md#winpe-nt) a validé cinq commandes en une session. Deux arrêts liés au réveil du cœur ont été reproduits puis corrigés dans le banc. Les 357 reprises WFI de cet essai sont complètes. La sonde a rendu `0x4f424b00`, le test a terminé avec le code 0 et la dernière invite vide est visible à 390 px. Ce premier terminal était limité à cinq lignes acceptées, quatre formes de commande et une ligne de réponse par commande. Aucune validation HID ni matérielle.

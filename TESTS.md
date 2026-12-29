@@ -1,5 +1,20 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-hid"></a>
+
+## 29 décembre · Clavier USB sous QEMU virt et EDK2
+
+Le premier essai exploratoire a corrigé `vex` et obtenu trois réponses. Deux démarrages à froid ont ensuite validé le [test reproductible](BUILD.md#clavier-usb-virtuel-sous-qemu) sur un CPU en TCG.
+
+| Mode | Saisie | Contrôle |
+|---|---|---|
+| Automatique | `vev`, Retour arrière, `r`, Entrée, puis `cd` et `echo test 6040` | Faute puis correction visibles avant Entrée, trois réponses et trois retours à l’invite |
+| Interactif | `cd`, `echo test 6040`, `ver`, `ver`, `cd`, `echo test 6040` | Deux premières commandes séparées, quatre lignes enchaînées, six réponses et dernière invite vide à y = 454 |
+
+Les réponses attendues sont `X:\Windows\System32`, `test 6040` et `Microsoft Windows [Version 10.0.26100.1]`. Le WIM conserve son SHA-256 `673bfc827157c76000abedc7ccdc39489cc85d66fe0931a871efe52279bb346e`. Les deux tests se terminent avec le code 0. Le retour de l’invite après `wpeinit` ne donne pas son code de sortie.
+
+Les 52 tests Python et 41 contrôles C de `scripts/test.sh` passent. Les huit nouveaux tests hors média couvrent entre autres le curseur partiel, une ancienne invite, les événements appui/relâchement, les lignes incomplètes et le refus de continuer sans réponse. [Périmètre du clavier USB](audit/winpe-hid.md).
+
 <a name="winpe-nt"></a>
 
 ## 29 décembre · Défilement dans la console Windows PE
