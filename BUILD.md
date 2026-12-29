@@ -504,6 +504,21 @@ OB_RENDEZVOUS=1 OB_RV_QUARANTINE=1 OB_PSCI_PARALLEL=1 OB_PSCI_INFLIGHT=1 \
 
 `--usb` conserve le WIM original et la DSDT native. L’essai utilise le primaire émulé et le clavier virtuel, sans clavier hôte. Le clavier est présent dès le démarrage du contrôleur. Le test attend deux observations de l’invite avant toute frappe. Le succès exige les trois commandes, leurs réponses et le retour de l’invite. Un simple chargement du pilote ne suffit pas. Le marqueur `STOP` et la limite résidente de 4 Gio restent actifs. Le banc laisse 1 500 s au noyau et au scénario de frappe. [Détails et limites](audit/mu-hid.md).
 
+### Session interactive avec le clavier de Mu
+
+Reprendre le profil combiné et ses variables ci-dessus. Lancer depuis le terminal du SSD.
+
+~~~sh
+(
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B -u tests/test_winpe_init.py --usb-interactive "$media" "$ntusb" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+Après la première invite stable dans Windows PE, attendre `USB [1/6]` côté hôte. Entrer une commande par ligne. Le banc reconnaît `ver`, `cd`, `dir /b cmd.exe` et `echo test 6040`. La commande locale `:corriger` saisit volontairement `vev`, vérifie les pixels, émet Retour arrière puis `r` et contrôle la réponse de `ver`. Une entrée non reconnue ne déclenche aucune touche. Terminer avec `:quit` ou fermer le flux entre deux commandes. Au moins une réponse est exigée pour un succès. La limite de six commandes préserve tout l’historique à l’écran, même pour six `ver`.
+
+Le mode `--interactive` sans USB reste celui de la sonde de console sur une copie de travail. Ne pas combiner les deux options. Les modes USB gardent le WIM original et les délais du [banc clavier](#mu-hid).
+
 <a name="winpe-nt-build"></a>
 
 ## Démarrer le noyau en émulation
@@ -545,6 +560,7 @@ Pour `--usb`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#m
 | `--storage` | Codes nuls pour `partmgr`, `volume`, `Ramdisk`, `disk` et retour nul de `IopInitializeBootDrivers` | 160 s |
 | `--user` | Contrôles de stockage, retours nuls des pilotes système et de `IoInitSystem`, puis appel SVC depuis EL0 après la tentative d’insertion de `smss.exe` | 220 s |
 | `--continue` | Vérifications de stockage et du passage en EL0 puis deux observations de l’invite vide après `wpeinit`. | 1 300 s |
+| `--usb-interactive` | Même profil USB, une à six commandes choisies au terminal. | 1 500 s |
 | `--usb` | [WIM original avec XHC1](#mu-hid), trois commandes au clavier USB émulé, réponses et retour à l’invite. | 1 500 s |
 | `--keys` | Copie temporaire, retour nul de `wpeinit`, écho de `ver`, version 10.0.26100 et nouvelle invite. | 1 500 s |
 | `--interactive` | Une à seize lignes dans la même console, vérification de chaque réponse. | 1 500 s |
