@@ -21,6 +21,7 @@ from mu_handoff import HOST
 from mu_start import X0
 from mu_volume import GIC42, checksum
 from test_psci_timer import run_bounded
+from winpe_console import FRAME_BYTES, LabStop, PromptWatch, prompt_line
 
 CPTR_EL3 = (3, 6, 1, 1, 2)
 ELR_EL2 = (3, 4, 4, 0, 1)
@@ -102,32 +103,6 @@ def process_image(vm, process):
             return name.decode('ascii')
     except (ValueError, uni.UcError):
         pass
-    return None
-
-
-def prompt_line(frame):
-    """Profil 2560×1600 épinglé, console 120 colonnes, cellules de 8 pixels."""
-    require(len(frame) == 10240*1600, 'surface vidéo incomplète')
-
-    def line(y, width):
-        return b''.join(frame[i*10240+240:i*10240+240+4*width] for i in range(y, y+13))
-
-    # Empreintes du rendu X:\Windows\System32> puis de la même ligne avec
-    # wpeinit, vérifiées sur l'image de référence avant la fin de startnet.cmd.
-    first = line(102, 160)
-    if (hashlib.sha256(first).hexdigest() !=
-            '2bad73983c7806d4c1059e790e3ac0cfff1570602ec18db384426e743f4fd463' or
-            hashlib.sha256(line(102, 216)).hexdigest() !=
-            '5f52ec30d41cb4e27c4ef08ade76f901a24608ed3d957108e70b465b42b0432e'):
-        return None
-    blank = bytes.fromhex('0c0c0c00') * 800
-    for y in range(118, 540):
-        start = y*10240+240
-        if frame[start:start+640] != first[:640] or line(y, 160) != first:
-            continue
-        # Ignorer la rangée du curseur, refuser du texte après le chevron.
-        if all(frame[i*10240+880:i*10240+4080] == blank for i in range(y, y+11)):
-            return y
     return None
 
 
@@ -343,9 +318,8 @@ class Kernel(e.Loader):
         storage_services = {'Ramdisk', 'disk', 'volume', 'partmgr'}
         observe_drivers = extended or drivers or storage or user_mode
         io_returns = []
-        last_check = 0
-        candidate = None
-        programs = set()
+        prompt = PromptWatch()
+        started = time.monotonic()
         stop = []
         signals = []
         # Ces RVA sont propres au noyau du WIM contrôlé dans test_mu_efi.
@@ -450,13 +424,12 @@ class Kernel(e.Loader):
             def process(cpu, pc, size, user):
                 events['PspInsertProcess'] += 1
                 name = process_image(cpu, cpu.reg_read(X0))
-                shells = ('cmd.exe', 'conhost.exe', 'winpeshl.exe', 'wpeinit.exe')
-                if name and name.lower() in shells:
-                    programs.add(name.lower())
+                console_program = prompt.process(name)
                 if name == 'smss.exe' and 'NtCreateUserProcess' in progress:
                     events['smss.exe'] += 1
-                if events['PspInsertProcess'] <= 32 or (name and name.lower() in shells):
-                    print('PspInsertProcess', name or 'inconnu', flush=True)
+                if events['PspInsertProcess'] <= 32 or console_program:
+                    print('PspInsertProcess', name or 'inconnu',
+                          f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
 
             def user_vector(cpu, pc, size, user):
                 if (pc != cpu.cpr_read(3, 0, 12, 0, 0)+0x400 or
@@ -481,21 +454,16 @@ class Kernel(e.Loader):
                            0xb029a8: 'IopInitializeBuiltinDriver', 0x7fdb70: 'IopLoadDriver'}
 
             def inspect_prompt(cpu):
-                nonlocal last_check, candidate
-                now = time.monotonic()
-                if now-last_check < 3:
-                    return
-                last_check = now
-                row = prompt_line(cpu.mem_read(e.FB, 10240*1600))
-                if row is not None and candidate == row:
+                row = prompt.inspect(time.monotonic(), lambda: cpu.mem_read(e.FB, FRAME_BYTES))
+                if row is not None:
                     events['invite visible'] = row
-                    print('Deux observations de l’invite vide à la ligne de pixels', row, flush=True)
+                    print('Deux observations de l’invite vide à la ligne de pixels', row,
+                          f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
                     cpu.emu_stop()
-                candidate = row
 
             def count(cpu, pc, size, user):
                 events[observation[pc-base]] += 1
-                if extended and pc == base+0x212ecc and len(programs) == 4:
+                if extended and pc == base+0x212ecc and events['EL0 vérifié']:
                     inspect_prompt(cpu)
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
                     calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
@@ -534,6 +502,9 @@ class Kernel(e.Loader):
         try:
             run_bounded(vm, vm.reg_read(PC), seconds)
         finally:
+            if extended:
+                print('Programmes de console observés', sorted(prompt.programs),
+                      'dernière position candidate', prompt.candidate, flush=True)
             if statuses:
                 print('Retours NT', {f'{name} {code:#x}': n for (name, code), n in
                                      statuses.most_common(16)}, flush=True)
@@ -578,7 +549,7 @@ class Kernel(e.Loader):
             print('Dix retours nuls de IopInitializeBuiltinDriver observés')
         if extended:
             require(events['EL0 vérifié'] and events['invite visible'] and
-                    events['invite visible'] == prompt_line(vm.mem_read(e.FB, 10240*1600)),
+                    events['invite visible'] == prompt_line(vm.mem_read(e.FB, FRAME_BYTES)),
                     'fin du diagnostic sans invite Windows vérifiée')
             print('Invite Windows PE visible après wpeinit, saisie non testée')
         print('GICv3, minuteur virtuel et mise à zéro d’une page par le noyau en émulation')
@@ -616,7 +587,22 @@ def main():
     Kernel.all_described = options.all_cpus
     signal.alarm(1315 if options.extended else 475 if options.user_mode else 360)
     threading.Thread(target=watch_memory, daemon=True).start()
-    console = e.run(options.media, kernel=True, loader=Kernel)
+    folder = Path(tempfile.mkdtemp(dir='build', prefix='mu-winpe.'))
+    with LabStop(folder/'STOP') as stop:
+        print('Arrêt de cet essai par Ctrl+C ou création du fichier', stop.marker, flush=True)
+        run_test(options, stop)
+    signal.alarm(0)
+
+
+def run_test(options, stop):
+    class Monitored(Kernel):
+        def build(self):
+            stop.vm = self.vm
+            super().build()
+
+    console = e.run(options.media, kernel=True, loader=Monitored)
+    if stop.requested:
+        return
     seconds = 130 if options.drivers else 90 if options.phase1 else 45
     if options.storage:
         seconds = 160
@@ -629,12 +615,11 @@ def main():
     finally:
         if options.extended:
             # Lire uniquement la surface vidéo émulée du profil de laboratoire.
-            path = Path(tempfile.mkdtemp(dir='build', prefix='mu-winpe.'))/'gop.bmp'
+            path = stop.marker.parent/'gop.bmp'
             save_frame(console.vm, path)
             print('Affichage de la VM', path, flush=True)
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         print('Pic résident en Mio', peak >> (20 if sys.platform == 'darwin' else 10), flush=True)
-    signal.alarm(0)
 
 
 if __name__ == '__main__':

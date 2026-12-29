@@ -1,0 +1,26 @@
+name: Console WinPE hors média
+on:
+  push:
+    branches: [feature/winpe-kernel-exceptions]
+    paths:
+      - tests/winpe_console.py
+      - tests/test_winpe_console.py
+      - tests/test_winpe_init.py
+      - .github/workflows/winpe-console.yml
+
+permissions: {}
+
+jobs:
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Lire les trois fichiers du commit public
+        run: |
+          git init -q
+          git fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
+      - name: Vérifier la syntaxe et les scénarios sans média
+        run: |
+          python3 -m py_compile tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
+          python3 -B tests/test_winpe_console.py -v

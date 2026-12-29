@@ -2,6 +2,12 @@
 
 <a name="winpe-nt"></a>
 
+## 29 décembre · Régressions de la console sans média
+
+[Neuf scénarios](tests/test_winpe_console.py) utilisent des motifs synthétiques et un faux moteur. Ils couvrent la commande de démarrage seule, une invite ancienne suivie de texte, une commande saisie, le curseur, une ligne initiale inconnue, les quatre noms de programmes et les trois secondes d’intervalle, la perte ou le déplacement du candidat, l’arrêt par fichier ou signal et la conservation des erreurs ordinaires.
+
+Sur le SSD, vérifier que le témoin de 620 s reste négatif, puis relancer `--continue`. Vérifier séparément le code 130 lors d’une demande d’arrêt et la fermeture du journal avant d’éjecter le SSD. Ces essais restent à faire sur le banc complet.
+
 ## 24 décembre · Noyau Windows PE sur un cœur émulé
 
 Le [diagnostic NT](audit/winpe-nt.md) détaille les exceptions, les changements apportés à la plateforme et les limites du banc.

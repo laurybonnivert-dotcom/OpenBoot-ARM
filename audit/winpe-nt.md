@@ -79,6 +79,14 @@ Après 620 secondes d’exécution du noyau, le banc avait enregistré 158 495 S
 
 Le contrôle visuel de `--continue` exige les quatre noms de programme, la validation du stockage et le passage en EL0. Il vérifie les empreintes des pixels de la première invite et de la commande de démarrage dans la fenêtre de référence. Il recherche ensuite le même préfixe sur une ligne ultérieure, sans texte à droite. Il exige deux observations à la même position à au moins trois secondes d’intervalle et relit la surface après arrêt. Les mesures portent seulement sur la mémoire vidéo invitée. Le test ne lit ni l’écran ni le clavier de macOS. Un changement de police ou de géométrie peut provoquer un faux négatif.
 
+## 29 décembre · Comparer deux relevés de la dernière ligne
+
+Le [démarrage WinPE décrit par Microsoft](https://learn.microsoft.com/fr-fr/windows-hardware/manufacture/desktop/wpeinit-and-startnetcmd-using-winpe-startup-scripts?view=windows-11) distingue le lancement de `Startnet.cmd` et le travail d’initialisation de `wpeinit`. Le profil cherche l’invite sur la dernière ligne occupée dans la zone de référence. Une nouvelle insertion de programme de console annule le premier relevé. La vérification finale relit les pixels à l’arrêt. Cette observation ne garantit ni le succès de toutes les opérations de `wpeinit` ni la réponse à une frappe.
+
+Lors du départ précédent, Ctrl+C a levé `KeyboardInterrupt` dans un rappel ctypes et le moteur a poursuivi l’exécution. Selon la [documentation Python sur les signaux](https://docs.python.org/3/library/signal.html), les exceptions d’un gestionnaire peuvent surgir pendant le travail du fil principal. Le nouveau gestionnaire se limite à mémoriser la demande. Le surveillant suit le principe de [run_bounded](../tests/test_psci_timer.py) sur le moteur Unicorn 2.1.4 du projet. Les [échanges amont sur le démarrage et l’arrêt depuis des fils distincts](https://github.com/unicorn-engine/unicorn/issues/292) constituent un précédent historique. Il reste à tester ce comportement avec notre moteur modifié.
+
+Les sources ont été relues sur GitHub au commit `4ff87e9`. La session n’avait pas d’accès au SSD. Refaire le contrôle `python3 -B scripts/upstream-status.py` et les essais du média sur le Mac avant intégration. Aucune mise à jour des versions épinglées.
+
 ## Sources comparées
 
 - [m1n1_windows, révision 57541fa](https://github.com/paulsmir/m1n1_windows/tree/57541fa9930776f68beefdf5470b7ac2a25faf73). Le code de diagnostic d’un autre noyau n’apporte pas les adresses de ce WIM. Les [symboles publics de Microsoft](https://msdl.microsoft.com/download/symbols/ntkrnlmp.pdb/9B3C83B580575E719D5592619E29C0531/ntkrnlmp.pdb) et les retours observés servent à identifier les étapes. Voir aussi la [fiche Microsoft sur 0x5C](https://learn.microsoft.com/fr-fr/windows-hardware/drivers/debugger/bug-check-0x5c--hal-initialization-failed).

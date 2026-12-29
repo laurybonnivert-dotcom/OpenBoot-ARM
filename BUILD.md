@@ -446,6 +446,10 @@ Avec les paramètres habituels de `scripts/test-lab.sh`, définir `OB_MU_MULTI="
 
 ## Démarrer le noyau en émulation
 
+Pour vérifier seulement le détecteur et la gestion de l’arrêt avec Python 3, exécuter `python3 -B tests/test_winpe_console.py -v` depuis la racine. Aucun média n’est requis.
+
+Chaque lancement de `test_winpe_init.py` affiche le chemin d’un fichier `STOP` dans un dossier de travail unique. Pour interrompre le test, utiliser Ctrl+C ou créer ce fichier vide depuis la racine du dépôt avec `touch` suivi du chemin exact affiché. Le surveillant vérifie la demande toutes les 200 ms et appelle `emu_stop` sur ce seul moteur. Attendre la fin du processus avant l’éjection du disque. Le code 130 signale une interruption. Quand le diagnostic `--continue` a atteint le noyau, le bloc de sortie tente aussi d’écrire `gop.bmp` dans ce dossier. Une coupure brutale ou la limite mémoire peuvent empêcher cette écriture.
+
 Préparer d’abord le [média et le FD natif](#winpe-build). Le profil suivant possède son propre binaire m1n1 et son propre moteur. Reconstruire le moteur après les modifications de CNTV et de WFI, même si une version précédente existe dans le cache. La première ligne de la compilation m1n1 indique le dossier à affecter à `nt`. Aucun périphérique physique n’est utilisé.
 
 ~~~sh
