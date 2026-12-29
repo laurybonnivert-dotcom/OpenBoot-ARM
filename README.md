@@ -4,13 +4,21 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## 29 décembre · Première interruption USB dans m1n1 et Mu
+
+**Mu a envoyé une commande de test au contrôleur xHCI émulé et reçu sa réponse sur la ligne 857.** Le test vérifie l’événement en mémoire puis le retour au shell UEFI. L’interruption arrive une fois en mode normal et après un retard imposé. Elle reste silencieuse quand Mu la masque.
+
+Le prochain objectif est de détecter un périphérique USB, de lire ses descripteurs et de transmettre les touches du clavier à Windows PE. Le profil de démarrage de Windows sous Mu garde XHC1 désactivé pendant ce travail.
+
+[Résultats](TESTS.md#mu-xhci) · [Test reproductible](BUILD.md#mu-xhci) · [Fonctionnement et limites](audit/mu-xhci.md)
+
 ## 29 décembre · Clavier USB virtuel sous Windows PE
 
 **Six commandes vérifiées dans la même session avec le WIM d’origine.** Sur le banc indépendant QEMU virt/EDK2, Windows a répondu deux fois à chacune des commandes `cd`, `echo test 6040` et `ver`. Un autre démarrage a vérifié la correction de `vev` par Retour arrière avant validation de `ver`. Le test compare les pixels de chaque saisie, de chaque réponse et de la nouvelle invite.
 
 [Rejouer le test USB](BUILD.md#clavier-usb-virtuel-sous-qemu) · [Résultats](TESTS.md#winpe-hid) · [Limites et références](audit/winpe-hid.md)
 
-**Étape suivante** — émuler le contrôleur USB et ses interruptions dans le profil cible m1n1/Mu. Aucun essai physique sur Mac.
+Ces commandes ont été saisies sur le banc générique QEMU. Aucun essai physique sur Mac.
 
 ## 29 décembre · Console instrumentée sous m1n1/Mu
 
@@ -29,7 +37,7 @@ Les 292 mises en veille ont toutes été suivies d’une reprise. La session s�
 
 **À tester dans la console Mu** — une attente prolongée, l’interruption d’une ligne et les sorties qui occupent plusieurs écrans. La sonde accepte une liste limitée de commandes en mode texte. La voie USB reste à raccorder à ce profil.
 
-Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
+Le banc NT active uniquement le premier CPU et déclare XHC1 absent. Aucun essai physique ni installation.
 
 ## 24 décembre · [Essais sous charge](TESTS.md#psci-gic)
 

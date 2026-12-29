@@ -131,6 +131,7 @@ class Native(Start):
 
 
 class Shell:
+    hw_irq = HW
     watch_enable = True
     consumed = b''
 
@@ -170,7 +171,7 @@ class Shell:
     def source(self, vm):
         vector = vm.reg_read(arm.UC_ARM64_REG_VBAR_EL1)+0x280
         vm.hook_add(uni.UC_HOOK_CODE, self.vector, begin=vector, end=vector)
-        vm.mem_write(MMIO+0x100, struct.pack('<I', (1 << 16) | HW))
+        vm.mem_write(MMIO+0x100, struct.pack('<I', (1 << 16) | self.hw_irq))
         LINE(vm._uch, 1)
 
     def vector(self, vm, pc, size, user):
@@ -183,8 +184,8 @@ class Shell:
         LINE(vm._uch, 0)
 
     def mask(self, vm, access, addr, size, value, user):
-        reg = addr - MMIO - 4*(HW//32)
-        require(reg in (0x200, 0x400) and size == 4 and value == 1 << (HW % 32), 'masque AIC')
+        reg = addr - MMIO - 4*(self.hw_irq//32)
+        require(reg in (0x200, 0x400) and size == 4 and value == 1 << (self.hw_irq % 32), 'masque AIC')
         self.masks.append(reg == 0x200)
 
     def expected_masks(self):

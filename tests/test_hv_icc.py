@@ -41,7 +41,7 @@ class System(base.High):
             if access == (GROUP, 0) and self.icc[-1:] == [access]:
                 pending = [vm.cpr_read(*t.LR, i) for i in range(8)]
                 require(not vm.cpr_read(*t.HCR) & 128 and
-                        [v & 0xffff for v in pending if v >> 62 == 1] == [t.TIMER, t.SPI],
+                        [v & 0xffff for v in pending if v >> 62 == 1] == [t.TIMER, self.spi],
                         'groupe primaire réactivé sans les deux interruptions')
             self.icc.append(access)
             return

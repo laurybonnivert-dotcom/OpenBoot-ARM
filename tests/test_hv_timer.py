@@ -50,6 +50,7 @@ def assemble(*flags, source='port/timer_guest.S'):
 
 class Timed(base.Native, Init):
     gicc_base = 0xf30000000
+    spi = SPI
     vi_pmr = 0xff
     bind, irq, fiq, iar, eoi, panic = BIND, IRQ, FIQ, IAR, EOI, 0x3d2cc
     trace_prefix = 'hv-timer.'
@@ -148,7 +149,7 @@ class TimerShell(base.Shell):
         require(vm.cpr_read(*TPIDR) == slot and vm.cpr_read(*HCR) & 128, 'CPU ou VI')
         pending = [vm.cpr_read(*LR, i) for i in range(8)]
         require([v & 0xffff for v in pending if v >> 62 == 1] ==
-                ([TIMER] if slot else [TIMER, SPI]), f'LR en attente CPU {slot}')
+                ([TIMER] if slot else [TIMER, self.stage.spi]), f'LR en attente CPU {slot}')
         # Aucun acquittement ne peut précéder la présence des douze PPI.
         self.barrier.wait()
 
@@ -245,7 +246,7 @@ class TimerShell(base.Shell):
             else:
                 accesses += self.delay_accesses
             expected += [0x7480, self.stage.irq, 'VI', 'EL1', self.stage.iar, ('EOI', TIMER),
-                         'VI', 'EL1', self.stage.iar, ('EOI', SPI)]
+                         'VI', 'EL1', self.stage.iar, ('EOI', self.stage.spi)]
             accesses += [12, 16]*2
             require(self.stage.deadlines == [self.before], 'mauvaise échéance')
         elif self.mode == 'periodic':
