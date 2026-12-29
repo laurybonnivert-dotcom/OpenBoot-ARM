@@ -103,7 +103,8 @@ class Core(smp.Secondary):
         client.clock.attach(vm)
         hook(vm, self.stage.host.quiet, HOST+self.stage.profile.debug, HOST+self.stage.profile.kick)
         hook(vm, self.transport, *(HOST+off for off in (p.FLUSH, smp.ACK, p.ENTER_SECONDARY, ENTER, ERET)))
-        self.assertEqual(u64(vm, self.page+16), 0)
+        if page is not None:  # Seule la sonde EFI réserve une page de contrôle.
+            self.assertEqual(u64(vm, page+16), 0)
 
     def receive(self, phase, packet):
         self.messages.append((self.slot, *packet))

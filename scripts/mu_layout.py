@@ -27,6 +27,18 @@ if MULTI:
     })
 
 
+# Le profil WinPE est construit sur multi, avec des déplacements distincts
+# dans le texte SMP et les sections de laboratoire. ELF brut du manifeste NT.
+WINPE = MULTI and os.environ.get('OB_UC_WINPE') == '1'
+if WINPE:
+    _TIMER.update({
+        0x46c6c: 0x4831c,
+        0x597b0: 0x5ae64, 0x597cc: 0x5ae84, 0x59800: 0x5aeb8,
+        0x59820: 0x5aee0, 0x5982c: 0x5aef0, 0x59834: 0x5aef8,
+        0x4ff98: 0x7bae4, 0x77e60: 0x7bb88, 0x77ea4: 0x7bbcc,
+    })
+
+
 def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=False, timer=False):
     # Chaque lancement choisit son image avant de construire les tables de hooks.
     global _profile, _mixed, _timer
@@ -41,6 +53,8 @@ def use_rendezvous(*, quarantine=False, parallel=False, inflight=False, mixed=Fa
 
 
 def init_callback(entry):
+    if _timer and WINPE:
+        return 0x7b9ac
     if _timer:
         return 0x7b458 if MULTI else 0x7939c
     return mixed_site(0x78340) if _profile == 'inflight' else entry

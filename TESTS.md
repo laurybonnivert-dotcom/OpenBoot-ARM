@@ -1,5 +1,16 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-dual-entry"></a>
+
+## 29 décembre · Premier secondaire de Windows PE sous m1n1 et Mu
+
+[Procédure](BUILD.md#winpe-nt-build) · [Diagnostic des contrôles de reprise](audit/winpe-nt.md)
+
+- **Média ARM64 d’origine, sortie 0.** Deux GICC actifs, XHC1 désactivé dans la VM. `KeStartAllProcessors` émet un seul `CPU_ON` 64 bits depuis EL1t. Les trois phases SMP sont acquittées. Après ERET, le CPU 1 retrouve le contexte attendu en X0 et exécute huit instructions en EL1h depuis l’adresse demandée. Le CPU 0 rejoint l’instruction suivant le SMC en EL1t avec X0 nul.
+- **Mesures à l’arrêt du primaire avant ERET.** 1 093 accès MMIO repris, 7 411 acquittements de PPI 18 et 7 412 passages FIQ. L’échéance CNTV était atteinte. Pic résident de 2 599 Mio sur le processus. Aucun test de charge ou d’invite à deux CPU.
+- **Régressions.** 73 tests Python hors média, 41 contrôles C et 31 tests du moteur WinPE réussis. La sonde HID de Mu revient au shell. Empreinte du WIM conforme après le test.
+- **Sans Windows.** La sonde reproduit l’appel depuis EL1t puis EL1h et relit le résultat `0x6041` dans la mémoire commune. Le lanceur refuse les combinaisons de `--dual-entry` avec `--all-cpus` ou `--usb-interactive` avant tout démarrage.
+
 <a name="mu-hid"></a>
 
 ## 29 décembre · Énumération du clavier USB sur m1n1/Mu
@@ -7,7 +18,7 @@
 [Procédure](BUILD.md#mu-hid) · [Diagnostic](audit/mu-hid.md)
 
 - **Session interactive sur le WIM original** — Sortie 0. Deux observations de l’invite à 134 px, 1 198,2 s après l’entrée NT. Dans l’ordre, `cd` affiche `X:\Windows\System32`, `vev` corrigé par Retour arrière et `r` donne `Microsoft Windows [Version 10.0.26100.1]`, `dir /b cmd.exe` affiche `cmd.exe`, `echo test 6040` affiche `test 6040`, puis `ver` redonne la version. Retour à l’invite après chaque réponse. La ligne `cd&ver` a été rejetée avant la troisième commande. Fin par `:quit`.
-- **Bilan interactif** — 43 appuis et 43 relâchements dans l’ordre. 135 IRQ, 135 lectures AIC et 135 EOIR, aucun événement en attente. 1 099 reprises MMIO et 558 reprises WFI. Pic résident de 2 448 Mio. Empreinte du WIM inchangée. Sur 71 retours de pilotes intégrés, un statut `0xc000025e` reste à identifier. Les initialisations globales des pilotes et des E/S ont renvoyé zéro. Le test vérifie l’invite après `wpeinit` sans lire son code de sortie.
+- **Bilan interactif** — 43 appuis et 43 relâchements dans l’ordre. 135 IRQ, 135 lectures AIC et 135 EOIR, aucun événement en attente. 1 099 reprises MMIO et 558 reprises WFI. Pic résident de 2 448 Mio. Empreinte du WIM inchangée. Sur 71 retours de pilotes intégrés, le seul retour non nul est celui de `sacdrv` avec `0xc000025e`, déjà observé dans le profil sans USB. Les initialisations globales des pilotes et des E/S ont renvoyé zéro. Le test vérifie l’invite après `wpeinit` sans lire son code de sortie.
 - **Régressions interactives** — 29 tests du moteur WinPE, dont trois nouveaux contrôles de saisie et de correction.
 - **Scénario USB complet, révision `995e16e`** — Code de sortie 0. Le pilote de Windows PE ARM64 a lu le descripteur de rapport de 63 octets et envoyé SET_REPORT pour les voyants. La première invite stable apparaît à 134 px, 1 082,6 s après l’entrée NT. Les trois lignes, les réponses et le retour à l’invite ont été reconnus dans le framebuffer. La capture finale confirme `Microsoft Windows [Version 10.0.26100.1]`, `X:\Windows\System32` et `test 6040`.
 - **Contrôles de fin** — 44 rapports pour 22 appuis et 22 relâchements, 93 entrées IRQ, 93 lectures AIC et 93 EOIR pour le SPI 857, aucun événement en attente. Les 52 WFI et les 1 099 accès MMIO interceptés ont repris. Pic résident de 2 194 Mio. Empreinte SHA-256 du WIM inchangée. Aucun agent de saisie ajouté à l’invité.

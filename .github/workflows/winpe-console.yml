@@ -1,7 +1,7 @@
 name: Console WinPE hors média
 on:
   push:
-    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, develop]
+    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, feature/winpe-dual-entry, develop]
     paths:
       - scripts/mu_keyboard.py
       - tests/test_mu_keyboard.py
@@ -21,6 +21,12 @@ on:
       - tests/test_winpe_interactive.c
       - port/winpe_interactive.h
       - tests/test_mu_efi.py
+      - tests/test_mu_parallel.py
+      - tests/test_winpe_secondary.py
+      - tests/test_winpe_vectors.py
+      - tests/winpe_smp.py
+      - scripts/mu_layout.py
+      - scripts/mu_stage2.py
       - port/winpe_keys.c
       - scripts/winpe_keys.py
       - scripts/mu_media.py
@@ -46,6 +52,8 @@ jobs:
           git checkout "$GITHUB_SHA" -- scripts/winpe_hid.py tests/test_winpe_hid.py
           git checkout "$GITHUB_SHA" -- scripts/mu_xhci.py tests/test_mu_xhci.py
           git checkout "$GITHUB_SHA" -- scripts/mu_keyboard.py tests/test_mu_keyboard.py tests/winpe_usb.py
+          git checkout "$GITHUB_SHA" -- tests/test_winpe_secondary.py tests/test_winpe_vectors.py tests/winpe_smp.py
+          git checkout "$GITHUB_SHA" -- scripts/mu_layout.py scripts/mu_stage2.py tests/test_mu_parallel.py
           mkdir -p build
       - name: Vérifier la syntaxe et les scénarios sans média
         run: |
@@ -59,6 +67,8 @@ jobs:
           python3 -B tests/test_winpe_console.py -v
           python3 -B tests/test_winpe_hid.py -v
           python3 -m py_compile tests/winpe_usb.py
+          python3 -m py_compile tests/test_winpe_secondary.py tests/test_winpe_vectors.py tests/winpe_smp.py
+          python3 -m py_compile scripts/mu_layout.py scripts/mu_stage2.py tests/test_mu_parallel.py
           python3 -B tests/test_mu_keyboard.py -v
           python3 -B tests/test_mu_xhci.py -v
           python3 -B tests/test_mu_media.py -v

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, VI, fault_ipa
-from test_winpe_init import pending_timer, process_image, service_name, single_cpu
+from test_winpe_init import pending_timer, enabled_cpus, process_image, service_name, single_cpu
 from mu_boot import END, RAM, arm, platform_vm, uni
 from mu_console import PC, PS
 from mu_handoff import HOST, RESULT, call, load_host, relocate
@@ -219,13 +219,16 @@ class TerminalChannel(unittest.TestCase):
 
 
 class Topology(unittest.TestCase):
-    def test_single(self):
+    def table(self):
         from mu_volume import checksum
         data = bytearray(1064)
         data[:4] = b'APIC'
         for i in range(12):
             struct.pack_into('<BB2xIII', data, 44+i*80, 11, 80, i, i, 1)
-        original = checksum(data)
+        return checksum(data)
+
+    def test_single(self):
+        original = self.table()
         single = single_cpu(original)
         self.assertEqual(sum(single) % 256, 0)
         self.assertEqual(single[56:1004:80], bytes([1]+[0]*11))
@@ -235,6 +238,30 @@ class Topology(unittest.TestCase):
             single_cpu(single)
         with self.assertRaises(ValueError):
             single_cpu(original[:-1])
+
+    def test_dual(self):
+        original = self.table()
+        dual = enabled_cpus(original, 2)
+        self.assertEqual(sum(dual) % 256, 0)
+        self.assertEqual(dual[56:1004:80], bytes([1, 1]+[0]*10))
+        self.assertEqual(dual[1004:], original[1004:])
+        self.assertEqual(original[56:1004:80], bytes([1]*12))
+        for count in (0, 3, 12):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                enabled_cpus(original, count)
+        with self.assertRaises(ValueError):
+            enabled_cpus(dual, 2)
+
+    def test_secondary_address(self):
+        from mu_stage2 import LOW_END
+        from winpe_smp import entry_address
+        self.assertEqual(entry_address(LOW), BACKING)
+        self.assertEqual(entry_address(LOW_END-4), BACKING+LOW_END-LOW-4)
+        self.assertEqual(entry_address(RAM), RAM)
+        self.assertEqual(entry_address(END-4), END-4)
+        for ipa in (0, LOW-4, LOW+1, LOW_END-2, LOW_END, RAM-4, END-2, END):
+            with self.subTest(ipa=ipa), self.assertRaises(ValueError):
+                entry_address(ipa)
 
 
 class Interrupt(unittest.TestCase):
