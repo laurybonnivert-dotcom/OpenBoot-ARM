@@ -4,19 +4,19 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-**Première commande réussie sous Windows PE ARM64 en émulation.** Après `wpeinit`, le clavier de console a envoyé `ver` et Entrée. La fenêtre de la VM a affiché la version puis une nouvelle invite.
+**Cinq commandes réussies dans la même console Windows PE ARM64 en émulation.** Le terminal du banc envoie les lignes à la demande de Windows. Il vérifie la réponse et le retour de l’invite avant de passer à la suite.
 
-~~~text
-X:\Windows\System32>ver
+| Saisie | Réponse observée |
+|---|---|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
+| `cd` | `X:\Windows\System32` |
+| `dir /b cmd.exe` | `cmd.exe` |
+| `echo openboot 29` | `openboot 29` |
+| `echo test 6040` | `test 6040` |
 
-Microsoft Windows [Version 10.0.26100.1]
+La session se termine avec un code nul après 357 mises en veille et 357 reprises. Une ligne hors liste (`help`) a été rejetée avant envoi sans consommer de commande. Le WIM d’origine conserve son empreinte. [Résultats et limites](audit/winpe-nt.md) · [Démarrer le terminal](BUILD.md#saisir-plusieurs-commandes-winpe).
 
-X:\Windows\System32>
-~~~
-
-**Deux démarrages sur un cœur émulé.** Avec le média d’origine, le banc retrouve l’invite vide à 1 096,4 s après l’entrée dans le noyau. Sur une copie temporaire, la sonde vérifie le retour nul de `wpeinit`, la saisie et la réponse de `cmd.exe`. [Résultats et limites](audit/winpe-nt.md) · [Reproduire les essais](BUILD.md#winpe-nt-build).
-
-**Prochaine étape** — répéter la saisie dans la même session et vérifier la lecture du disque en RAM. La sonde actuelle envoie quatre touches fixes au moyen de l’API de console. L’entrée interactive et les pilotes de clavier restent à développer.
+**Prochaine étape** — accepter les réponses sur plusieurs lignes, gérer le défilement et tester une session plus longue. Le clavier de console fonctionne ligne par ligne pour quatre formes de commande. Le pilote de clavier HID reste à développer.
 
 Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 
@@ -84,7 +84,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage complet de WinPE, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Le démarrage multicœur de WinPE, Windows 11 et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
@@ -130,7 +130,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Première commande validée | WinPE ARM64 depuis le disque virtuel. Reste à tester la saisie interactive. |
+| 0.6 | Validé sur un cœur émulé | Invite WinPE ARM64 sur disque virtuel, cinq commandes vérifiées dans la même session. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -140,7 +140,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Vérifier la stabilité de la [console invitée](audit/winpe-nt.md) et le réveil WFI sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Tester le défilement dans la [console invitée](audit/winpe-nt.md) et les attentes prolongées sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

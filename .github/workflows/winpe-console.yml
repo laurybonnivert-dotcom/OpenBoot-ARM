@@ -1,13 +1,17 @@
 name: Console WinPE hors média
 on:
   push:
-    branches: [feature/winpe-kernel-exceptions]
+    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, develop]
     paths:
       - tests/winpe_console.py
       - tests/test_winpe_console.py
       - tests/test_winpe_init.py
       - tests/test_mu_media.py
       - tests/test_winpe_keys.c
+      - tests/test_winpe_terminal.py
+      - tests/winpe_terminal.py
+      - tests/test_winpe_interactive.c
+      - port/winpe_interactive.h
       - tests/test_mu_efi.py
       - port/winpe_keys.c
       - scripts/winpe_keys.py
@@ -29,6 +33,8 @@ jobs:
           git checkout "$GITHUB_SHA" -- tests/winpe_console.py tests/test_winpe_console.py tests/test_winpe_init.py
           git checkout "$GITHUB_SHA" -- tests/test_mu_media.py scripts/mu_media.py scripts/mu_volume.py
           git checkout "$GITHUB_SHA" -- tests/test_winpe_keys.c port/winpe_keys.c scripts/winpe_keys.py tests/test_mu_efi.py
+          git checkout "$GITHUB_SHA" -- tests/test_winpe_terminal.py tests/winpe_terminal.py
+          git checkout "$GITHUB_SHA" -- tests/test_winpe_interactive.c port/winpe_interactive.h
           mkdir -p build
       - name: Vérifier la syntaxe et les scénarios sans média
         run: |
@@ -36,6 +42,9 @@ jobs:
           python3 -m py_compile scripts/winpe_keys.py tests/test_mu_efi.py
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_winpe_keys.c -o build/test-keys
           build/test-keys
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_winpe_interactive.c -o build/interactive
+          build/interactive
+          python3 -B tests/test_winpe_terminal.py -v
           python3 -B tests/test_winpe_console.py -v
           python3 -B tests/test_mu_media.py -v
       - name: Comparer les références amont sur demande explicite

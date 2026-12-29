@@ -21,6 +21,7 @@ from mu_handoff import HOST
 from mu_start import X0
 from mu_volume import GIC42, checksum
 from test_psci_timer import run_bounded
+from winpe_terminal import Terminal, attach
 from winpe_console import FRAME_BYTES, SHELLS, LabStop, PromptWatch, prompt_line
 
 CPTR_EL3 = (3, 6, 1, 1, 2)
@@ -141,6 +142,10 @@ class Kernel(e.Loader):
     bind, irq, fiq, iar, eoi, panic = map(winpe_site, (e.Loader.bind, e.Loader.irq, e.Loader.fiq,
                                                      e.Loader.iar, e.Loader.eoi, e.Loader.panic))
     trace_prefix = 'mu-winpe.'
+    # hv_update_fiq suit aussi les chemins d’échéance et de réarmement
+    # de CNTP/CNTV au retour de WFI. Même registre Apple que le profil Mu.
+    fiq_regs = e.Loader.fiq_regs + (0x20ee8, 0x20ef0, 0x21010, 0x21018,
+                                    0x211f4, 0x211fc, 0x21328, 0x21330)
     running = False
     all_described = False
 
@@ -301,7 +306,7 @@ class Kernel(e.Loader):
         self.resumed += 1
 
     def initialize_nt(self, extended=False, *, phase1=False, drivers=False,
-                      storage=False, user_mode=False, keys=False, seconds=45):
+                      storage=False, user_mode=False, keys=False, terminal=None, seconds=45):
         vm = self.vm
         base = vm.reg_read(PC)-ENTRY_RVA
         self.running = True
@@ -432,6 +437,10 @@ class Kernel(e.Loader):
                 probe = keys and (name or '').lower() == 'obkeys.exe'
                 if probe:
                     events['OBKEYS.EXE'] += 1
+                    if terminal is not None and events['OBKEYS.EXE'] == 1:
+                        print('Console prête après contrôle de l’invite. Choix possibles', flush=True)
+                        print('ver, cd, dir /b cmd.exe, echo texte, :quit', flush=True)
+                        signals.append(attach(cpu, terminal, uni, arm))
                 if events['PspInsertProcess'] <= 32 or console_program or probe:
                     print('PspInsertProcess', name or 'inconnu',
                           f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
@@ -577,8 +586,12 @@ class Kernel(e.Loader):
         if keys:
             require(events['EL0 vérifié'] and prompt.programs == SHELLS and
                     events['OBKEYS.EXE'] == 1 and events['résultat clavier'] == 0x4f424b00,
-                    'commande ver non vérifiée dans la console Windows PE')
-            print('Console WinPE, écho de ver, version 10.0.26100 et nouvelle invite vérifiés')
+                    'échec du clavier de console Windows PE')
+            if terminal is not None:
+                require(terminal.verified(), 'session WinPE incomplète')
+                print(f'Console WinPE, {terminal.done} commandes vérifiées dans la même session')
+            else:
+                print('Console WinPE, écho de ver, version 10.0.26100 et nouvelle invite vérifiés')
         elif extended:
             require(events['EL0 vérifié'] and events['invite visible'] and
                     events['invite visible'] == prompt_line(vm.mem_read(e.FB, FRAME_BYTES)),
@@ -611,10 +624,14 @@ def main():
                       help='diagnostic prolongé, toute sortie sans preuve de console est un échec')
     mode.add_argument('--keys', action='store_true',
                       help='tester ver via le clavier de console sur une copie du WIM')
+    mode.add_argument('--interactive', action='store_true',
+                      help='saisir jusqu’à cinq lignes dans la console WinPE via stdin')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
+    if options.interactive:
+        options.keys = True
     if options.keys:
         options.extended = True
     if options.all_cpus and (options.phase1 or options.drivers or options.storage or
@@ -640,7 +657,8 @@ def run_test(options, stop):
             stop.vm = self.vm
             super().build()
 
-    console = e.run(options.media, kernel=True, loader=Monitored, keys=options.keys)
+    console = e.run(options.media, kernel=True, loader=Monitored, keys=options.keys,
+                    interactive=options.interactive)
     if stop.requested:
         return
     seconds = 130 if options.drivers else 90 if options.phase1 else 45
@@ -653,7 +671,8 @@ def run_test(options, stop):
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,
-                                    user_mode=options.user_mode, keys=options.keys, seconds=seconds)
+                                    user_mode=options.user_mode, keys=options.keys, seconds=seconds,
+                                    terminal=Terminal() if options.interactive else None)
     finally:
         if options.extended:
             # Lire uniquement la surface vidéo émulée du profil de laboratoire.

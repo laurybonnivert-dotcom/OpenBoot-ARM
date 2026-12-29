@@ -101,7 +101,7 @@ if winpe:
     # de traduction ne le consulte normalement qu'entre deux blocs invités.
     helper = source.parents[2]/'target/arm/op_helper.c'
     before = '    cs->exception_index = EXCP_HLT;'
-    wait = """    if (arm_current_el(env) == 2 && is_a64(env) && env->ob_ticks &&
+    prior_wait = """    if (arm_current_el(env) == 2 && is_a64(env) && env->ob_ticks &&
         (env->cp15.hcr_el2 & (HCR_VM | HCR_TWI)) == (HCR_VM | HCR_TWI) &&
         env->cp15.esr_el[2] == 0x07e00000) {
         extern void ob_poll_timer(CPUARMState *);
@@ -113,11 +113,16 @@ if winpe:
         }
     }
 """
+    # Les pauses de la console vont jusqu’à 3,5 s. Conserver la vérification
+    # de la FIQ et de la demande d’arrêt à chaque tour, sans avancer le PC.
+    wait = prior_wait.replace('i < 2000', 'i < 40000')
     current = helper.read_text()
-    raw = current.replace(wait+before, before)
+    raw = current.replace(wait+before, before).replace(prior_wait+before, before)
     if (hashlib.sha256(raw.encode()).hexdigest() !=
             '7034de6c7f50181b33604e91dbbb42b07a5de3169c70bc585c3250a34dc3219c'
             or raw.count(before) != 1):
         raise ValueError('op_helper.c Unicorn inconnu')
-    if current == raw:
+    if current in (raw, raw.replace(before, prior_wait+before)):
         helper.write_text(raw.replace(before, wait+before))
+    elif current != raw.replace(before, wait+before):
+        raise ValueError('attente WFI inattendue')

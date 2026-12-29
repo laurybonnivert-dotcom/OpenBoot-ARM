@@ -1,5 +1,13 @@
 # Journal
 
+## 29 décembre · Terminal WinPE et réveil du cœur émulé
+
+- Ajouter `--interactive` pour saisir une ligne depuis le terminal du banc et lire la réponse de la console Windows. Contrôler chaque ligne côté hôte et invité.
+- Étendre la simulation du registre Apple des minuteurs aux accès rencontrés pendant la reprise de m1n1. Tester les six séquences de lecture, modification et écriture.
+- Reproduire sur une échéance de 500 ms la sortie anticipée du moteur pendant WFI. Allonger l’attente bornée du seul profil WinPE et conserver la possibilité d’arrêt.
+- Ajouter huit tests Python du terminal, vingt contrôles C et trois tests du moteur.
+- Vérifier cinq réponses dans la même session Windows PE et 357 reprises WFI sans perte.
+
 ## 29 décembre · Première commande Windows PE ARM64
 
 - Retrouver l’invite après `wpeinit` sur le média d’origine. Porter la limite du témoin à 1 300 s après un succès à 1 096,4 s.

@@ -1,4 +1,4 @@
-/* Banc WinPE ARM64. Un test fixe dans la console héritée de startnet.cmd.
+/* Banc WinPE ARM64. Clavier de test dans la console héritée de startnet.cmd.
  * Ni lecture du clavier hôte, ni interprétation d'arguments ou de scripts. */
 #include <stdint.h>
 #include <stddef.h>
@@ -39,12 +39,14 @@ IMPORT void ExitProcess(uint32_t);
 #define COLUMNS 256
 #define PROMPT "X:\\Windows\\System32>"
 static uint16_t line[COLUMNS];
+#ifndef OB_INTERACTIVE
 static const Key keys[] = {
 #define PRESS(v, s, c) {1,0,1,1,v,s,c,0}, {1,0,0,1,v,s,c,0}
     PRESS('V', 0x2f, 'v'), PRESS('E', 0x12, 'e'),
     PRESS('R', 0x13, 'r'), PRESS(13, 0x1c, '\r')
 #undef PRESS
 };
+#endif
 
 static int read_line(Handle output, int y, int width)
 {
@@ -84,11 +86,15 @@ static int prompt(Handle output, Screen *s)
            read_line(output, s->cursor.y, s->size.x) && matches(PROMPT, 0);
 }
 
+#ifdef OB_INTERACTIVE
+#include "winpe_interactive.h"
+#endif
+
 static unsigned exercise(void)
 {
     Handle input = GetStdHandle((uint32_t)-10);
     Handle output = GetStdHandle((uint32_t)-11);
-    uint32_t mode, sent = 0;
+    uint32_t mode;
     Screen s;
     if (!GetConsoleMode(input, &mode) || (mode & 6) != 6 || !GetConsoleMode(output, &mode))
         return 1;
@@ -105,6 +111,12 @@ static unsigned exercise(void)
         }
     }
     if (start < 0) return 2;
+#ifdef OB_INTERACTIVE
+    unsigned rc = interact(input, output, start);
+    Sleep(2000);
+    return rc;
+#else
+    uint32_t sent = 0;
     if (!WriteConsoleInputW(input, keys, 8, &sent) || sent != 8)
         return 3;
     /* Exiger l'écho sur l'ancienne ligne, la version Windows entre les
@@ -125,6 +137,7 @@ static unsigned exercise(void)
         return 5;
     }
     return 6;
+#endif
 }
 
 static uint32_t result(void)

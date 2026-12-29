@@ -17,13 +17,14 @@ EXPORTS = ('GetStdHandle', 'GetEnvironmentVariableA', 'GetConsoleMode', 'GetCons
            'ReadConsoleOutputCharacterW', 'WriteConsoleInputW', 'Sleep', 'ExitProcess')
 
 
-def compile_probe(folder):
+def compile_probe(folder, interactive=False):
     source = Path('port/winpe_keys.c').resolve()
     linker = str(LINK.resolve())
     (folder/'apis.def').write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' + '\n'.join(EXPORTS) + '\n')
     subprocess.run([linker, '-flavor', 'link', '/lib', '/machine:arm64', '/def:apis.def',
                     '/out:apis.lib'], cwd=folder, check=True, timeout=30)
     subprocess.run(['clang', '--target=aarch64-pc-windows-msvc', '-ffreestanding', '-fshort-wchar',
+                    *(['-DOB_INTERACTIVE'] if interactive else []),
                     '-O2', '-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only',
                     '-fno-stack-protector', '-c', source, '-o', 'winpe_keys.obj'],
                    cwd=folder, check=True, timeout=30)
@@ -33,7 +34,7 @@ def compile_probe(folder):
     return (folder/'OBKEYS.EXE').read_bytes()
 
 
-def with_keys(original, expected):
+def with_keys(original, expected, *, interactive=False):
     require(hashlib.sha256(original).hexdigest() == expected, 'WIM de départ inconnu')
     with tempfile.TemporaryDirectory(dir='build', prefix='winpe-keys.') as tmp:
         folder = Path(tmp)
@@ -45,7 +46,7 @@ def with_keys(original, expected):
                                             name, '--to-stdout'], cwd=folder, timeout=30)
 
         require(extract(START) == ORIGINAL, 'startnet.cmd différent du profil')
-        probe = compile_probe(folder)
+        probe = compile_probe(folder, interactive)
         (folder/'startnet.cmd').write_bytes(SCRIPT)
         update = f'add OBKEYS.EXE /{PROGRAM}\nadd startnet.cmd /{START}\n'
         subprocess.run(['wimlib-imagex', 'update', 'copy.wim', '1', '--threads=1'],
