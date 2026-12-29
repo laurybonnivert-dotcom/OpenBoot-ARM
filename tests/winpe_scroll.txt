@@ -1,0 +1,16 @@
+ver
+cd
+dir /b cmd.exe
+echo debut
+dir /b win*.exe
+dir /b wp*.exe
+echo avant defilement
+dir /b w*.exe
+echo apres defilement
+cd
+dir /b win*.exe
+ver
+dir /b wp*.exe
+dir /b w*.exe
+dir /b cmd.exe
+echo openboot 16

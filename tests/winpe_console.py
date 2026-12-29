@@ -13,14 +13,14 @@ LINE_BYTES = 960 * 4
 PREFIX = 160 * 4
 BG = bytes.fromhex('0c0c0c00')
 START = 102
-BOTTOM = 552
+BOTTOM = 563  # Première rangée de la bordure, après les 30 cellules de 16 px.
 # Rendu de X:\Windows\System32> puis de la même ligne avec wpeinit.
 PROMPT = '2bad73983c7806d4c1059e790e3ac0cfff1570602ec18db384426e743f4fd463'
 STARTUP = '5f52ec30d41cb4e27c4ef08ade76f901a24608ed3d957108e70b465b42b0432e'
 SHELLS = frozenset(('cmd.exe', 'conhost.exe', 'winpeshl.exe', 'wpeinit.exe'))
 
 
-def inspect_frame(frame):
+def inspect_frame(frame, *, scrolled=False):
     """Retenir uniquement la dernière invite de la console du WIM épinglé."""
     if len(frame) != FRAME_BYTES:
         raise ValueError('surface vidéo incomplète')
@@ -32,14 +32,30 @@ def inspect_frame(frame):
     def glyphs(y, width):
         return b''.join(row(i)[:width] for i in range(y, y+13))
 
-    first = glyphs(START, PREFIX)
-    if (hashlib.sha256(first).hexdigest() != PROMPT or
-            hashlib.sha256(glyphs(START, 216*4)).hexdigest() != STARTUP):
-        return 'rendu de démarrage inconnu', None
+    blank = BG * (LINE_BYTES // 4)
+    if scrolled:
+        # Fenêtre 120 x 30 du profil. La commande initiale a pu disparaître.
+        # Exiger une ligne de commande suivie de sa sortie, puis le dernier
+        # chevron en bas de fenêtre. Ne jamais utiliser pour valider wpeinit.
+        grid = range(START-16, BOTTOM-12, 16)
+        prompts = [y for y in grid if hashlib.sha256(glyphs(y, PREFIX)).hexdigest() == PROMPT]
+        if len(prompts) < 2 or prompts[-1] != grid[-1]:
+            return 'dernière invite en bas de fenêtre absente', None
+        prev, last = prompts[-2:]
+        if (not any(row(i)[PREFIX:] != blank[PREFIX:] for i in range(prev, prev+11))
+                or not any(row(i) != blank for i in range(prev+16, last-2))):
+            return 'commande ou sortie précédente absente', None
+        first = glyphs(last, PREFIX)
+        candidates = (last,)
+    else:
+        first = glyphs(START, PREFIX)
+        if (hashlib.sha256(first).hexdigest() != PROMPT or
+                hashlib.sha256(glyphs(START, 216*4)).hexdigest() != STARTUP):
+            return 'rendu de démarrage inconnu', None
+        candidates = range(BOTTOM-13, START+15, -1)
 
     # Partir du bas. Une ancienne invite suivie de texte ne compte jamais.
-    blank = BG * (LINE_BYTES // 4)
-    for y in range(BOTTOM-13, START+15, -1):
+    for y in candidates:
         if row(y)[:PREFIX] != first[:PREFIX] or glyphs(y, PREFIX) != first:
             continue
         # Curseur clignotant du profil 8 × 16. Accepter le rectangle
@@ -61,7 +77,7 @@ def prompt_line(frame):
     return inspect_frame(frame)[1]
 
 
-def inspect_bmp(stream):
+def inspect_bmp(stream, *, scrolled=False):
     """Lire le format exact produit par save_frame, sans décodeur graphique."""
     header = struct.pack('<2sIHHIIiiHH6I', b'BM', 54+FRAME_BYTES, 0, 0, 54, 40,
                          2560, -1600, 1, 32, 0, FRAME_BYTES, 0, 0, 0, 0)
@@ -70,7 +86,7 @@ def inspect_bmp(stream):
     data = stream.read(FRAME_BYTES+1)
     if len(data) != FRAME_BYTES:
         raise ValueError('longueur BMP incorrecte')
-    return inspect_frame(data)
+    return inspect_frame(data, scrolled=scrolled)
 
 
 class PromptWatch:
@@ -143,11 +159,13 @@ class LabStop:
 
 def main():
     parser = argparse.ArgumentParser(description='Relire une capture GOP du banc WinPE')
+    parser.add_argument('--scrolled', action='store_true',
+                        help='relire une fin de session après défilement, sans valider wpeinit')
     parser.add_argument('capture', type=Path)
     args = parser.parse_args()
     try:
         with args.capture.open('rb') as stream:
-            state, y = inspect_bmp(stream)
+            state, y = inspect_bmp(stream, scrolled=args.scrolled)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(state)

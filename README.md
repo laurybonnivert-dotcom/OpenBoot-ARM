@@ -4,19 +4,20 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **29 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-nt) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-**Cinq commandes réussies dans la même console Windows PE ARM64 en émulation.** Le terminal du banc envoie les lignes à la demande de Windows. Il vérifie la réponse et le retour de l’invite avant de passer à la suite.
+**16 commandes et 48 lignes de réponse vérifiées dans la même console Windows PE ARM64 en émulation.** La fenêtre a défilé de 56 lignes. Le terminal a accepté deux commandes supplémentaires saisies après les 14 premières. La dernière, `echo openboot 16`, a affiché `openboot 16` et rendu la main.
 
-| Saisie | Réponse observée |
+| Commande | Résultat observé |
 |---|---|
 | `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
 | `cd` | `X:\Windows\System32` |
 | `dir /b cmd.exe` | `cmd.exe` |
-| `echo openboot 29` | `openboot 29` |
-| `echo test 6040` | `test 6040` |
+| `dir /b win*.exe` | `wininit.exe`, `winlogon.exe` et `winpeshl.exe` |
+| `dir /b wp*.exe` | `wpeinit.exe`, `wpeutil.exe` et `wpr.exe` |
+| `dir /b w*.exe` | 13 fichiers vérifiés deux fois |
 
-La session se termine avec un code nul après 357 mises en veille et 357 reprises. Une ligne hors liste (`help`) a été rejetée avant envoi sans consommer de commande. Le WIM d’origine conserve son empreinte. [Résultats et limites](audit/winpe-nt.md) · [Démarrer le terminal](BUILD.md#saisir-plusieurs-commandes-winpe).
+Les 292 mises en veille ont toutes été suivies d’une reprise. La session s’est terminée avec le code 0. Le WIM d’origine conserve son empreinte. [Résultats et limites](audit/winpe-nt.md) · [Démarrer le terminal](BUILD.md#saisir-plusieurs-commandes-winpe) · [Rejouer les 16 commandes](tests/winpe_scroll.txt).
 
-**Prochaine étape** — accepter les réponses sur plusieurs lignes, gérer le défilement et tester une session plus longue. Le clavier de console fonctionne ligne par ligne pour quatre formes de commande. Le pilote de clavier HID reste à développer.
+**Prochaine étape** — tester une attente prolongée, l’interruption d’une ligne et les sorties qui occupent plusieurs écrans. La sonde accepte une liste limitée de commandes en mode texte. Le pilote de clavier HID reste à développer.
 
 Le banc active uniquement le premier CPU et déclare absent le contrôleur USB XHC1, qui n’est pas émulé. Aucun essai physique ni installation.
 
@@ -130,7 +131,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Validé sur un cœur émulé | Invite WinPE ARM64 sur disque virtuel, cinq commandes vérifiées dans la même session. |
+| 0.6 | Validé sur un cœur émulé | Invite WinPE ARM64 sur disque virtuel, seize commandes vérifiées dans la même session. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
@@ -140,7 +141,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 
 | Problème observé | Conséquence | Vérification attendue |
 |---|---|---|
-| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Tester le défilement dans la [console invitée](audit/winpe-nt.md) et les attentes prolongées sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
+| [Disque WinPE](audit/winpe.md) | Le volume FAT32 sans GPT renvoie `EFI_INVALID_PARAMETER`. Le disque GPT atteint le noyau. | Tester des sorties de plusieurs écrans dans la [console invitée](audit/winpe-nt.md) et les attentes prolongées sous NT. Suivre la PPI de Mu si `HCR_EL2` varie. |
 | [Plages du vGIC](audit/mu-init.md) | Le [profil combiné](audit/psci-gic.md) couvre les priorités et les masques SGI à distance sur une cible active. | Tester deux écrivains sur le même mot, le sommeil et le routage du SPI. |
 | [Relève du shell](audit/lock-recovery.md) | Le CPU 3 peut récupérer une pile réservée et reprendre le verrou privé de la commande. Les commandes de retrait restent liées au CPU 0. | Traiter la perte après validation finale et les verrous détenus par des services de Mu. |
 | [Cœur sans retour en EL2](audit/hv-rendezvous.md) | Le profil mixte accepte des CPU actifs si au moins un absent attend son arrêt. Les autres cas restent en échec. | Faire détecter le blocage par Mu et vérifier les transitions pendant le rendez-vous. |

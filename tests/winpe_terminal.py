@@ -5,17 +5,27 @@ import select
 
 TAG = 0x4f424b494f310000
 REPLY = 0x4f424b494f320000
-LIMIT = 5
+LIMIT = 16
+MAX_ROWS = 20
+# Noms lus dans Windows/System32 sur le WIM épinglé, sans dépendre de l’ordre FAT.
+W_EXE = frozenset("""wallpaperhost.exe werfault.exe werfaultsecure.exe wermgr.exe
+wevtutil.exe wimserv.exe wininit.exe winlogon.exe winpeshl.exe wowreg32.exe
+wpeinit.exe wpeutil.exe wpr.exe""".split())
+LISTINGS = {f'dir /b {prefix}*.exe': sorted(x for x in W_EXE if x.startswith(prefix))
+            for prefix in ('win', 'wp', 'w')}
+CHOICES = 'ver, cd, dir /b cmd.exe, dir /b win*.exe, dir /b wp*.exe, dir /b w*.exe, echo texte, :quit'
 
 
 def allowed(cmd):
-    if cmd in ('ver', 'cd', 'dir /b cmd.exe'):
+    if cmd in LISTINGS or cmd in ('ver', 'cd', 'dir /b cmd.exe'):
         return True
     return (re.fullmatch(r'echo [a-z0-9 ]{1,32}', cmd) is not None
             and cmd[5:] == cmd[5:].strip() and cmd[5:] not in ('on', 'off'))
 
 
 def correct(cmd, answer):
+    if cmd in LISTINGS:
+        return sorted(answer.lower().split('\n')) == LISTINGS[cmd]
     if cmd == 'ver':
         return re.fullmatch(r'Microsoft Windows \[Version 10\.0\.26100(?:\.[0-9]+)?\]', answer)
     if cmd == 'cd':
@@ -34,6 +44,8 @@ class Terminal:
         self.offset = 0
         self.answer = ''
         self.done = 0
+        self.scrolled = 0
+        self.rows = 0
         self.closed = False
         self.waiting = False
 
@@ -54,8 +66,7 @@ class Terminal:
                     self.closed = True
                     return 255
                 if not allowed(cmd):
-                    print('Ligne refusée. Choisir ver, cd, dir /b cmd.exe, echo texte ou :quit.',
-                          flush=True)
+                    print('Ligne refusée. Choisir parmi', CHOICES, flush=True)
                     return 0
                 self.command = cmd
                 self.offset = 0
@@ -74,16 +85,25 @@ class Terminal:
                 return 255
             self.offset += 1
             return ord(self.command[self.offset]) if self.offset < len(self.command) else 0
-        if 0x120 <= request <= 0x17e and len(self.answer) < 120:
+        if request == 0x201:
+            if (self.command not in LISTINGS or not self.answer or self.answer.endswith('\n')
+                    or self.answer.count('\n')+1 >= len(LISTINGS[self.command])):
+                return 0
+            self.answer += '\n'
+            return 1
+        if 0x120 <= request <= 0x17e and len(self.answer.rsplit('\n', 1)[-1]) < 120:
             self.answer += chr(request & 255)
             return 1
-        if request != 0x200:
+        scroll = 0 if request == 0x200 else request-0x300
+        if request != 0x200 and not 1 <= scroll <= MAX_ROWS:
             return 255
         print(f'Réponse WinPE > {self.answer}', flush=True)
         if not correct(self.command, self.answer):
             print('Réponse inattendue, arrêt de la saisie.', flush=True)
             return 0
         self.done += 1
+        self.scrolled += scroll
+        self.rows += 1 + self.answer.count('\n')
         self.closed = self.done == LIMIT
         self.command = None
         self.answer = ''
