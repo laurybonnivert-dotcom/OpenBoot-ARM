@@ -189,6 +189,8 @@ def run_group(primary, base, deadline, probes, finished):
         vms.append(ap)
 
     def resume():
+        if primary.usb and primary.keyboard.device.pending:
+            primary.session.drain(time.monotonic(), primary.keyboard)
         if primary.ipi_watch is not None:
             primary.ipi_watch.read(primary.links[2])
         if primary.request and primary.returned:

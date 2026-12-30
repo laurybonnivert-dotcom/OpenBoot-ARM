@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from test_winpe_init import DIST, HPFAR_EL2, ITS, REDIST, Kernel, VI, fault_ipa
-from test_winpe_init import pending_timer, enabled_cpus, process_image, service_name, single_cpu
+from test_winpe_init import pending_timer, enabled_cpus, process_image, sac_status, service_name, single_cpu
 from mu_boot import END, RAM, arm, platform_vm, uni
 from mu_console import PC, PS
 from mu_handoff import HOST, RESULT, call, load_host, relocate
@@ -101,6 +101,92 @@ class USBTransport(unittest.TestCase):
         session.step(.21, hc, None)
         session.step(.22, hc, None)
         self.assertEqual(hc.device.delivered, [25, 0, 8, 0])
+
+    def test_release_between_primary_ticks(self):
+        from unittest.mock import Mock
+        from winpe_usb import Commands, Keyboard
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.config = 1
+        hc.device.queue(25)
+        hc.device.pending.popleft()
+        hc.poll = Mock(side_effect=hc.device.pending.popleft)
+        session = Commands()
+        hc.used = 1
+        session.drain(.01, hc)
+        hc.poll.assert_not_called()
+        hc.used = 0
+        session.drain(.02, hc)
+        session.drain(.03, hc)
+        hc.poll.assert_called_once()
+        self.assertAlmostEqual(session.next, .20)
+
+    def test_doubled_cells(self):
+        from hashlib import sha256
+        import winpe_hid as h
+        from winpe_usb import repeated_keys
+
+        def glyphs(text):
+            return b''.join(bytes([ord(c)])*24 for c in text)
+
+        line = 'p'*20+'dir /b cmd.exe'
+        target = [(len(line), sha256(glyphs(line)*13).hexdigest())]
+        for typed, length in [('diir /b cmmd.exe', 16), ('dir /b cmd.exe', 0),
+                              ('diir /b cmnd.exe', 0), ('dir /b cmd.exeZ', 0),
+                              ('diiiiiir /b cmd.exe', 0), ('dir  /b cmd.exe', 15)]:
+            with self.subTest(typed=typed):
+                frame = bytearray(h.HEADER)+bytearray(h.BG*800*600)
+                row = glyphs('p'*20+typed)
+                for i in range(13):
+                    pos = len(h.HEADER)+3*((h.TOP+i)*800+h.LEFT)
+                    frame[pos:pos+len(row)] = row
+                self.assertEqual(repeated_keys(frame, target), length)
+                frame[pos+2*2400+1600] = 0
+                self.assertEqual(repeated_keys(frame, target), 0)
+
+    def test_backspace_recovery(self):
+        from unittest.mock import Mock, patch
+        from winpe_usb import Commands, Keyboard, usage
+        reader = Mock()
+        reader.poll.side_effect = ['cd', None]
+        session = Commands(reader)
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.descriptors = {1, 2, 34}
+        hc.device.config = 1
+        hc.ep[3] = None
+
+        def drain():
+            hc.device.current = hc.device.pending.popleft()
+            hc.device.delivered.append(hc.device.current[2])
+
+        hc.poll = drain
+        with patch('winpe_usb.surface', return_value=b''), patch.object(
+                session.screen, 'matches', side_effect=[True]+[False]*6+[True]*3), patch(
+                'winpe_usb.repeated_keys', return_value=3) as repeat:
+            for now in range(45):
+                if session.step(now, hc, None):
+                    break
+            repeat.assert_called_once()
+            self.assertTrue(session.verified)
+            self.assertEqual(hc.device.delivered,
+                             [n for c in 'cd\b\b\bcd\n' for n in (usage(c), 0)])
+
+    def test_bad_echo_stops_before_enter(self):
+        from unittest.mock import patch
+        from winpe_usb import Commands, Keyboard
+        hc = Keyboard(None, 0, 0, lambda level: None)
+        hc.device.descriptors = {1, 2, 34}
+        hc.device.config = 1
+        hc.ep[3] = None
+        session = Commands()
+        session.phase = 'saisie'
+        session.lines.append((23, session.choices['ver'][0]))
+        with patch('winpe_usb.surface', return_value=b''):
+            for now in (0, 6, 44):
+                self.assertFalse(session.step(now, hc, None))
+            with self.assertRaisesRegex(ValueError, 'écran non confirmé'):
+                session.step(45, hc, None)
+        self.assertEqual(hc.device.delivered, [])
+        self.assertFalse(hc.device.pending)
 
     def test_live_input(self):
         import os
@@ -407,7 +493,54 @@ class Interrupt(unittest.TestCase):
                 pending_timer(expected, hcr, lrs, ctl, pmr)
 
 
+class Profiles(unittest.TestCase):
+    def test_deadlines(self):
+        from test_winpe_init import nt_seconds, parse_options
+        for args, count, seconds in [
+                ('--dual-entry', 2, 90), ('--drivers', 1, 130), ('--dual --drivers', 2, 360),
+                ('--quad --drivers', 4, 360), ('--quad --phase1', 4, 165),
+                ('--dual --usb', 2, 2400), ('--quad --usb-interactive', 4, 4200)]:
+            with self.subTest(args=args):
+                options, rest = parse_options([*args.split(), 'media', 'ref'])
+                self.assertEqual(rest, ['ref'])
+                self.assertEqual(options.engines, count)
+                self.assertEqual(nt_seconds(options), seconds)
+
+    def test_incompatible(self):
+        import contextlib
+        import io
+        from test_winpe_init import parse_options
+        for args in ('--dual-entry --quad', '--dual --quad --drivers', '--quad --all-cpus --drivers'):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as exc:
+                    parse_options([*args.split(), 'media'])
+                self.assertEqual(exc.exception.code, 2)
+
+
 class Service(unittest.TestCase):
+    def test_sac_status(self):
+        self.assertEqual(sac_status('SacDrv', 0xc000025e), 'STATUS_PLUGPLAY_NO_DEVICE')
+        self.assertEqual(sac_status('sacdrv', 0), 'STATUS_SUCCESS')
+        self.assertEqual(sac_status('sacdrv', 0xc0000001), 'NTSTATUS 0xc0000001')
+        for other in (None, '', 'disk', 'sacdrv.sys'):
+            self.assertIsNone(sac_status(other, 0xc000025e))
+
+    def test_spcr_from_live_xsdt(self):
+        from types import SimpleNamespace
+        from test_winpe_init import Kernel
+        data = bytearray(256)
+        struct.pack_into('<Q', data, 24, 64)
+        struct.pack_into('<I', data, 68, 52)
+        struct.pack_into('<QQ', data, 100, 160, 192)
+        data[160:164] = b'APIC'
+        vm = SimpleNamespace(mem_read=lambda a, n: data[a:a+n])
+        stage = SimpleNamespace(vm=vm, all_described=True)
+        for signature in (b'SPCR', b'GTDT'):
+            data[192:196] = signature
+            expected = {b'APIC': b'fixture'}
+            self.assertIs(Kernel.configure_acpi(stage, 0, expected), expected)
+            self.assertEqual(stage.spcr, signature == b'SPCR')
+
     def test_only_service(self):
         from unittest.mock import Mock, patch
         vm = Mock()
@@ -664,6 +797,63 @@ class Vectors(unittest.TestCase):
             self.assertTrue(returned and marker.is_file())
             self.assertFalse(stop.worker.is_alive())
             self.assertEqual(vm.reg_read(PC), LOW+4)
+
+    def test_primary_eret_after_secondary_stop(self):
+        from test_winpe_init import ELR_EL2
+        vm, stage = self.vm, self.stage
+        site = HOST+0x78a0
+        stage.interrupted = lambda: False
+        vm.reg_write(PS, 0x3c9)
+        vm.reg_write(PC, site)
+        vm.cpr_write(*ELR_EL2, LOW+4)
+        vm.hook_add(uni.UC_HOOK_CODE, stage.returning, begin=site, end=site)
+        vm.ctl_flush_tb()
+        stage.idle = LOW
+        stage.finish_primary_trap()
+        self.assertEqual((vm.reg_read(PC), stage.idle, stage.wakes), (site, None, 1))
+        stage.pending = (LOW, DIST)
+        stage.finish_primary_trap()
+        self.assertEqual((vm.reg_read(PC), stage.pending, stage.resumed), (site, None, 1))
+        self.assertFalse(stage.stop_at_return)
+
+    def test_primary_yield_before_eret(self):
+        from unittest.mock import patch
+        from test_winpe_init import ELR_EL2
+        vm, stage = self.vm, self.stage
+        stage.interrupted = lambda: False
+        stage.idle = LOW
+        vm.reg_write(PS, 0x3c9)
+        vm.reg_write(PC, RESULT)
+        vm.mem_write(RESULT, struct.pack('<I', 0xd503207f))
+        vm.cpr_write(*ELR_EL2, LOW+4)
+        site = HOST+0x78a0
+        vm.hook_add(uni.UC_HOOK_CODE, stage.returning, begin=site, end=site)
+        vm.ctl_flush_tb()
+        attempts = []
+
+        def yield_once(cpu, pc, remaining):
+            attempts.append(pc)
+            if len(attempts) == 2:
+                cpu.emu_start(site, 0, count=1)
+
+        with patch('test_winpe_init.run_bounded', side_effect=yield_once):
+            stage.finish_primary_trap()
+        self.assertEqual(attempts, [RESULT, RESULT])
+        self.assertEqual(stage.wakes, 1)
+        self.assertFalse(stage.stop_at_return)
+
+    def test_primary_bad_return(self):
+        from test_winpe_init import ELR_EL2
+        vm, stage = self.vm, self.stage
+        stage.idle = LOW
+        vm.reg_write(PS, 0x3c5)
+        with self.assertRaisesRegex(ValueError, 'hors EL2'):
+            stage.finish_primary_trap()
+        vm.reg_write(PS, 0x3c9)
+        vm.cpr_write(*ELR_EL2, LOW)
+        with self.assertRaisesRegex(ValueError, 'reprise WFI incorrecte'):
+            stage.returning(vm, HOST+0x78a0, 4, None)
+        self.assertEqual(stage.wakes, 0)
 
     def test_idle_wake(self):
         self.check_wake(200)

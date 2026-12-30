@@ -1,5 +1,9 @@
 # Journal
 
+## 30 décembre · Session USB guidée sur quatre CPU et diagnostic de sacdrv
+
+La [saisie prolongée](TESTS.md#winpe-quad-guide) a validé six réponses et 98 rapports après une première tentative interrompue pour deux lettres doublées. Le banc sert les lectures HID entre les tours des moteurs. Il peut effacer une répétition reconnue avant de retaper la ligne. Le contrôle `--drivers` accepte deux ou quatre CPU et relève le retour du chargeur pour `sacdrv` ainsi que la présence de SPCR. Le primaire termine un éventuel piège EL2 avant l’arrêt demandé par un secondaire.
+
 ## 30 décembre · Pilotes et clavier USB à quatre CPU
 
 Le [scénario prolongé](TESTS.md#winpe-quad-usb) suit les acquittements d’IPI du CPU 2 à partir de `IoInitSystem`. Les quatre minuteurs ont progressé pendant chacune des trois commandes. Le contrôle automatique a vérifié 44 rapports HID, les trois réponses et le retour de l’invite. Régressions réussies avec 113 tests Python et 41 contrôles C.

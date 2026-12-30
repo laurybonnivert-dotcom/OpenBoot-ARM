@@ -1,5 +1,26 @@
 # Noyau Windows PE ARM64 en émulation
 
+## 30 décembre 2026 · Retour du chargeur pour sacdrv
+
+La sonde associe le nom du service à la valeur de W0 après l’appel à `IopInitializeBuiltinDriver`. Elle distingue le succès, `STATUS_PLUGPLAY_NO_DEVICE` et tout autre code brut. Le nom doit correspondre à `sacdrv` sans distinction de casse. Le résultat décrit le retour du chargeur. Aucune sonde ne prouve que le point d’entrée de `sacdrv.sys` a été exécuté.
+
+### Contrôle du média en lecture seule
+
+Les empreintes du BCD EFI et de `boot.wim` correspondent aux [empreintes du média](../scripts/winpe_hid.py). Lecture ciblée des cellules actives au [format REGF](https://github.com/libyal/libregf/blob/main/documentation/Windows%20NT%20Registry%20File%20%28REGF%29%20format.asciidoc) du BCD et de SYSTEM dans l’image 1, via la sortie standard de wimlib pour SYSTEM. Aucun export de ruche.
+
+- Dans les huit objets du BCD, l’entrée désignée par le gestionnaire de démarrage a [EmsEnabled du chargeur](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloaderelementtypes) (`260000b0`) à zéro. Un autre objet a [EmsEnabled de la bibliothèque](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdlibraryelementtypes) (`16000020`) à zéro. Aucun élément de port ou débit EMS (`15000022`, `15000023`) observé.
+- `Select/Default` désigne `ControlSet001`. Le service déclare `Start=0`, `Type=1` et `ErrorControl=0`. L’image contient bien `Windows/System32/drivers/sacdrv.sys`. Les clés d’énumération du service et de l’instance `ROOT/LEGACY_SACDRV/0000` sont absentes de la ruche hors ligne. Cette lecture ne décrit pas l’état PnP en mémoire.
+
+La [table Microsoft](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) associe `0xc000025e` à une instance de périphérique désactivée. La [redirection EMS](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/boot-parameters-to-enable-ems-redirection) peut utiliser la table SPCR ou des paramètres de port. L’absence de redirection dans ce profil est une explication plausible. Pour établir la cause, il faudrait comparer un profil de laboratoire avec console série fonctionnelle et EMS activé. Aucun changement de BCD, de pilote ou de code de retour Windows.
+
+### Reproduction et limites
+
+Le profil interactif initial déduisait l’absence de SPCR de la liste des tables de référence. Cette liste est filtrée. Le contrôle révisé parcourt les signatures des tables de la XSDT active de Mu avant l’ajustement de la MADT en RAM. Il est testé avec et sans SPCR, y compris dans le profil qui conserve les douze GICC. Le contrôle court `--quad --drivers` s’arrête après dix retours nuls. Les champs de progression ultérieurs y restent faux par construction. Seul l’essai prolongé observe le stockage, EL0 et le retour à l’invite.
+
+Sur le premier témoin court, le CPU 3 avait atteint le dixième succès tandis que le primaire était encore en WFI dans m1n1. En mode alterné, le [moteur](../scripts/uc_el2.py) rend la main au même PC tant que la source de réveil manque. Le banc laisse le CPU 0 terminer le piège pendant au plus deux secondes et vérifie EL2, l’instruction WFI en cas de nouvelle attente et la reprise à ELR + 4 au site ERET. Le banc ne change ni le PC ni le minuteur pour provoquer le réveil.
+
+[Résultats et délais](../TESTS.md#winpe-quad-guide) · [Reproduction](../BUILD.md#winpe-quad-build)
+
 ## 30 décembre 2026 · Interruption du CPU 2 pendant les entrées-sorties
 
 La dernière observation du test court montrait le bit en attente au point d’arrêt. La VM s’est arrêtée avant toute observation ultérieure. Le banc prolongé effectue un nouveau démarrage. Il conserve les sondes du noyau sur les quatre moteurs, y compris les contrôles du stockage et de l’entrée en EL0.

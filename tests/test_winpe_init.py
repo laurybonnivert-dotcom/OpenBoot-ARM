@@ -37,6 +37,7 @@ VI = 1 << 7
 CONSOLE_SECONDS = 1300
 KEYS_SECONDS = 1500
 QUAD_SECONDS = 4200
+SMP_DRIVERS_SECONDS = 360
 
 
 def pending_timer(expected, hcr, lrs, ctl, pmr):
@@ -115,6 +116,13 @@ def process_image(vm, process):
     return None
 
 
+def sac_status(service, status):
+    if (service or '').casefold() != 'sacdrv':
+        return None
+    return {0: 'STATUS_SUCCESS', 0xc000025e: 'STATUS_PLUGPLAY_NO_DEVICE'}.get(
+        status, f'NTSTATUS {status:#x}')
+
+
 def service_name(vm, descriptor):
     # Premier argument du site PnpInitializeBootStartDriver de ce WIM.
     # Ne journaliser que le nom de service, jamais son chemin de registre.
@@ -156,6 +164,7 @@ class Kernel(e.Loader):
     all_described = False
     engines = 1
     multicore = False
+    stop_at_return = False
 
     def execute_nt(self, base, seconds, probes, finished):
         run_bounded(self.vm, self.vm.reg_read(PC), seconds)
@@ -205,14 +214,16 @@ class Kernel(e.Loader):
         print('PPI 17 acquittée et réarmée par Mu avant contrôle HCR_EL2', flush=True)
 
     def configure_acpi(self, rsdp, expected):
-        if self.all_described:
-            return expected
-        # Conserver les douze emplacements, n’activer que les moteurs présents.
         vm = self.vm
         xsdt = e.pointer(vm, rsdp+24)
         size = int.from_bytes(vm.mem_read(xsdt+4, 4), 'little')
         require(36 <= size <= 65536 and (size-36) % 8 == 0, 'taille XSDT')
         addresses = [e.pointer(vm, xsdt+i) for i in range(36, size, 8)]
+        # La liste de référence ne contient que les tables vérifiées par live_tables.
+        self.spcr = any(vm.mem_read(a, 4) == b'SPCR' for a in addresses)
+        if self.all_described:
+            return expected
+        # Conserver les douze emplacements, n’activer que les moteurs présents.
         targets = [a for a in addresses if vm.mem_read(a, 4) == b'APIC']
         require(len(targets) == 1, 'MADT absente ou répétée')
         data = expected[b'APIC']
@@ -323,13 +334,40 @@ class Kernel(e.Loader):
             self.wakes += 1
             if self.wakes == 1:
                 print('Première reprise WFI par m1n1', flush=True)
-        if self.pending is None:
+        if self.pending is not None:
+            origin, ipa = self.pending
+            require(vm.reg_read(PS) & 31 == 9 and vm.cpr_read(*ELR_EL2) == origin+4,
+                    f'reprise MMIO incorrecte pour {ipa:#x}')
+            self.pending = None
+            self.resumed += 1
+        if self.stop_at_return:
+            vm.emu_stop()
+
+    def finish_primary_trap(self):
+        # Un secondaire a atteint la sonde alors que le CPU 0 était en EL2.
+        # Laisser m1n1 revenir au site ERET sans exécuter d’autre code NT.
+        if self.idle is None and self.pending is None:
             return
-        origin, ipa = self.pending
-        require(vm.reg_read(PS) & 31 == 9 and vm.cpr_read(*ELR_EL2) == origin+4,
-                f'reprise MMIO incorrecte pour {ipa:#x}')
-        self.pending = None
-        self.resumed += 1
+        vm = self.vm
+        require(vm.reg_read(PS) & 31 == 9, 'piège final hors EL2')
+        self.stop_at_return = True
+        deadline = time.monotonic()+2
+        try:
+            while self.idle is not None or self.pending is not None:
+                remaining = deadline-time.monotonic()
+                require(remaining > 0 and not self.interrupted(), 'attente finale EL2 interrompue')
+                run_bounded(vm, vm.reg_read(PC), remaining)
+                if self.idle is not None or self.pending is not None:
+                    # WFI cède le fil et reprend au même PC en mode multicœur.
+                    require(vm.reg_read(PS) & 31 == 9 and self.idle is not None and
+                            vm.mem_read(vm.reg_read(PC), 4) == struct.pack('<I', 0xd503207f),
+                            'arrêt final inattendu hors WFI')
+                    time.sleep(.0001)
+        finally:
+            self.stop_at_return = False
+        require(vm.reg_read(PC) == HOST+0x78a0 and self.idle is None and self.pending is None,
+                'retour final du primaire incomplet')
+        print('CPU 0, dernier piège repris au site ERET', flush=True)
 
     def initialize_nt(self, extended=False, *, phase1=False, drivers=False,
                       storage=False, user_mode=False, keys=False, terminal=None, seconds=45):
@@ -347,6 +385,7 @@ class Kernel(e.Loader):
         events = Counter()
         statuses = Counter()
         calls = {}
+        sac = []
         loaded = set()
         storage_services = {'Ramdisk', 'disk', 'volume', 'partmgr'}
         observe_drivers = extended or drivers or storage or user_mode
@@ -562,6 +601,11 @@ class Kernel(e.Loader):
                 statuses[name, status] += 1
                 if name == 'pilote intégré':
                     service = calls.pop(cpu.reg_read(arm.UC_ARM64_REG_SP), None)
+                    diagnostic = sac_status(service, status)
+                    if diagnostic is not None:
+                        sac.append(diagnostic)
+                        print('sacdrv, retour du chargeur', diagnostic, 'SPCR annoncée', self.spcr,
+                              f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
                     if service and not status:
                         loaded.add(service)
                     if status or service in storage_services or events['IopInitializeBuiltinDriver'] <= 12:
@@ -591,15 +635,22 @@ class Kernel(e.Loader):
             def finished():
                 return (stop or self.interrupted() or
                         (phase1 and 'IoInitSystem' in progress) or
+                        (drivers and statuses['pilote intégré', 0] == 10) or
                         (self.session.verified if self.usb else events['invite visible']))
 
             self.execute_nt(base, seconds, probes, finished)
+            if self.multicore and (drivers or phase1) and not stop and not self.interrupted():
+                self.finish_primary_trap()
         finally:
             if self.usb:
                 self.usb_status()
             if extended:
                 print('Programmes de console observés', sorted(prompt.programs),
                       'dernière position candidate', prompt.candidate, flush=True)
+            if sac:
+                print('sacdrv, statuts', sac, 'stockage vérifié', bool(events['stockage vérifié']),
+                      'EL0 vérifié', bool(events['EL0 vérifié']),
+                      'invite observée', bool(events['invite visible']), flush=True)
             if statuses:
                 print('Retours NT', {f'{name} {code:#x}': n for (name, code), n in
                                      statuses.most_common(16)}, flush=True)
@@ -687,7 +738,7 @@ def watch_memory():
         time.sleep(1)
 
 
-def main():
+def parse_options(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--phase1', action='store_true', help='vérifier le démarrage du primaire en phase 1')
@@ -708,19 +759,24 @@ def main():
                       help='tester ver via le clavier de console sur une copie du WIM')
     mode.add_argument('--interactive', action='store_true',
                       help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
+    parser.set_defaults(engines=1)
     engines = parser.add_mutually_exclusive_group()
-    engines.add_argument('--quad', action='store_true',
-                         help='maintenir quatre moteurs actifs pour phase1, continue ou USB')
-    engines.add_argument('--dual', action='store_true',
-                         help='maintenir deux moteurs actifs pour phase1, continue ou USB')
+    engines.add_argument('--quad', dest='engines', action='store_const', const=4,
+                         help='maintenir quatre moteurs pour phase1, drivers, continue ou USB')
+    engines.add_argument('--dual', dest='engines', action='store_const', const=2,
+                         help='maintenir deux moteurs pour phase1, drivers, continue ou USB')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
-    options, rest = parser.parse_known_args()
-    if (options.dual or options.quad) and not (
-            options.phase1 or options.extended or options.usb or options.usb_interactive):
-        parser.error('--dual et --quad exigent --phase1, --continue, --usb ou --usb-interactive')
-    if (options.dual_entry or options.dual or options.quad) and options.all_cpus:
+    options, rest = parser.parse_known_args(argv)
+    if options.dual_entry:
+        if options.engines != 1:
+            parser.error('--dual-entry sélectionne déjà deux moteurs')
+        options.engines = 2
+    elif options.engines > 1 and not (options.phase1 or options.drivers or options.extended or
+                                      options.usb or options.usb_interactive):
+        parser.error('--dual et --quad exigent --phase1, --drivers, --continue, --usb ou --usb-interactive')
+    if options.engines > 1 and options.all_cpus:
         parser.error('choisir plusieurs moteurs ou le témoin à douze CPU déclarés')
     if options.usb_interactive:
         options.usb = True
@@ -735,14 +791,37 @@ def main():
     if options.all_cpus and (options.phase1 or options.drivers or options.storage or
                              options.user_mode or options.keys):
         parser.error('la vérification de phase 1 exige la MADT monocœur')
+    return options, rest
+
+
+def nt_seconds(options):
+    if options.engines > 1 and not options.dual_entry:
+        if options.drivers:
+            return SMP_DRIVERS_SECONDS
+        if options.extended:
+            return QUAD_SECONDS if options.engines == 4 else 2400
+        return 165
+    if options.keys or options.usb:
+        return KEYS_SECONDS
+    if options.extended:
+        return CONSOLE_SECONDS
+    if options.user_mode:
+        return 220
+    if options.storage:
+        return 160
+    if options.drivers:
+        return 130
+    return 90 if options.phase1 or options.dual_entry else 45
+
+
+def main():
+    options, rest = parse_options(sys.argv[1:])
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    if options.quad and options.extended:
-        signal.alarm(QUAD_SECONDS+350)
-    elif options.dual and options.extended:
-        signal.alarm(2750)
+    if options.engines > 1 and (options.extended or options.drivers):
+        signal.alarm(nt_seconds(options)+350)
     elif options.extended:
-        signal.alarm(215 + (KEYS_SECONDS if options.keys or options.usb else CONSOLE_SECONDS))
+        signal.alarm(215 + nt_seconds(options))
     else:
         signal.alarm(475 if options.user_mode else 360)
     threading.Thread(target=watch_memory, daemon=True).start()
@@ -760,15 +839,15 @@ def run_test(options, stop):
         from winpe_usb import with_usb
         loader = with_usb(Kernel, options.usb_interactive)
 
-    if options.dual_entry or options.dual or options.quad:
+    if options.engines > 1:
         from mu_layout import WINPE_USB
         from winpe_smp import Memory, with_secondary
         require(WINPE_USB == options.usb, 'profil SMP incompatible, vérifier OB_UC_WINPE_USB')
-        loader = with_secondary(loader, Path(sys.argv[1]), 4 if options.quad else 2)
+        loader = with_secondary(loader, Path(sys.argv[1]), options.engines)
         shared = Memory()
 
     class Monitored(loader):
-        multicore = options.dual or options.quad
+        multicore = options.engines > 1 and not options.dual_entry
 
         def interrupted(self):
             return stop.requested
@@ -781,15 +860,7 @@ def run_test(options, stop):
                     interactive=options.interactive)
     if stop.requested:
         return
-    seconds = 130 if options.drivers else 90 if options.phase1 or options.dual_entry else 45
-    if options.storage:
-        seconds = 160
-    if options.extended or options.user_mode:
-        seconds = CONSOLE_SECONDS if options.extended else 220
-    if options.keys or options.usb:
-        seconds = KEYS_SECONDS
-    if options.dual or options.quad:
-        seconds = (QUAD_SECONDS if options.quad else 2400) if options.extended else 165
+    seconds = nt_seconds(options)
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,

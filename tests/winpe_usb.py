@@ -80,6 +80,39 @@ class Input:
         return ''
 
 
+def repeated_keys(frame, lines):
+    # Les quatre commandes du menu n’ont aucune lettre doublée. Accepter
+    # pour effacement seulement les répétitions de cellules de 8 × 13 px.
+    import winpe_hid as screen
+    count, expected = lines[-1]
+    y = screen.TOP+16*(len(lines)-1)
+    if not frame.startswith(screen.HEADER) or y+16 > screen.BOTTOM:
+        return 0
+    start = len(screen.HEADER)+3*(800*y+screen.LEFT)
+    rows = [frame[start+2400*i:start+2400*i+24*(count+4)] for i in range(13)]
+    if not all(len(row) == 24*(count+4) for row in rows):
+        return 0
+    keep = list(range(20))
+    previous = None
+    for i in range(20, count+4):
+        cell = tuple(row[24*i:24*(i+1)] for row in rows)
+        if cell != previous:
+            keep.append(i)
+        previous = cell
+        if len(keep) > count:
+            break
+        if len(keep) != count or i+1 <= count:
+            continue
+        compact = b''.join(row[24*j:24*(j+1)] for row in rows for j in keep)
+        if hashlib.sha256(compact).hexdigest() != expected:
+            continue
+        # Vérifier aussi l’historique, le curseur et le reste de l’écran.
+        raw = b''.join(row[:24*(i+1)] for row in rows)
+        if screen.matches(frame, lines[:-1]+[(i+1, hashlib.sha256(raw).hexdigest())]):
+            return i+1-20
+    return 0
+
+
 class Commands:
     def __init__(self, reader=None):
         import winpe_hid as screen
@@ -98,6 +131,14 @@ class Commands:
         self.verified = False
         self.phase = 'invite'
         self.expected = []
+        self.mismatch = None
+        self.retry = False
+
+    def drain(self, now, controller):
+        # Continuer de servir les lectures IN pendant le repos du primaire.
+        if controller.device.pending and not controller.used:
+            controller.poll()
+            self.next = now+.18
 
     def step(self, now, controller, vm):
         dev = controller.device
@@ -110,8 +151,7 @@ class Commands:
         if controller.used:
             return False
         if dev.pending:
-            controller.poll()
-            self.next = now+.18
+            self.drain(now, controller)
             return False
         self.next = now+.18
         if self.chars:
@@ -124,8 +164,31 @@ class Commands:
         screen = self.screen
         target = (self.lines if self.phase in ('saisie', 'faute') else
                   self.lines+[(20, screen.PROMPT)])
-        if not screen.matches(surface(vm), target):
+        frame = surface(vm)
+        if not screen.matches(frame, target):
             self.next = now+.5
+            if self.phase == 'invite':
+                return False
+            if self.mismatch is None:
+                self.mismatch = now
+            elapsed = now-self.mismatch
+            require(elapsed < 45, f'USB, écran non confirmé pendant 45 s en phase {self.phase}')
+            if self.phase == 'saisie' and not self.retry and elapsed >= 5:
+                length = repeated_keys(frame, target)
+                if length:
+                    print('USB, répétition visible, effacement de', length, 'caractères', flush=True)
+                    self.retry = True
+                    self.mismatch = None
+                    self.chars = '\b'*length
+                    self.lines.pop()
+                    self.phase = 'effacement'
+            return False
+        self.mismatch = None
+        if self.phase == 'effacement':
+            print('USB, invite vide vérifiée avant nouvelle frappe', flush=True)
+            self.lines.append((20+len(self.cmd), self.choices[self.cmd][0]))
+            self.chars = self.cmd
+            self.phase = 'saisie'
             return False
         if self.phase == 'faute':
             print('USB, vev visible avant Retour arrière', flush=True)
@@ -155,6 +218,7 @@ class Commands:
                     'session USB vide ou incomplète')
             self.verified = True
             return True
+        self.retry = False
         if self.cmd == ':corriger':
             self.cmd = 'ver'
             self.chars = 'vev'
