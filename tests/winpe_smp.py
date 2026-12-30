@@ -1,4 +1,4 @@
-"""Amorçage du premier AP de Windows PE. Deux moteurs, horloges et RAM du banc."""
+"""Amorçage PSCI des secondaires de Windows PE sur la première grappe."""
 import struct
 
 import smp_recovery as recovery
@@ -21,7 +21,7 @@ RETURN = HOST+0x78a0  # ERET après restauration des registres, image NT épingl
 
 
 class Memory(Shared):
-    """Les deux moteurs voient les mêmes pages hôte, tables et banques invitées."""
+    """Les moteurs voient les mêmes pages hôte, tables et banques invitées."""
     extra_regions = (LOW_TAIL, BACKING, ADT_PAGE, UART, PCI, 0x300000000)
 
     def map(self, vm, address, length):
@@ -60,9 +60,10 @@ class Secondary(Core):
         require(vm.mem_read(entry_address(entry), 4) == expected, 'code secondaire incohérent')
         require(recovery.gate(vm, self.slot) == 11 and
                 vm.mem_read(STARTED+self.slot, 1) == b'\1' and
-                vm.mem_read(CORE_DATA+32, 4) == bytes(4) and u64(vm, IN_GUEST) == 3,
+                vm.mem_read(CORE_DATA+32*self.cpu, 4) == bytes(4) and
+                u64(vm, IN_GUEST) == (self.mask | 1 | (1 << self.slot)),
                 'secondaire non publié dans m1n1')
-        print('CPU 1, admission PSCI, ERET et contexte PSCI vérifiés', flush=True)
+        print(f'CPU {self.cpu}, admission PSCI, ERET et contexte PSCI vérifiés', flush=True)
         seen = []
 
         def observe(cpu, pc, size, data):
@@ -78,19 +79,20 @@ class Secondary(Core):
             vm.hook_del(marker)
         require(len(seen) == 8 and seen[0] == entry and len(set(seen)) > 1 and
                 vm.reg_read(PS) & 31 == 5 and vm.reg_read(PC) != entry, 'CPU 1 sans progression')
-        print('CPU 1, premières instructions du point d’entrée invité exécutées', flush=True)
+        print(f'CPU {self.cpu}, premières instructions du point d’entrée invité exécutées', flush=True)
 
 
-def with_secondary(base, ref):
+def with_secondary(base, ref, count=2):
+    require(count in (2, 4), 'nombre de CPU inattendu')
     if WINPE_USB:
         from dataclasses import replace
         profile_usb = replace(base.profile, manifest='audit/t6040-winpe-pair.sha256',
                               begin=0x8fca0, end=0x95208)
 
-    class Dual(base):
+    class Group(base):
         if WINPE_USB:
             profile = profile_usb
-        engines = 2
+        engines = count
         request = None
         returned = False
 
@@ -101,24 +103,30 @@ def with_secondary(base, ref):
             self.phases.append(phase)
             if phase == 4:
                 self.core.mask = u64(vm, IN_GUEST)
-                require(self.core.mask in (0, 1), 'masque initial incohérent')
+                require(not self.core.mask & ~self.online, 'masque initial incohérent')
             else:
                 self.core.receive(phase, packet)
-            print('CPU 1, phase SMP acquittée', phase, flush=True)
+            print(f'CPU {self.core.cpu}, phase SMP acquittée', phase, flush=True)
 
         def trace(self, vm, pc, size, user):
             if self.running and pc == HOST+SYNC and vm.cpr_read(*ESR) == SMC:
                 args = struct.unpack('<4Q', vm.mem_read(vm.reg_read(X0), 32))
                 if args[0] == psci.ON64:
-                    require(not self.request and (args[1] | 1 << 31) == (self.affinities[1] | 1 << 31),
-                            'cible CPU_ON inattendue')
+                    require(self is self.stage and not self.request, 'appelant CPU_ON inattendu')
+                    target = args[1] & ~(1 << 31)
+                    matches = [c for i, c in self.cores.items() if self.affinities[i] == target]
+                    require(len(matches) == 1, 'cible CPU_ON inattendue')
+                    self.core = matches[0]
+                    require(not self.online & (1 << self.core.slot), 'CPU_ON répété')
+                    self.phases = []
+                    self.returned = False
                     entry_address(args[2])
                     self.request = args
                     self.resume = vm.cpr_read(3, 4, 4, 0, 1)+4
                     self.mode = vm.cpr_read(3, 4, 4, 0, 0) & 31  # SPSR_EL2
                     require(self.mode in (4, 5), 'CPU_ON hors EL1')
                     print('Appelant PSCI', 'EL1t' if self.mode == 4 else 'EL1h', flush=True)
-                    print('CPU_ON demandé pour le CPU 1', flush=True)
+                    print('CPU_ON demandé pour le CPU', self.core.cpu, flush=True)
             super().trace(vm, pc, size, user)
 
         def returning(self, vm, pc, size, user):
@@ -139,39 +147,42 @@ def with_secondary(base, ref):
             self.stage = self  # Interface de Core.setup_cpu, commune avec le banc Mu.
             self.clock = GuestClock(vm)
             self.gxf = smp.gxf_entry(ref, self.text)
-            self.phases = []
-            self.core = Secondary()
-            self.core.setup_cpu(1, self, None)
-            second = self.core.vm
-            second.cpr_write(3, 4, 12, 0, 0, VECTOR)
-            second.cpr_write(3, 4, 0, 0, 5, (1 << 31) | self.affinities[1])
-            second.cpr_write(3, 6, 1, 1, 2, vm.cpr_read(3, 6, 1, 1, 2))
-            second.reg_write(arm.UC_ARM64_REG_CPACR_EL1, 3 << 20)
-            # Signaler la disponibilité de la boîte uniquement après création du moteur.
-            box = MPIDR+64*self.core.slot
-            require(not u64(vm, box+8) and not u64(vm, box+16), 'boîte initiale occupée')
-            second.mem_write(box+8, struct.pack('<Q', 1))
-            require(u64(vm, box+8) == 1, 'boîte non partagée')
+            self.cores = {}
+            self.online = 1
+            self.links = {0: self}
+            for index in range(1, self.engines):
+                core = self.cores[index] = Secondary()
+                core.setup_cpu(index, self, None)
+                second = core.vm
+                second.cpr_write(3, 4, 12, 0, 0, VECTOR)
+                second.cpr_write(3, 4, 0, 0, 5, (1 << 31) | self.affinities[index])
+                second.cpr_write(3, 6, 1, 1, 2, vm.cpr_read(3, 6, 1, 1, 2))
+                second.reg_write(arm.UC_ARM64_REG_CPACR_EL1, 3 << 20)
+                # Signaler la disponibilité de la boîte uniquement après création du moteur.
+                box = MPIDR+64*core.slot
+                require(not u64(vm, box+8) and not u64(vm, box+16), 'boîte initiale occupée')
+                second.mem_write(box+8, struct.pack('<Q', 1))
+                require(u64(vm, box+8) == 1, 'boîte non partagée')
             hook(vm, self.signal, HOST+recovery.SIGNAL)
             vm.ctl_flush_tb()
 
         def initialize_nt(self, *args, **kwargs):
             self.prepare_secondary()
             super().initialize_nt(*args, **kwargs)
-            if not self.dual:
+            if not self.multicore:
                 self.finish_secondary()
 
         def execute_nt(self, base, seconds, probes, finished):
-            if not self.dual:
+            if not self.multicore:
                 return super().execute_nt(base, seconds, probes, finished)
             import time
-            from winpe_pair import run_pair
+            from winpe_pair import run_group
             deadline = time.monotonic()+seconds
             super().execute_nt(base, min(seconds, 100), probes, finished)
             if finished():
                 return
             self.finish_secondary()
-            run_pair(self, base, deadline, probes, finished)
+            run_group(self, base, deadline, probes, finished)
 
         def finish_secondary(self):
             vm = self.vm
@@ -196,6 +207,8 @@ def with_secondary(base, ref):
                     vm.reg_read(PC) == self.resume, f'adresse de reprise incorrecte, passages {len(reached)}')
             require(reached[0][1] == self.mode, f'mode de reprise {reached[0][1]} au lieu de {self.mode}')
             require(reached[0][2] == 0, 'retour de CPU_ON non nul en EL1')
+            self.online |= 1 << self.core.slot
+            self.request = None
             print('CPU 0 de retour en EL1, CPU_ON réussi', flush=True)
 
-    return Dual
+    return Group

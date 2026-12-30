@@ -1,5 +1,9 @@
 # Journal
 
+## 30 décembre · Première grappe de quatre CPU dans Windows PE
+
+Le [profil `--quad --phase1`](TESTS.md#winpe-quad) relie chaque nouveau moteur aux CPU déjà actifs sans réinitialiser leurs compteurs. Trois appels PSCI ont permis d’atteindre `IoInitSystem` en émulation. Hors Windows, la sonde vérifie aussi un ordre d’admission différent et quatre compteurs en mémoire partagée.
+
 ## 30 décembre · Saisie guidée à deux CPU
 
 Le [test interactif](TESTS.md#winpe-guide) mesure séparément l’attente et l’exécution des commandes. Il rejette une réponse sans activité d’un CPU, sans acquittement USB ou avec des rapports incomplets. Les six réponses ont été vérifiées en émulation avec deux corrections et une reprise après 74 secondes de pause.

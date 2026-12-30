@@ -298,6 +298,33 @@ class Topology(unittest.TestCase):
         with self.assertRaises(ValueError):
             enabled_cpus(dual, 2)
 
+    def test_quad(self):
+        original = self.table()
+        quad = enabled_cpus(original, 4)
+        self.assertEqual(sum(quad) % 256, 0)
+        self.assertEqual(quad[56:1004:80], bytes([1]*4+[0]*8))
+        self.assertEqual(quad[1004:], original[1004:])
+        self.assertEqual(original, self.table())
+        with self.assertRaises(ValueError):
+            enabled_cpus(quad, 4)
+
+    def test_late_admission(self):
+        from types import SimpleNamespace
+        from winpe_pair import Activity
+        boot, third, second = [SimpleNamespace(eoir={18: 0}) for _ in range(3)]
+        activity = Activity(0, [boot])
+        activity.admit(12, third, 3)
+        boot.eoir[18] += 1
+        activity.sample(40)
+        activity.admit(50, second, 2)
+        with self.assertRaisesRegex(ValueError, 'déjà suivi'):
+            activity.admit(51, second, 1)
+        second.eoir[18] += 1
+        activity.sample(53)
+        self.assertEqual(activity.advances, [1, 0, 1])
+        with self.assertRaisesRegex(ValueError, 'CPU 3'):
+            activity.sample(57)
+
     def test_timer_activity(self):
         from types import SimpleNamespace
         from winpe_pair import Activity

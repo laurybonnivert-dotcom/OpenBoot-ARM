@@ -7,7 +7,7 @@
 | 0.3 | Profil T6040 et tests de cohérence CPU, interruptions et mémoire |
 | 0.4 | Construction UEFI reproductible |
 | 0.5 | Premier démarrage UEFI expérimental en simulation |
-| 0.6 | WinPE ARM64 en simulation. [Invite et six commandes USB guidées](TESTS.md#winpe-guide) vérifiées à deux CPU, avec correction et pause prolongée. |
+| 0.6 | WinPE ARM64 en simulation. [Invite et six commandes USB guidées](TESTS.md#winpe-guide) vérifiées à deux CPU, avec correction et pause prolongée. [Phase 1 à quatre CPU](TESTS.md#winpe-quad) jusqu’à l’entrée dans les E/S. |
 | 0.7 | Windows 11 Pro ARM64 |
 | 0.8 | Périphériques et stockage |
 | 0.9 | Accélération graphique |
