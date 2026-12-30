@@ -34,6 +34,14 @@ Les deux premières réponses ont été reconnues dans le framebuffer. Sur la tr
 
 Le scénario suivant conserve la même image et les mêmes empreintes de glyphes. Le délai entre deux frappes porte désormais sur la frappe suivante. Le rapport nul peut partir dès que l’événement précédent a été consommé, au lieu de dépendre d’une attente de 120 ms côté hôte. Le test unitaire contrôle cette distinction avec un événement en attente, puis libéré. Un autre test parcourt deux fois la fin de la file d’événements avec 44 rapports. Le profil USB dispose du même budget de 1 500 s que le profil de console.
 
+## 30 décembre · Relâchement pendant les attentes multicœurs
+
+La [première session guidée à quatre CPU](../TESTS.md#winpe-quad-guide) a produit deux doublons malgré un nombre de rapports conforme. La sonde de saisie dépendait des réarmements de CNTV sur le primaire. En complément de la sonnette xHCI et de cette sonde, la boucle d’émulation vérifie désormais la file HID à la fin de chaque tour. Le rapport suivant attend que le précédent soit consommé et qu’un transfert IN soit disponible. Le test ne modifie ni le délai de répétition Windows ni ses pilotes.
+
+En cas d’écho incorrect pendant au moins cinq secondes, le banc reconnaît jusqu’à quatre cellules adjacentes répétées. Les commandes du menu ne contiennent pas deux glyphes identiques consécutifs. Le contrôle compare l’empreinte des glyphes sans doublons au texte attendu et vérifie aussi l’historique et la zone vide. Cette comparaison autorise uniquement l’effacement par Retour arrière. Avant une unique nouvelle tentative, la vraie invite vide doit réapparaître. Entrée exige toujours la ligne exacte à l’écran. Un écart persistant en cours de frappe ou de réponse arrête le test après 45 s d’observation. Les pauses au menu restent possibles.
+
+La détection a été rejouée sur la capture initiale. La séquence d’effacement et de nouvelle frappe a été testée sur des données synthétiques. Le second démarrage Windows a réussi sans déclencher cette reprise. La durée réelle de maintien des touches du premier incident reste inconnue.
+
 ## Résultat après correction
 
 La révision `995e16e` a terminé le [test complet](../TESTS.md#mu-hid) avec le code 0 à travers le contrôleur XHC1. Après les 49 interruptions d’initialisation, 44 rapports ont été transmis et 44 interruptions supplémentaires acquittées. Les 22 appuis sont chacun suivis d’un rapport nul. Le dernier retour à l’invite a été vérifié avec l’historique des trois commandes, y compris les espaces et les chiffres de `echo test 6040`. La réponse était `test 6040`. Le premier test et le second ont utilisé le même WIM, dont l’empreinte est contrôlée par le chargeur.

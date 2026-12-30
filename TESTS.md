@@ -1,5 +1,32 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-quad-guide"></a>
+
+## 30 décembre · Saisie guidée prolongée à quatre CPU
+
+[Reproduction](BUILD.md#winpe-quad-build) · [Clavier](audit/mu-hid.md) · [Diagnostic de sacdrv](audit/winpe-nt.md)
+
+La première tentative a affiché `diir /b cmmd.exe` après 46 rapports HID. Entrée est restée bloquée. Arrêt volontaire du banc avec le code 130. La capture relue hors ligne confirme 16 caractères au lieu de 14.
+
+Après correction, `--quad --usb-interactive` se termine avec le code 0. Deux observations de l’invite à 1 785,8 s depuis NT. Une ligne hors menu a été refusée avant la première frappe. Les pauses de 139,4 s et 61,5 s précèdent les commandes 2 et 4. Les compteurs ci-dessous excluent ces pauses.
+
+| Commande | Réponse | CPU 0 | CPU 1 | CPU 2 | CPU 3 | Rapports HID |
+|---|---|---:|---:|---:|---:|---:|
+| `vev` corrigé en `ver` | Windows 10.0.26100.1 | 675 | 457 | 303 | 489 | 12 |
+| `cd` | `X:\Windows\System32` | 279 | 182 | 254 | 180 | 6 |
+| `dir /b cmd.exe` | `cmd.exe` | 882 | 608 | 756 | 301 | 30 |
+| `echo test 6040` | `test 6040` | 753 | 587 | 488 | 331 | 30 |
+| `ver` | Windows 10.0.26100.1 | 419 | 326 | 287 | 65 | 8 |
+| `vev` corrigé en `ver` | Windows 10.0.26100.1 | 461 | 275 | 422 | 122 | 12 |
+
+Le banc a vérifié l’historique à l’écran et la dernière invite. Aucun effacement de doublon nécessaire pendant cette exécution. Total de 138 SPI 857 acquittés, dont 98 pour les frappes. Le CPU 2 a acquitté les 32 452 attentes IPI échantillonnées, avec un maximum observé de 14,85 ms. Aucun bit restant à l’arrêt. Le primaire a repris les 43 781 WFI et les 1 093 accès MMIO. Pic résident de 2 737 Mio. Empreintes du BCD EFI et de `boot.wim` inchangées.
+
+Sur 71 retours du chargeur de pilotes intégrés, seul celui de `sacdrv` est non nul, à 144,1 s depuis NT. SPCR absente de la XSDT active. Le stockage, le passage en EL0 et l’invite ont ensuite été vérifiés. Les trois retours de `IopInitializeBootDrivers`, `IopInitializeSystemDrivers` et `IoInitSystem` valent zéro.
+
+### Témoin court sans XHC1
+
+Deux essais de `--quad --drivers` se sont arrêtés pendant le dernier WFI du primaire, le second après une seule reprise du moteur. Après correction, la sonde a relevé `sacdrv` à 139,9 s depuis NT puis le dixième retour nul. Les 513 attentes du primaire et les 1 093 accès MMIO ont tous repris. Code de sortie 0. Le contrôle s’arrête avant la fin des pilotes. Les régressions hors média ont validé 124 tests Python, les contrôles C, les deux modes de pile PSCI et le clavier Mu.
+
 <a name="winpe-quad-usb"></a>
 
 ## 30 décembre · Pilotes, IPI et clavier sur quatre CPU

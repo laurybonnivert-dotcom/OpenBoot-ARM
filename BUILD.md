@@ -636,6 +636,10 @@ Reprendre la [compilation multicœur avec XHC1](#winpe-pair) dans `ntpair`. Cons
 
 `--usb` sélectionne successivement `ver`, `cd` et `echo test 6040`. L’option `--usb-interactive` utilise le même menu que sur deux CPU. Chaque commande exige une réponse à l’écran et une progression des quatre minuteurs. Les profils prolongés à quatre CPU autorisent 4 200 s après l’entrée NT et conservent la limite de 4 Gio résidents. Le fichier STOP indiqué au lancement interrompt l’essai.
 
+Pour prolonger la saisie à quatre CPU, remplacer `--usb` par `--usb-interactive`. Attendre le premier menu. Envoyer `:corriger`, attendre la réponse, laisser la console au repos au moins deux minutes puis choisir `cd` et `dir /b cmd.exe`. Après la troisième réponse, attendre au moins 40 s, puis envoyer `echo test 6040`, `ver` et `:corriger`, une ligne par choix. La sixième réponse clôt l’essai. `:corriger` saisit volontairement `vev`, vérifie l’écho, puis transmet Retour arrière et `r` avant Entrée.
+
+Pour contrôler uniquement le chargement de `sacdrv`, reprendre le [profil de phase 1](#winpe-quad-build) sans XHC1 avec `--quad --drivers` à la place de `--quad --phase1`. Le profil à deux moteurs accepte aussi `--dual --drivers`. Délai de 360 s après l’entrée NT. Relever le nom du service, le statut, la présence de SPCR dans la XSDT active et les dix retours nuls. L’arrêt précède la vérification du stockage.
+
 Dès l’entrée dans `IoInitSystem`, le test prolongé relève le bit IPI et les acquittements du CPU 2 à la fin de chaque tour. Il exige au moins une attente suivie d’un acquittement et rejette une attente observée pendant 45 s. Consulter le [détail du suivi](audit/winpe-nt.md) pour interpréter les mesures.
 
 ### Profils de référence

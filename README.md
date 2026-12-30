@@ -2,9 +2,17 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-quad-usb) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
+**30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-quad-guide) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-## 30 décembre · Windows PE répond au clavier USB avec quatre CPU émulés
+## 30 décembre · Six commandes à quatre CPU émulés
+
+**Windows PE ARM64 répond encore après plus de deux minutes sans frappe.** Dans la même session sous m1n1 et Mu, le clavier USB virtuel a transmis 98 rapports. Le banc a vérifié six réponses, dont `cmd.exe` pour `dir /b cmd.exe`, et deux corrections par Retour arrière. Les quatre minuteurs ont avancé à chaque commande.
+
+Le [diagnostic de sacdrv](audit/winpe-nt.md) montre que le pilote est présent et que la console de secours EMS est désactivée dans l’entrée de démarrage. Le retour `0xc000025e` persiste. Il n’empêche pas cette session de rejoindre l’invite.
+
+[Résultats et première tentative interrompue](TESTS.md#winpe-quad-guide) · [Reproduction](BUILD.md#winpe-quad-build)
+
+### Essai automatique à quatre CPU
 
 **Windows PE ARM64 a exécuté trois commandes après `wpeinit`.** Dans le profil m1n1/Mu à quatre CPU, le banc a détecté l’invite 30 min 20 s après l’entrée dans le noyau. Il a vérifié chaque ligne avant Entrée, chaque réponse et le retour de l’invite. Les quatre minuteurs ont avancé pendant chaque commande.
 
@@ -18,7 +26,7 @@ Le CPU 2 a acquitté les 34 853 attentes d’interruption observées depuis l’
 
 | Profil | Dernier point vérifié | Prochaine vérification |
 |---|---|---|
-| [Quatre CPU](TESTS.md#winpe-quad-usb) | 44 rapports HID et trois réponses | Répéter en saisie guidée avec pause et correction |
+| [Quatre CPU](TESTS.md#winpe-quad-guide) | Six réponses guidées après le test automatique | Tester le défilement et reproduire le délai de relâchement |
 | [Deux CPU](TESTS.md#winpe-guide) | Six réponses en saisie guidée | Tester le défilement et la suspension du port |
 
 Les moteurs partagent un fil hôte et s’exécutent à tour de rôle. Les essais utilisent le WIM d’origine en émulation. Aucun démarrage physique sur M4 Pro.
