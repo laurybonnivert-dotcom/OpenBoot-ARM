@@ -590,7 +590,13 @@ Les commandes suivantes lancent les contrôles sans Windows, puis le scénario a
 )
 ~~~
 
-Pour la saisie guidée, remplacer `--usb` par `--usb-interactive`. Le moteur attend l’invite stable avant la première frappe. Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnement, utiliser `"$nt"` et choisir `--dual --phase1` ou `--dual --continue`. Le premier mode vise `IoInitSystem` en 165 s, les modes prolongés visent la console en 2 400 s après l’entrée NT. Le plafond de mémoire résidente reste de 4 Gio. La présence d’un fichier STOP ou un arrêt du noyau invalide l’essai.
+#### Saisie guidée à deux CPU
+
+Remplacer `--usb` par `--usb-interactive` dans le scénario ci-dessus. Attendre la question `USB [1/6]`. Entrer `:corriger` et attendre la réponse à `ver`. Laisser passer au moins une minute à la deuxième invite, puis entrer `cd`, `dir /b cmd.exe`, `echo test 6040`, `ver` et `:corriger`, à raison d’une commande par ligne. Le banc quitte après la sixième réponse. La commande locale `:quit` permet un arrêt anticipé après au moins une réponse.
+
+Pour chaque ligne, le journal indique le temps d’attente avant sa sélection, puis la durée jusqu’au contrôle de la réponse, les hausses des deux compteurs de PPI 18, le nombre de SPI 857 acquittés et les rapports HID livrés. Une réponse exige une hausse sur chaque CPU pendant la commande. L’activité pendant la pause ne compte pas pour ce contrôle.
+
+Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnement, utiliser `"$nt"` et choisir `--dual --phase1` ou `--dual --continue`. Le premier mode vise `IoInitSystem` en 165 s, les modes prolongés visent la console en 2 400 s après l’entrée NT. Le plafond de mémoire résidente reste de 4 Gio. La présence d’un fichier STOP ou un arrêt du noyau invalide l’essai.
 
 ### Profils de référence
 

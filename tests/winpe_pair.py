@@ -22,6 +22,9 @@ class Activity:
         self.last = [s.eoir[18] for s in stages]
         self.changed = [now, now]
         self.advances = [0, 0]
+        self.ready = None
+        self.command = None
+        self.replies = 0
 
     def sample(self, now):
         for i, stage in enumerate(self.stages):
@@ -32,6 +35,36 @@ class Activity:
                 self.last[i] = count
                 self.changed[i] = now
                 self.advances[i] += 1
+
+    def usb_step(self, now, session, keyboard, cpu):
+        """Mesurer la pause et la frappe séparément, même si deux lignes sont en file."""
+        if self.ready is None:
+            self.ready = now
+        finished = session.step(now, keyboard, cpu)
+        if session.done != self.replies:
+            require(self.command is not None and session.done == self.replies+1,
+                    'réponse USB sans début de commande')
+            start, timers, irq, reports = self.command
+            ticks = [s.eoir[18]-old for s, old in zip(self.stages, timers)]
+            for i, delta in enumerate(ticks):
+                require(delta > 0, f'CPU {i} inactif pendant la commande {session.done}')
+            interrupts = self.stages[0].eoir[857]-irq
+            device = keyboard.device
+            count = len(device.delivered)-reports
+            require(interrupts > 0 and count > 0 and device.delivered == session.expected
+                    and not any(device.current), 'transfert USB incomplet à la réponse')
+            print(f'Commande {session.done} en {now-start:.1f} s, PPI 18 par CPU', ticks,
+                  'SPI 857', interrupts, 'rapports', count, flush=True)
+            self.replies = session.done
+            self.command = None
+            self.ready = now
+        if session.phase != 'invite' and self.command is None:
+            print(f'Attente avant commande {self.replies+1} de {now-self.ready:.1f} s', flush=True)
+            self.command = (now, [s.eoir[18] for s in self.stages],
+                            self.stages[0].eoir[857], len(keyboard.device.delivered))
+        if finished:
+            require(self.command is None and self.replies > 0, 'fin USB prématurée')
+        return finished
 
 
 def connect(primary, secondary):

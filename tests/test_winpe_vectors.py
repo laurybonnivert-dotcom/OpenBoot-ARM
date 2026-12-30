@@ -163,6 +163,52 @@ class USBTransport(unittest.TestCase):
             self.assertEqual(hc.device.delivered,
                              [n for c in 'vev\br\ndir /b cmd.exe\n' for n in (usage(c), 0)])
 
+    def test_dual_command_activity(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from winpe_pair import Activity
+        from winpe_usb import Commands, Keyboard
+        for failure in (None, 'CPU 0', 'CPU 1', 'SPI', 'rapport'):
+            with self.subTest(failure=failure):
+                reader = Mock()
+                reader.poll.side_effect = ['', ':corriger', 'cd', None]
+                session = Commands(reader)
+                hc = Keyboard(None, 0, 0, lambda level: None)
+                hc.device.descriptors = {1, 2, 34}
+                hc.device.config = 1
+                hc.ep[3] = None
+                stages = [SimpleNamespace(eoir={18: 0, 857: 0}) for _ in range(2)]
+                activity = Activity(0, stages)
+
+                def drain():
+                    hc.device.current = hc.device.pending.popleft()
+                    hc.device.delivered.append(hc.device.current[2])
+                    if failure != 'SPI':
+                        stages[0].eoir[857] += 1
+                    if failure == 'rapport':
+                        hc.device.delivered[-1] = 9
+
+                def run():
+                    for now in range(80):
+                        for i, stage in enumerate(stages):
+                            if now <= 1 or failure != f'CPU {i}':
+                                stage.eoir[18] += 1
+                        if activity.usb_step(now, session, hc, None):
+                            return True
+                    return False
+
+                hc.poll = drain
+                with patch('winpe_usb.surface', return_value=b''), patch.object(
+                        session.screen, 'matches', return_value=True):
+                    if failure:
+                        with self.assertRaisesRegex(ValueError, failure if failure.startswith('CPU')
+                                                    else 'transfert USB'):
+                            run()
+                    else:
+                        self.assertTrue(run())
+                        self.assertEqual(activity.replies, 2)
+                        self.assertEqual(len(hc.device.delivered), 18)
+
     def test_require_visible_input_before_enter(self):
         from unittest.mock import patch
         from winpe_usb import Commands, Keyboard

@@ -1,7 +1,7 @@
 name: Console WinPE hors média
 on:
   push:
-    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, feature/winpe-dual-entry, feature/winpe-dual-run, develop]
+    branches: [feature/winpe-kernel-exceptions, feature/winpe-console-interactive, feature/winpe-console-scroll, feature/winpe-hid-keyboard, feature/winpe-xhci-irq, feature/mu-usb-hid, feature/winpe-usb-interactive, feature/winpe-dual-entry, feature/winpe-dual-run, test/winpe-dual-interactive, develop]
     paths:
       - scripts/mu_keyboard.py
       - tests/test_mu_keyboard.py
