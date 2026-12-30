@@ -1,5 +1,9 @@
 # Journal
 
+## 30 décembre · Pilotes et clavier USB à quatre CPU
+
+Le [scénario prolongé](TESTS.md#winpe-quad-usb) suit les acquittements d’IPI du CPU 2 à partir de `IoInitSystem`. Les quatre minuteurs ont progressé pendant chacune des trois commandes. Le contrôle automatique a vérifié 44 rapports HID, les trois réponses et le retour de l’invite. Régressions réussies avec 113 tests Python et 41 contrôles C.
+
 ## 30 décembre · Première grappe de quatre CPU dans Windows PE
 
 Le [profil `--quad --phase1`](TESTS.md#winpe-quad) relie chaque nouveau moteur aux CPU déjà actifs sans réinitialiser leurs compteurs. Trois appels PSCI ont permis d’atteindre `IoInitSystem` en émulation. Hors Windows, la sonde vérifie aussi un ordre d’admission différent et quatre compteurs en mémoire partagée.

@@ -600,7 +600,7 @@ Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnem
 
 <a name="winpe-quad-build"></a>
 
-### Phase 1 à quatre CPU
+### Windows PE à quatre CPU
 
 Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. La modification de la MADT est limitée à la mémoire de la VM. Les deux sondes sans média contrôlent deux et quatre moteurs avant l’essai sur le noyau.
 
@@ -616,7 +616,27 @@ Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. 
 )
 ~~~
 
-`--quad` exige `--phase1`. Le banc s’arrête à l’entrée dans `IoInitSystem`, après trois appels PSCI, et contrôle les quatre compteurs de PPI 18. Le délai de 165 s court depuis l’entrée NT. Les profils `--dual` et `--all-cpus` restent indépendants.
+Le test court `--quad --phase1` s’arrête à l’entrée dans `IoInitSystem`, après trois appels PSCI. Le délai de 165 s court depuis l’entrée NT. Pour poursuivre sans XHC1, remplacer `--phase1` par `--continue`. Le banc attend deux lectures de l’invite vide.
+
+#### Pilotes et clavier USB à quatre CPU
+
+Reprendre la [compilation multicœur avec XHC1](#winpe-pair) dans `ntpair`. Conserver le média ARM64 d’origine. Ce scénario vérifie le stockage et le passage en mode utilisateur avant la saisie.
+
+~~~sh
+(
+    set -e
+    ulimit -c 0
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1 OB_UC_WINPE_USB=1
+    manifest="$PWD/audit/t6040-winpe-pair.sha256"
+    (cd "$ntpair/m1n1_windows/build" && shasum -a 256 -c "$manifest")
+    python3 -B tests/test_winpe_secondary.py "$ntpair" "$fd42"
+    python3 -B -u tests/test_winpe_init.py --quad --usb "$media" "$ntpair" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+`--usb` sélectionne successivement `ver`, `cd` et `echo test 6040`. L’option `--usb-interactive` utilise le même menu que sur deux CPU. Chaque commande exige une réponse à l’écran et une progression des quatre minuteurs. Les profils prolongés à quatre CPU autorisent 4 200 s après l’entrée NT et conservent la limite de 4 Gio résidents. Le fichier STOP indiqué au lancement interrompt l’essai.
+
+Dès l’entrée dans `IoInitSystem`, le test prolongé relève le bit IPI et les acquittements du CPU 2 à la fin de chaque tour. Il exige au moins une attente suivie d’un acquittement et rejette une attente observée pendant 45 s. Consulter le [détail du suivi](audit/winpe-nt.md) pour interpréter les mesures.
 
 ### Profils de référence
 
@@ -625,6 +645,8 @@ En monocœur, pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` p
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
 | Aucune | Première page remise à zéro après initialisation de l’horloge | 45 s |
+| `--quad --continue` | Pilotes, premier appel depuis EL0 et invite stable sans XHC1 | 4 200 s |
+| `--quad --usb` ou `--quad --usb-interactive` | [Quatre CPU avec XHC1](#winpe-quad-build), réponses à l’écran et suivi des IPI | 4 200 s |
 | `--quad --phase1` | Trois appels PSCI réussis, quatre minuteurs actifs et entrée dans `IoInitSystem` | 165 s |
 | `--dual --phase1` | Retour de `KeStartAllProcessors` après un `CPU_ON` et suivi des deux minuteurs | 165 s |
 | `--dual --continue` | Invite stable avec deux CPU, sans XHC1 | 2 400 s |

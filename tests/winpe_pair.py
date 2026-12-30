@@ -14,6 +14,40 @@ from test_window_ipi import FEATURES, LINK, COUNT
 from winpe_smp import RETURN
 
 
+class PendingIPI:
+    """Suivre le bit IPI du CPU 2 sans modifier sa livraison par m1n1."""
+
+    def __init__(self):
+        self.waiting = None
+        self.confirmed = 0
+        self.longest = 0.0
+
+    def observe(self, now, ack, pending):
+        # Plusieurs envois peuvent partager le même bit. Si le compteur a
+        # avancé et que le bit est encore haut, une nouvelle demande existe.
+        if self.waiting is not None:
+            start, before = self.waiting
+            require(ack >= before, 'compteur IPI du CPU 2 en recul')
+            require(now-start < 45, 'IPI du CPU 2 non confirmée depuis 45 s')
+            if ack == before:
+                require(pending, 'IPI du CPU 2 effacée sans acquittement')
+                return
+            self.confirmed += 1
+            self.longest = max(self.longest, now-start)
+            if self.confirmed == 1:
+                print('IPI CPU 2 acquittée, compteur', before, '→', ack,
+                      'attente résiduelle en ms', round(1000*(now-start), 2), flush=True)
+            self.waiting = None
+        if pending:
+            if not self.confirmed:
+                print('IPI CPU 2 en attente, compteur', ack, flush=True)
+            self.waiting = now, ack
+
+    def read(self, stage):
+        handle = stage.vm._uch
+        self.observe(time.monotonic(), COUNT(handle, 3), COUNT(handle, 4))
+
+
 class Activity:
     """Suivre le minuteur de chaque CPU depuis la reprise du primaire."""
 
@@ -131,6 +165,7 @@ def connect(primary, secondary, index):
 def run_group(primary, base, deadline, probes, finished):
     vms = [primary.vm]
     primary.activity = Activity(time.monotonic(), [primary])
+    primary.ipi_watch = None
 
     def unmapped(vm, kind, address, size, value, index):
         print('Page physique absente, CPU', index, 'type', kind, 'page', hex(address >> 12),
@@ -154,6 +189,8 @@ def run_group(primary, base, deadline, probes, finished):
         vms.append(ap)
 
     def resume():
+        if primary.ipi_watch is not None:
+            primary.ipi_watch.read(primary.links[2])
         if primary.request and primary.returned:
             primary.finish_secondary()
             attach()
@@ -186,6 +223,12 @@ def verify_group(primary):
     require(all(primary.activity.advances), 'progression CNTV absente')
     require(all(primary.turns) and all(s.eoir[18] >= 2 for s in stages), 'minuteur secondaire non confirmé')
     require(all(not COUNT(s.vm._uch, 1) for s in stages), 'IPI perdue')
+    if primary.ipi_watch is not None:
+        watch = primary.ipi_watch
+        watch.read(primary.links[2])
+        require(watch.confirmed, 'aucune attente IPI du CPU 2 suivie jusqu’au retour')
+        print('IPI CPU 2, attentes confirmées', watch.confirmed, 'maximum observé en ms',
+              round(watch.longest*1000, 2), 'en attente à l’arrêt', watch.waiting is not None)
 
 
 def refresh(vm):

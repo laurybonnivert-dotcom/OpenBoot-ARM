@@ -2,18 +2,28 @@
 
 OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur un **MacBook Pro M4 Pro** (Mac16,8, profil J614sAP, puce T6040, 12 cœurs, 24 Gio).
 
-**30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-guide) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
+**30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-quad-usb) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
-## 30 décembre · Windows PE active quatre CPU en émulation
+## 30 décembre · Windows PE répond au clavier USB avec quatre CPU émulés
 
-**Windows PE a lancé les CPU 1, 2 et 3 depuis le CPU 0.** Les quatre processeurs ont traité des interruptions, puis Windows est sorti de `KeStartAllProcessors` et a atteint `IoInitSystem`. Ce test court désactive XHC1 dans la VM et s’arrête au début de l’initialisation des entrées-sorties.
+**Windows PE ARM64 a exécuté trois commandes après `wpeinit`.** Dans le profil m1n1/Mu à quatre CPU, le banc a détecté l’invite 30 min 20 s après l’entrée dans le noyau. Il a vérifié chaque ligne avant Entrée, chaque réponse et le retour de l’invite. Les quatre minuteurs ont avancé pendant chaque commande.
+
+| Commande USB | Réponse à l’écran |
+|---|---|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` |
+| `cd` | `X:\Windows\System32` |
+| `echo test 6040` | `test 6040` |
+
+Le CPU 2 a acquitté les 34 853 attentes d’interruption observées depuis l’entrée dans `IoInitSystem`. Le pilote `sacdrv` a de nouveau renvoyé `0xc000025e`. Les routines de démarrage des pilotes et d’initialisation des E/S ont terminé avec succès.
 
 | Profil | Dernier point vérifié | Prochaine vérification |
 |---|---|---|
-| [Quatre CPU](TESTS.md#winpe-quad) | Trois admissions PSCI et quatre minuteurs actifs | Vérifier les retours des pilotes et le premier appel depuis le mode utilisateur |
-| [Deux CPU](TESTS.md#winpe-guide) | Six réponses au clavier USB après `wpeinit` | Tester le défilement et la suspension du port |
+| [Quatre CPU](TESTS.md#winpe-quad-usb) | 44 rapports HID et trois réponses | Répéter en saisie guidée avec pause et correction |
+| [Deux CPU](TESTS.md#winpe-guide) | Six réponses en saisie guidée | Tester le défilement et la suspension du port |
 
-[Reproduire la phase 1](BUILD.md#winpe-quad-build) · [Mécanisme et limites](audit/winpe-nt.md)
+Les moteurs partagent un fil hôte et s’exécutent à tour de rôle. Les essais utilisent le WIM d’origine en émulation. Aucun démarrage physique sur M4 Pro.
+
+[Reproduire le test](BUILD.md#winpe-quad-build) · [Interpréter les mesures](audit/winpe-nt.md)
 
 ## 30 décembre · Clavier USB interactif sur deux CPU
 
@@ -156,7 +166,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Au-delà de deux CPU, la console de WinPE reste à vérifier. Windows 11 complet et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Au-delà de quatre CPU, la console de WinPE reste à vérifier. Windows 11 complet et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
@@ -174,7 +184,7 @@ Le [profil t6040-halt](audit/mu-halt.md) permet à Mu de demander l’arrêt d�
 
 | Composant | Résultat observé | Limite actuelle |
 |---|---|---|
-| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Saisie guidée sur deux CPU](TESTS.md#winpe-guide) et [témoin monocœur](TESTS.md#mu-hid). |
+| [Média Windows PE ARM64](audit/winpe.md) | Entrée de `BOOTAA64.EFI`, lecture du média GPT et transfert au noyau vérifiés. | [Trois commandes sur quatre CPU](TESTS.md#winpe-quad-usb) et [saisie guidée sur deux CPU](TESTS.md#winpe-guide). |
 | [m1n1](audit/port.md) | Deux compilations du prototype T6040 donnent les mêmes images. Le prototype reconnaît les CPU et définit les paramètres SMP et UART. | Le banc simule la réponse SMP et les périphériques Apple. |
 | [PSCI du T6040](audit/mu-psci.md) | m1n1 traite [cinq blocages avant réception](audit/mu-smp-recovery.md), [l’attente avant admission](audit/mu-pending.md) et le délai entre admission et autorisation finale. | Les onze appels CPU_ON et la préparation SMP sont successifs. Les entrées s’exécutent en parallèle. Le dernier essai utilise le compteur émulé pour les délais PSCI. Les signaux interprocesseurs restent simulés. |
 | [Transfert vers Mu](audit/mu-start.md) | Le profil compilé vérifie le retour de `hv_map_hw` et les deux pages de l’arbre hôte. Toute erreur contrôlée bloque l’entrée dans Mu. | Une publication partielle entraîne la quarantaine du CPU. Les pages déjà publiées peuvent rester accessibles dans les tables. |
@@ -202,7 +212,7 @@ Les essais des versions 0.3 à 0.5 avancent en parallèle. Chaque jalon reste ou
 | 0.3 | Partiel | Valider ensemble la topologie T6040, la mémoire et le routage des interruptions dans m1n1. |
 | 0.4 | Partiel | Construire deux fois le firmware UEFI cible dans des environnements propres et comparer les images. |
 | 0.5 | Partiel | Atteindre le shell du profil T6040 en simulation depuis l’initialisation de m1n1. |
-| 0.6 | Validé en émulation | Invite WinPE ARM64, seize commandes sur un CPU et six commandes USB sur deux CPU. |
+| 0.6 | Validé en émulation | Invite WinPE ARM64, seize commandes sur un CPU, six commandes USB sur deux CPU et trois sur quatre CPU. |
 | 0.7 | À faire | Démarrer Windows 11 Pro ARM64. |
 | 0.8 | À faire | Intégrer les pilotes de stockage, d’entrée et de réseau. |
 | 0.9 | À faire | Activer et tester l’accélération graphique. |
