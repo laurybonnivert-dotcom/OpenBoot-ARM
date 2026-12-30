@@ -538,7 +538,12 @@ class Kernel(e.Loader):
                         and not events['invite visible']):
                     inspect_prompt(cpu)
                 if self.usb and cpu is vm and events['invite visible'] and pc == base+0x212ecc:
-                    if self.session.step(time.monotonic(), self.keyboard, cpu):
+                    now = time.monotonic()
+                    if self.dual:
+                        done = self.activity.usb_step(now, self.session, self.keyboard, cpu)
+                    else:
+                        done = self.session.step(now, self.keyboard, cpu)
+                    if done:
                         cpu.emu_stop()
                 if pc == base+0xb029a8 and cpu.reg_read(arm.UC_ARM64_REG_LR) == base+0xb0a260:
                     calls[cpu.reg_read(arm.UC_ARM64_REG_SP)] = service_name(cpu, cpu.reg_read(X0))
@@ -706,7 +711,7 @@ def main():
         options.usb = True
     if options.usb:
         if options.all_cpus:
-            parser.error('profil USB monocœur uniquement')
+            parser.error('le profil USB ne prend pas en charge --all-cpus')
         options.extended = True
     if options.interactive:
         options.keys = True

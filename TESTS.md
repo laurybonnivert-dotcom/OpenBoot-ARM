@@ -1,5 +1,26 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-guide"></a>
+
+## 30 décembre · Retour arrière et pause à deux CPU
+
+[Reproduction](BUILD.md#winpe-pair) · [Méthode](audit/mu-hid.md)
+
+Le scénario `--dual --usb-interactive` s’est terminé avec le code 0 sur le WIM d’origine. La seconde lecture de l’invite vide a eu lieu à 1 318,7 s depuis NT. Le banc vérifie l’écho avant Entrée, le texte de la réponse et le retour à l’invite. Pour les commandes 1 et 6, il exige aussi l’affichage de `vev` avant Retour arrière, puis de `ver` une fois la faute corrigée.
+
+| Saisie | Pause avant la ligne | Durée | PPI 18 CPU 0 | PPI 18 CPU 1 | Rapports HID | Résultat |
+|---|---:|---:|---:|---:|---:|---|
+| `:corriger` | 27,3 s | 3,3 s | 578 | 599 | 12 | Version 10.0.26100.1 |
+| `cd` | 74,0 s | 2,7 s | 336 | 309 | 6 | `X:\Windows\System32` |
+| `dir /b cmd.exe` | 0 s | 8,2 s | 953 | 859 | 30 | `cmd.exe` |
+| `echo test 6040` | 9,9 s | 8,0 s | 971 | 631 | 30 | `test 6040` |
+| `ver` | 0 s | 2,6 s | 454 | 240 | 8 | Version 10.0.26100.1 |
+| `:corriger` | 0 s | 4,3 s | 522 | 418 | 12 | Version 10.0.26100.1 |
+
+Pendant la pause de 74 s, le terminal a refusé une ligne inconnue. Le compteur USB est resté à 51 pendant que les deux minuteurs progressaient. Les 98 rapports ont été vérifiés dans l’ordre. Le total de 137 interruptions acquittées comprend les 39 interruptions précédant la saisie. Les durées incluent l’émulation du clavier et la vérification d’écran.
+
+Le pilote intégré `sacdrv` a de nouveau renvoyé `0xc000025e`. Les trois routines d’initialisation des E/S ont renvoyé zéro. Pic résident de 2 971 Mio. Empreinte SHA-256 du WIM inchangée. Les 35 tests du moteur incluent la détection d’un CPU inactif pendant une commande même si son minuteur avait avancé pendant l’attente.
+
 <a name="winpe-dual-run"></a>
 
 ## 29 décembre · Deux CPU actifs après le retour de PSCI

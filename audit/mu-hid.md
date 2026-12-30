@@ -1,5 +1,11 @@
 # Détection du clavier USB sous Mu et Windows PE ARM64
 
+## 30 décembre 2026 · Activité pendant une commande
+
+Le [suivi des CPU](../tests/winpe_pair.py) reprend les compteurs d’acquittement existants du vGIC. Quand le terminal accepte une ligne, le banc relève les compteurs des minuteurs, du SPI 857 et du clavier avant le premier appui. Après vérification visuelle de la réponse et de la nouvelle invite, il exige une progression de chaque minuteur, au moins une interruption USB, la suite complète des rapports attendus et un clavier au repos. Deux commandes lues dans le même tour du terminal ont des intervalles distincts.
+
+Les tests hors média simulent la perte d’activité de chacun des CPU, l’absence du SPI, un rapport erroné et une correction suivie immédiatement de la commande suivante. Le nombre d’interruptions peut inclure d’autres événements du contrôleur. La comparaison porte donc sur la séquence exacte des rapports et sur la progression des compteurs. Le contrôle amont retrouve dix références stables. Les deux écarts AsahiLinux/m1n1 et WatariBoot restent exclus de la fabrication.
+
 ## Bancs du 29 décembre 2026
 
 Les deux essais de cette étape utilisent m1n1, Mu 42 bits et un modèle USB dans le moteur ARM64 local. Le premier démarre une [application UEFI](../port/hid_probe.h). Le second démarre directement le média WinPE en-US 26100 avec le [profil combiné](t6040-winpe-usb.sha256). Il garde XHC1 actif dans la DSDT et un seul processeur activé dans la MADT. La [procédure](../BUILD.md#mu-hid) ne lance ni QEMU, ni sonde dans le WIM, ni saisie par API de console.
