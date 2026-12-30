@@ -1,4 +1,4 @@
-"""Ordonnancement alterné de deux moteurs WinPE partageant les pages invitées."""
+"""Ordonnancement alterné des moteurs WinPE partageant les pages invitées."""
 from collections import Counter
 import ctypes
 import struct
@@ -18,19 +18,28 @@ class Activity:
     """Suivre le minuteur de chaque CPU depuis la reprise du primaire."""
 
     def __init__(self, now, stages):
-        self.stages = stages
+        self.stages = list(stages)
+        self.ids = list(range(len(stages)))
         self.last = [s.eoir[18] for s in stages]
-        self.changed = [now, now]
-        self.advances = [0, 0]
+        self.changed = [now]*len(stages)
+        self.advances = [0]*len(stages)
         self.ready = None
         self.command = None
         self.replies = 0
 
+    def admit(self, now, stage, index):
+        require(index not in self.ids and all(s is not stage for s in self.stages), 'moteur déjà suivi')
+        self.ids.append(index)
+        self.stages.append(stage)
+        self.last.append(stage.eoir[18])
+        self.changed.append(now)
+        self.advances.append(0)
+
     def sample(self, now):
         for i, stage in enumerate(self.stages):
             count = stage.eoir[18]
-            require(now-self.changed[i] < 45, f'CPU {i} sans progression vérifiée depuis 45 s')
-            require(count >= self.last[i], f'compteur CNTV du CPU {i} en recul')
+            require(now-self.changed[i] < 45, f'CPU {self.ids[i]} sans progression vérifiée depuis 45 s')
+            require(count >= self.last[i], f'compteur CNTV du CPU {self.ids[i]} en recul')
             if count > self.last[i]:
                 self.last[i] = count
                 self.changed[i] = now
@@ -47,7 +56,7 @@ class Activity:
             start, timers, irq, reports = self.command
             ticks = [s.eoir[18]-old for s, old in zip(self.stages, timers)]
             for i, delta in enumerate(ticks):
-                require(delta > 0, f'CPU {i} inactif pendant la commande {session.done}')
+                require(delta > 0, f'CPU {self.ids[i]} inactif pendant la commande {session.done}')
             interrupts = self.stages[0].eoir[857]-irq
             device = keyboard.device
             count = len(device.delivered)-reports
@@ -67,13 +76,21 @@ class Activity:
         return finished
 
 
-def connect(primary, secondary):
-    # CPU 0 et 1 de la première grappe du profil J614s.
-    require(primary.affinities[:2] == [0, 1], 'affinités inattendues')
+def connect(primary, secondary, index):
+    # Dans cette seule grappe, numéro logique, emplacement et route coïncident.
+    require(primary.affinities[:primary.engines] == list(range(primary.engines)) and
+            index in primary.cores and primary.cores[index].slot == index and
+            primary.cores[index].stage is secondary and index not in primary.links,
+            'affinités ou cible inattendues')
     vm, ap = primary.vm, secondary.vm
-    require(LINK(vm._uch, 1, 1, ap._uch) and LINK(ap._uch, 0, 0, vm._uch), 'liaisons IPI')
-    vm.mem_write(FEATURES, struct.pack('<Q', CONFIG))
-    vm.mem_write(CONFIG+13, b'\1')
+    for other, stage in primary.links.items():
+        peer = stage.vm
+        require(LINK(peer._uch, index, index, ap._uch) and
+                LINK(ap._uch, other, other, peer._uch), 'liaisons IPI')
+    if len(primary.links) == 1:
+        vm.mem_write(FEATURES, struct.pack('<Q', CONFIG))
+        vm.mem_write(CONFIG+13, bytes([1]))
+    primary.links[index] = secondary
     ap.cpr_write(*VPIDR, GUEST_MIDR)
     if primary.usb:
         from mu_xhci import BASE
@@ -105,38 +122,52 @@ def connect(primary, secondary):
 
     def rejected(vm, pc, size, data):
         if secondary.pending is not None:
-            raise ValueError(f'CPU 1, MMIO refusé à {secondary.pending[1]:#x}')
-        raise ValueError(f'CPU 1, exception EL2 non traitée, classe {vm.cpr_read(3, 4, 5, 2, 0) >> 26:#x}')
+            raise ValueError(f'CPU {index}, MMIO refusé à {secondary.pending[1]:#x}')
+        raise ValueError(f'CPU {index}, exception EL2 non traitée, classe {vm.cpr_read(3, 4, 5, 2, 0) >> 26:#x}')
 
     secondary.listen(0x1d654, rejected)
 
 
-def run_pair(primary, base, deadline, probes, finished):
-    secondary = primary.core.stage
-    connect(primary, secondary)
-    stages = (primary, secondary)
-    ap = secondary.vm
-    for addr, callback in probes:
-        ap.hook_add(uni.UC_HOOK_CODE, callback, begin=addr, end=addr)
-    TICKS(ap._uch, max(1, int(deadline-time.monotonic()))*2048)
+def run_group(primary, base, deadline, probes, finished):
+    vms = [primary.vm]
+    primary.activity = Activity(time.monotonic(), [primary])
+
     def unmapped(vm, kind, address, size, value, index):
         print('Page physique absente, CPU', index, 'type', kind, 'page', hex(address >> 12),
               'taille', size, flush=True)
         return False
 
-    for index, stage in enumerate(stages):
+    def arm(stage, index):
         stage.vm.hook_add(uni.UC_HOOK_MEM_UNMAPPED, unmapped, index)
         stage.vm.ctl_flush_tb()
 
-    primary.activity = Activity(time.monotonic(), stages)
+    def attach():
+        secondary = primary.core.stage
+        index = primary.core.cpu
+        connect(primary, secondary, index)
+        ap = secondary.vm
+        for addr, callback in probes:
+            ap.hook_add(uni.UC_HOOK_CODE, callback, begin=addr, end=addr)
+        TICKS(ap._uch, max(1, int(deadline-time.monotonic()))*2048)
+        arm(secondary, index)
+        primary.activity.admit(time.monotonic(), secondary, index)
+        vms.append(ap)
+
+    def resume():
+        if primary.request and primary.returned:
+            primary.finish_secondary()
+            attach()
+
+    arm(primary, 0)
+    attach()
 
     def report(turns):
-        for i, stage in enumerate(stages):
+        for turns_cpu, (i, stage) in zip(turns, primary.links.items()):
             cpu = stage.vm
             pc = cpu.reg_read(PC)
             where = hex(pc-base) if base <= pc < base+0x2000000 else (
                 'EL2+'+hex(pc-HOST) if HOST <= pc < HOST+0x80000 else 'autre')
-            print('CPU', i, 'tours', turns[i], 'mode', cpu.reg_read(PS)&31, 'site', where,
+            print('CPU', i, 'tours', turns_cpu, 'mode', cpu.reg_read(PS)&31, 'site', where,
                   'MMU', cpu.cpr_read(3, 0, 1, 0, 0)&1, 'EOIR', dict(stage.eoir),
                   'IPI', [COUNT(cpu._uch, j) for j in range(5)], 'MMIO', stage.resumed, flush=True)
 
@@ -144,16 +175,17 @@ def run_pair(primary, base, deadline, probes, finished):
         primary.activity.sample(time.monotonic())
         report(turns)
 
-    turns = alternate((primary.vm, ap), deadline, finished, sample, report)
-    primary.turns = turns
+    primary.turns = alternate(vms, deadline, finished, sample, report, resume)
 
 
-def verify_pair(primary):
-    secondary = primary.core.stage
+def verify_group(primary):
+    stages = primary.activity.stages
+    require(len(stages) == primary.engines == len(primary.turns) and
+            primary.online == (1 << primary.engines)-1, 'admission incomplète')
     primary.activity.sample(time.monotonic())
     require(all(primary.activity.advances), 'progression CNTV absente')
-    require(all(primary.turns) and secondary.eoir[18] >= 2, 'minuteur secondaire non confirmé')
-    require(all(not COUNT(s.vm._uch, 1) for s in (primary, secondary)), 'IPI perdue')
+    require(all(primary.turns) and all(s.eoir[18] >= 2 for s in stages), 'minuteur secondaire non confirmé')
+    require(all(not COUNT(s.vm._uch, 1) for s in stages), 'IPI perdue')
 
 
 def refresh(vm):
@@ -161,21 +193,21 @@ def refresh(vm):
     vm.ctl(uni.UC_CTL_TLB_FLUSH, uni.UC_CTL_IO_WRITE)
 
 
-def alternate(vms, deadline, finished, sample, report=None):
+def alternate(vms, deadline, finished, sample, report=None, resume=None):
     from unicorn.unicorn_py3.unicorn import uclib
     quantum = uclib.uc_ob_slice
     quantum.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     quantum.restype = None
-    turns = [0, 0]
+    turns = [0]*len(vms)
     next_report = time.monotonic()+2
     try:
         while not finished():
             start = time.monotonic()
-            for i in (1, 0):
+            for i in (*range(1, len(vms)), 0):
                 if finished():
                     break
                 now = time.monotonic()
-                require(now < deadline, 'délai des deux CPU atteint')
+                require(now < deadline, 'délai des CPU atteint')
                 if now >= next_report:
                     sample(turns)
                     next_report = now+15
@@ -187,8 +219,14 @@ def alternate(vms, deadline, finished, sample, report=None):
                 finally:
                     quantum(vm._uch, 0)
                 turns[i] += 1
+                if i == 0 and resume is not None and not finished():
+                    # Le primaire vient de céder la main. Le nouveau moteur
+                    # ne sera exécuté qu'au prochain tour complet.
+                    resume()
+                    if len(vms) > len(turns):
+                        turns.extend([0]*(len(vms)-len(turns)))
             if time.monotonic()-start < .0002:
-                # Deux attentes WFI courtes, céder du temps à l’hôte.
+                # Attentes WFI courtes, céder du temps à l’hôte.
                 time.sleep(.0001)
     finally:
         if report is not None:

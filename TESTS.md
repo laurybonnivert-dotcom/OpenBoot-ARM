@@ -1,5 +1,24 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-quad"></a>
+
+## 30 décembre · Phase 1 de Windows PE sur quatre CPU émulés
+
+[Reproduction](BUILD.md#winpe-quad-build) · [Choix et limites](audit/winpe-nt.md)
+
+Deux démarrages du WIM ARM64 d’origine ont atteint `IoInitSystem` avec le code de test 0. Le premier utilisait la copie de travail initiale. La répétition inclut le contrôle des identifiants en cas d’admission tardive. XHC1 est désactivé dans la DSDT en RAM. La MADT annonce quatre GICC actifs. Le noyau a émis trois appels `CPU_ON` 64 bits depuis EL1t, ciblant successivement les CPU 1, 2 et 3. Le banc a vérifié les phases 4, 6 et 8, les contextes, les entrées en EL1h et les retours du primaire. Les quatre moteurs ont repris après WFI.
+
+| Acquittements de PPI 18 à l’arrêt | CPU 0 | CPU 1 | CPU 2 | CPU 3 | Pic résident |
+|---|---:|---:|---:|---:|---:|
+| Premier essai | 33 742 | 27 324 | 27 311 | 27 349 | 2 942 Mio |
+| Répétition | 33 353 | 27 606 | 27 566 | 27 609 | 2 944 Mio |
+
+Les deux arrêts sont déclenchés par le CPU 1 à l’entrée dans `IoInitSystem`. Le transport n’a signalé aucune route IPI manquante. Lors du second arrêt, une IPI restait en attente sur le CPU 2. Son acquittement ultérieur n’est pas observé. Ces essais s’arrêtent avant le retour de la routine, le passage en mode utilisateur et la première commande.
+
+Hors média, les sondes EL1t et EL1h passent avec deux puis quatre moteurs, avec et sans XHC1. Pour quatre moteurs, le primaire appelle les CPU dans l’ordre 1, 3, 2 avec des adresses et des contextes distincts. Trois relevés successifs montrent la progression des quatre compteurs et leur visibilité depuis chaque moteur. Le profil USB synthétique teste le masque et la priorité du SPI 857. Il ne fait intervenir aucun pilote Windows.
+
+Les 73 tests Python généraux, 37 tests du moteur et 41 contrôles C passent. Les combinaisons de `--quad` avec `--dual`, `--usb`, `--all-cpus` ou `--continue` sont rejetées avant le démarrage. L’empreinte du WIM est inchangée.
+
 <a name="winpe-guide"></a>
 
 ## 30 décembre · Retour arrière et pause à deux CPU

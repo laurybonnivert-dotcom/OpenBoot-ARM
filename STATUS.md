@@ -1,5 +1,7 @@
 # OpenBoot ARM · 30 décembre 2026
 
+**Windows PE à quatre CPU.** Le [profil de phase 1](TESTS.md#winpe-quad) active les quatre premiers GICC en RAM. Windows effectue trois appels `CPU_ON` 64 bits. Chaque secondaire retrouve son contexte, entre dans le code invité et acquitte son minuteur. La sonde s’arrête à l’entrée dans `IoInitSystem`. Le profil à quatre CPU ne valide ni le chargement complet des pilotes ni le clavier sous Windows.
+
 **Clavier interactif à deux CPU.** [Six réponses](TESTS.md#winpe-guide) avec le WIM d’origine, après deux corrections et une pause de 74 s. Chaque commande a fait progresser les deux compteurs de PPI 18. Le banc a vérifié les glyphes et 98 rapports HID. La saisie reste limitée au menu du profil anglais.
 
 **Windows PE, deux moteurs.** Le [suivi à deux CPU](TESTS.md#winpe-dual-run) prolonge le [premier appel CPU_ON](TESTS.md#winpe-dual-entry). La phase 1 atteint `IoInitSystem`. Les deux CPU reçoivent des PPI 18 et des SGI. Un processeur secondaire admis peut configurer la priorité et l’activation du SPI 857, livré au primaire. À 1 423,2 s depuis NT, le banc relève une invite stable après `wpeinit`. Les 44 rapports USB ont produit trois réponses vérifiées. Les deux compteurs de minuteur progressent encore entre la deuxième et la troisième réponse.

@@ -598,6 +598,26 @@ Pour chaque ligne, le journal indique le temps d’attente avant sa sélection, 
 
 Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnement, utiliser `"$nt"` et choisir `--dual --phase1` ou `--dual --continue`. Le premier mode vise `IoInitSystem` en 165 s, les modes prolongés visent la console en 2 400 s après l’entrée NT. Le plafond de mémoire résidente reste de 4 Gio. La présence d’un fichier STOP ou un arrêt du noyau invalide l’essai.
 
+<a name="winpe-quad-build"></a>
+
+### Phase 1 à quatre CPU
+
+Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. La modification de la MADT est limitée à la mémoire de la VM. Les deux sondes sans média contrôlent deux et quatre moteurs avant l’essai sur le noyau.
+
+~~~sh
+(
+    set -e
+    ulimit -c 0
+    unset OB_UC_WINPE_USB
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B tests/test_winpe_vectors.py "$nt" -v
+    python3 -B tests/test_winpe_secondary.py "$nt" "$fd42"
+    python3 -B -u tests/test_winpe_init.py --quad --phase1 "$media" "$nt" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+`--quad` exige `--phase1`. Le banc s’arrête à l’entrée dans `IoInitSystem`, après trois appels PSCI, et contrôle les quatre compteurs de PPI 18. Le délai de 165 s court depuis l’entrée NT. Les profils `--dual` et `--all-cpus` restent indépendants.
+
 ### Profils de référence
 
 En monocœur, pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` par [le profil combiné `"$ntusb"`](#mu-hid). Le test court s’arrête au retour de `MiZeroPhysicalPage`. Placer une option avant `"$media"` pour choisir un autre arrêt.
@@ -605,6 +625,7 @@ En monocœur, pour `--usb` et `--usb-interactive`, remplacer le profil `"$nt"` p
 | Option | Critère | Délai après l’entrée NT |
 |---|---|---|
 | Aucune | Première page remise à zéro après initialisation de l’horloge | 45 s |
+| `--quad --phase1` | Trois appels PSCI réussis, quatre minuteurs actifs et entrée dans `IoInitSystem` | 165 s |
 | `--dual --phase1` | Retour de `KeStartAllProcessors` après un `CPU_ON` et suivi des deux minuteurs | 165 s |
 | `--dual --continue` | Invite stable avec deux CPU, sans XHC1 | 2 400 s |
 | `--dual --usb` ou `--dual --usb-interactive` | [Profil à deux CPU avec XHC1](#winpe-pair), commandes automatiques ou guidées | 2 400 s |

@@ -77,7 +77,7 @@ def single_cpu(data):
 
 
 def enabled_cpus(data, count):
-    require(count in (1, 2), 'nombre de moteurs non pris en charge')
+    require(count in (1, 2, 4), 'nombre de moteurs non pris en charge')
     require(len(data) == 1064 and data[:4] == b'APIC' and sum(data) % 256 == 0, 'MADT')
     madt = bytearray(data)
     for i in range(12):
@@ -154,7 +154,7 @@ class Kernel(e.Loader):
     running = False
     all_described = False
     engines = 1
-    dual = False
+    multicore = False
 
     def execute_nt(self, base, seconds, probes, finished):
         run_bounded(self.vm, self.vm.reg_read(PC), seconds)
@@ -267,7 +267,7 @@ class Kernel(e.Loader):
             return
         if self.running and pc == HOST+self.fiq:
             ctl = [vm.cpr_read(3, 3, 14, k, 1) for k in (2, 3)]
-            if 5 not in ctl and self.dual:
+            if 5 not in ctl and self.multicore:
                 from test_window_ipi import COUNT
                 require(COUNT(vm._uch, 4), 'FIQ sans IPI ni minuteur')
             else:
@@ -306,7 +306,7 @@ class Kernel(e.Loader):
             require(e.kernel_ipa(vm, far) == ipa, 'HPFAR en désaccord avec TTBR1')
         require(DIST <= ipa < DIST+0x10000 or REDIST <= ipa < REDIST+0x180000 or
                 ITS <= ipa < ITS+0x10000, f'IPA hors du vGIC {ipa:#x}')
-        if self.usb and self.dual and ipa in (DIST+0x100+4*26, DIST+0x180+4*26,
+        if self.usb and self.multicore and ipa in (DIST+0x100+4*26, DIST+0x180+4*26,
                                                DIST+0x400+857, DIST+0x6000+8*857):
             if esr & 64 and self.eoir[18]:
                 print('Écriture GICD USB', hex(ipa-DIST), 'CPU', vm.cpr_read(3, 4, 13, 0, 2),
@@ -402,7 +402,7 @@ class Kernel(e.Loader):
                 return
             pages.append(pc-base)
             print('Retour de MiZeroPhysicalPage', flush=True)
-            if not (observe_drivers or phase1 or self.engines == 2):
+            if not (observe_drivers or phase1 or self.engines > 1):
                 cpu.emu_stop()
 
         def zero(cpu, pc, size, user):
@@ -420,7 +420,7 @@ class Kernel(e.Loader):
         probes = []
 
         def listen(addr, callback):
-            if self.dual and addr >= base:
+            if self.multicore and addr >= base:
                 probes.append((addr, callback))
             signals.append(vm.hook_add(uni.UC_HOOK_CODE, callback, begin=addr, end=addr))
 
@@ -539,7 +539,7 @@ class Kernel(e.Loader):
                     inspect_prompt(cpu)
                 if self.usb and cpu is vm and events['invite visible'] and pc == base+0x212ecc:
                     now = time.monotonic()
-                    if self.dual:
+                    if self.multicore:
                         done = self.activity.usb_step(now, self.session, self.keyboard, cpu)
                     else:
                         done = self.session.step(now, self.keyboard, cpu)
@@ -609,9 +609,9 @@ class Kernel(e.Loader):
             for hook in signals:
                 vm.hook_del(hook)
         require(not stop, str(stop))
-        if self.dual and not self.interrupted():
-            from winpe_pair import verify_pair
-            verify_pair(self)
+        if self.multicore and not self.interrupted():
+            from winpe_pair import verify_group
+            verify_group(self)
         require(hal == [0], f'initialisation du distributeur incomplète {hal}')
         require(self.idle is None and self.wakes == self.syndromes[1], 'WFI sans reprise')
         require(self.pending is None and self.resumed == sum(self.mmio.values()), 'MMIO sans reprise')
@@ -621,17 +621,17 @@ class Kernel(e.Loader):
             require(self.mmio[ITS+0x100+8*i, False, 8], f'GITS_BASER{i} absent')
         require(any(v == 5 for p, v in self.timers) and self.eoir[18], 'PPI 18 non acquittée')
         require(clock and len(pages) >= 2, 'initialisation mémoire non observée')
-        if self.engines == 2:
+        if self.engines > 1:
             require(progress[:2] == ['Phase1Initialization', 'KeStartAllProcessors'] and
-                    self.smc[0xc4000003] == 1 and not self.smc[0x84000003],
+                    self.smc[0xc4000003] == self.engines-1 and not self.smc[0x84000003],
                     'démarrage du secondaire non observé')
-        if phase1 or drivers or storage or user_mode or self.dual:
+        if phase1 or drivers or storage or user_mode or self.multicore:
             require(self.eoir[18] > 3, 'réarmement de CNTV interrompu')
             required = ['Phase1Initialization', 'KeStartAllProcessors',
                         'retour de KeStartAllProcessors', 'IoInitSystem']
             require([v for v in progress if v in required] == required, 'phase 1 incomplète')
-            if self.dual:
-                print('Deux CPU, retour de KeStartAllProcessors et entrée dans IoInitSystem')
+            if self.multicore:
+                print(self.engines, 'CPU, retour de KeStartAllProcessors et entrée dans IoInitSystem')
             else:
                 require(not (self.smc[0xc4000003] or self.smc[0x84000003]), 'CPU_ON en mode monocœur')
                 print('Phase 1 sur le primaire, retour de KeStartAllProcessors sans CPU_ON, entrée dans IoInitSystem')
@@ -697,16 +697,21 @@ def main():
                       help='tester ver via le clavier de console sur une copie du WIM')
     mode.add_argument('--interactive', action='store_true',
                       help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
-    parser.add_argument('--dual', action='store_true',
-                        help='maintenir deux moteurs actifs pour phase1, continue ou USB')
+    engines = parser.add_mutually_exclusive_group()
+    engines.add_argument('--quad', action='store_true',
+                         help='maintenir quatre moteurs actifs pendant la phase 1')
+    engines.add_argument('--dual', action='store_true',
+                         help='maintenir deux moteurs actifs pour phase1, continue ou USB')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
     if options.dual and not (options.phase1 or options.extended or options.usb or options.usb_interactive):
         parser.error('--dual exige --phase1, --continue, --usb ou --usb-interactive')
-    if (options.dual_entry or options.dual) and options.all_cpus:
-        parser.error('choisir deux moteurs ou le témoin à douze CPU déclarés')
+    if options.quad and not options.phase1:
+        parser.error('--quad exige --phase1')
+    if (options.dual_entry or options.dual or options.quad) and options.all_cpus:
+        parser.error('choisir plusieurs moteurs ou le témoin à douze CPU déclarés')
     if options.usb_interactive:
         options.usb = True
     if options.usb:
@@ -743,15 +748,15 @@ def run_test(options, stop):
         from winpe_usb import with_usb
         loader = with_usb(Kernel, options.usb_interactive)
 
-    if options.dual_entry or options.dual:
+    if options.dual_entry or options.dual or options.quad:
         from mu_layout import WINPE_USB
         from winpe_smp import Memory, with_secondary
         require(WINPE_USB == options.usb, 'profil SMP incompatible, vérifier OB_UC_WINPE_USB')
-        loader = with_secondary(loader, Path(sys.argv[1]))
+        loader = with_secondary(loader, Path(sys.argv[1]), 4 if options.quad else 2)
         shared = Memory()
 
     class Monitored(loader):
-        dual = options.dual
+        multicore = options.dual or options.quad
 
         def interrupted(self):
             return stop.requested
@@ -771,7 +776,7 @@ def run_test(options, stop):
         seconds = CONSOLE_SECONDS if options.extended else 220
     if options.keys or options.usb:
         seconds = KEYS_SECONDS
-    if options.dual:
+    if options.dual or options.quad:
         seconds = 2400 if options.extended else 165
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,

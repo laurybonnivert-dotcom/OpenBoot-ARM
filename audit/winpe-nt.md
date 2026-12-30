@@ -1,5 +1,13 @@
 # Noyau Windows PE ARM64 en émulation
 
+## 30 décembre 2026 · Phase 1 à quatre CPU
+
+Le [profil à quatre moteurs](../tests/winpe_smp.py) limite la MADT en RAM à la première grappe du profil J614s. Les quatre affinités, emplacements et routes attendus sont 0 à 3. La préparation réserve un moteur par cible et annonce les boîtes SMP. Le CPU 0 reste le seul appelant de `CPU_ON`. Le banc identifie le destinataire par son affinité et vérifie séparément sa pile, son contexte, l’adresse de reprise et les phases 4, 6 et 8. Le contrôle des paramètres reprend la comparaison avec le [test PSCI de KVM](https://linux.googlesource.com/linux/kernel/git/tip/tip/%2B/refs/heads/x86/apic/tools/testing/selftests/kvm/arm64/psci_test.c). La sonde locale varie aussi l’ordre des appels. Aucun code amont supplémentaire n’est intégré.
+
+Comme pour le [tour de rôle de QEMU](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) étudié sur la révision 11.2.0, les moteurs se partagent un fil. Le [répartiteur](../tests/winpe_pair.py) connecte le nouveau moteur dans les deux sens à chacun des membres déjà admis. Le moteur rejoint la rotation au tour suivant. L’ordre de suivi est celui des admissions. Les diagnostics conservent le numéro logique, même si le CPU 3 démarre avant le CPU 2. Un nouvel arrivant reçoit un délai propre sans réinitialiser celui des moteurs précédents.
+
+Les [mesures](../TESTS.md#winpe-quad) portent sur le profil m1n1 WinPE épinglé sans XHC1. Le réveil initial reste modélisé. Le test ne mesure ni les délais réels de démarrage du M4 Pro, ni la cohérence des caches matériels. La comparaison du 30 décembre retrouve dix références stables. Les changements d’AsahiLinux/m1n1 et de WatariBoot restent à examiner séparément.
+
 ## Exécution alternée de Windows PE sur deux CPU
 
 Le [banc à deux moteurs](../tests/winpe_pair.py) reprend le principe de l’ordonnancement circulaire de [QEMU](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html), comparé à `accel/tcg/tcg-accel-ops-rr.c` dans [11.2.0](qemu-deps.sha256). Les deux CPU progressent à tour de rôle sur un fil hôte. Ce choix ne mesure ni les performances du M4 Pro ni le parallélisme physique. Le réveil initial du secondaire reste simulé. Les SGI suivantes passent par le vGIC de m1n1 et deux liaisons IPI du [moteur du banc](../scripts/uc_ipi.py).

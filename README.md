@@ -4,6 +4,17 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-guide) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## 30 décembre · Windows PE active quatre CPU en émulation
+
+**Windows PE a lancé les CPU 1, 2 et 3 depuis le CPU 0.** Les quatre processeurs ont traité des interruptions, puis Windows est sorti de `KeStartAllProcessors` et a atteint `IoInitSystem`. Ce test court désactive XHC1 dans la VM et s’arrête au début de l’initialisation des entrées-sorties.
+
+| Profil | Dernier point vérifié | Prochaine vérification |
+|---|---|---|
+| [Quatre CPU](TESTS.md#winpe-quad) | Trois admissions PSCI et quatre minuteurs actifs | Vérifier les retours des pilotes et le premier appel depuis le mode utilisateur |
+| [Deux CPU](TESTS.md#winpe-guide) | Six réponses au clavier USB après `wpeinit` | Tester le défilement et la suspension du port |
+
+[Reproduire la phase 1](BUILD.md#winpe-quad-build) · [Mécanisme et limites](audit/winpe-nt.md)
+
 ## 30 décembre · Clavier USB interactif sur deux CPU
 
 **Windows PE a exécuté six commandes dans la même console, dont deux après correction avec Retour arrière.** La saisie a repris après 74 secondes d’attente. Le nouveau contrôle vérifie que les deux minuteurs avancent pendant chaque commande. Les 98 rapports clavier sont arrivés dans l’ordre prévu.
@@ -145,7 +156,7 @@ Les onze appels `CPU_ON` se succèdent. Les entrées secondaires se font en para
 
 Le prototype atteint le **shell UEFI en émulation depuis [hv_init](audit/mu-init.md)**. m1n1 initialise la traduction mémoire, les domaines de gestion des cœurs (PSCI), le contrôleur d’interruptions virtuel (vGIC) et les délais du minuteur. Le banc prépare ensuite la mémoire de Mu. `hv_start` vérifie la publication de l’arbre matériel hôte avant le passage en EL1. Mu reprend après la faute mémoire injectée, exécute la sonde ACPI et revient au shell.
 
-Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Au-delà de deux CPU, le démarrage de WinPE reste à vérifier. Windows 11 complet et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
+Le banc utilise un firmware de laboratoire dérivé du M1 J313 avec un moteur Unicorn par cœur dans les essais parallèles. Au-delà de deux CPU, la console de WinPE reste à vérifier. Windows 11 complet et le démarrage physique sur M4 Pro restent à démontrer. Aucun installeur n’est disponible.
 
 [État détaillé](STATUS.md) · [Plan par version](ROADMAP.md) · [Tâches ouvertes](TODO.md) · [Compatibilité](COMPATIBILITY.md) · [Tests](TESTS.md) · [Journal](CHANGELOG.md)
 
