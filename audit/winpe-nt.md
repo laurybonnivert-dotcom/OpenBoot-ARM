@@ -1,5 +1,17 @@
 # Noyau Windows PE ARM64 en émulation
 
+## 30 décembre 2026 · Interruption du CPU 2 pendant les entrées-sorties
+
+La dernière observation du test court montrait le bit en attente au point d’arrêt. La VM s’est arrêtée avant toute observation ultérieure. Le banc prolongé effectue un nouveau démarrage. Il conserve les sondes du noyau sur les quatre moteurs, y compris les contrôles du stockage et de l’entrée en EL0.
+
+Le chemin de référence est `hv_ack_fast_ipi` dans `src/hv_exc.c` de la [révision m1n1 de laboratoire](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/hv_exc.c#L240-L264). La comparaison avec les [interruptions et sorties de TCG](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) distingue le réveil d’un moteur du traitement de la source. Pour observer le second, le banc réutilise le [transport IPI local](../scripts/uc_ipi.py). Dans ce modèle, seul un acquittement qui efface un bit actif incrémente le compteur. Les envois successifs peuvent partager le même bit. La lecture ne force aucune interruption et ne touche pas aux masques.
+
+Le [suivi des IPI](../tests/winpe_pair.py) commence à l’entrée de `IoInitSystem`. Il échantillonne ensuite le CPU 2 à chaque tour complet. Si le compteur avance avec un bit encore actif, l’attente précédente est confirmée et une nouvelle commence. Un bit effacé sans hausse du compteur invalide le test. Le délai de 45 s s’applique à chaque attente visible. Un compteur en hausse sans attente préalablement observée ne constitue pas un échantillon de délai. Une demande encore présente à l’arrêt est signalée séparément.
+
+Les durées sont des intervalles entre deux lectures de l’horloge de l’hôte. Elles incluent le temps passé sur les autres CPU, et ne mesurent ni une latence matérielle ni le temps de bout en bout entre deux threads de Windows. Le même profil XHC1 que pour deux CPU reçoit les accès de toute la grappe. Le SPI 857 reste livré au primaire.
+
+Le [scénario complet](../TESTS.md#winpe-quad-usb) utilise le même WIM et le profil m1n1 XHC1 du banc à deux CPU. Sur douze références amont, dix sont inchangées après nouvelle vérification du dépôt Linux. Les écarts d’AsahiLinux/m1n1 et de WatariBoot restent exclus de la compilation.
+
 ## 30 décembre 2026 · Phase 1 à quatre CPU
 
 Le [profil à quatre moteurs](../tests/winpe_smp.py) limite la MADT en RAM à la première grappe du profil J614s. Les quatre affinités, emplacements et routes attendus sont 0 à 3. La préparation réserve un moteur par cible et annonce les boîtes SMP. Le CPU 0 reste le seul appelant de `CPU_ON`. Le banc identifie le destinataire par son affinité et vérifie séparément sa pile, son contexte, l’adresse de reprise et les phases 4, 6 et 8. Le contrôle des paramètres reprend la comparaison avec le [test PSCI de KVM](https://linux.googlesource.com/linux/kernel/git/tip/tip/%2B/refs/heads/x86/apic/tools/testing/selftests/kvm/arm64/psci_test.c). La sonde locale varie aussi l’ordre des appels. Aucun code amont supplémentaire n’est intégré.

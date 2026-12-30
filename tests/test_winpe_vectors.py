@@ -164,11 +164,17 @@ class USBTransport(unittest.TestCase):
                              [n for c in 'vev\br\ndir /b cmd.exe\n' for n in (usage(c), 0)])
 
     def test_dual_command_activity(self):
+        self.check_command_activity(2)
+
+    def test_quad_command_activity(self):
+        self.check_command_activity(4)
+
+    def check_command_activity(self, count):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
         from winpe_pair import Activity
         from winpe_usb import Commands, Keyboard
-        for failure in (None, 'CPU 0', 'CPU 1', 'SPI', 'rapport'):
+        for failure in (None, 'SPI', 'rapport', *(f'CPU {i}' for i in range(count))):
             with self.subTest(failure=failure):
                 reader = Mock()
                 reader.poll.side_effect = ['', ':corriger', 'cd', None]
@@ -177,7 +183,7 @@ class USBTransport(unittest.TestCase):
                 hc.device.descriptors = {1, 2, 34}
                 hc.device.config = 1
                 hc.ep[3] = None
-                stages = [SimpleNamespace(eoir={18: 0, 857: 0}) for _ in range(2)]
+                stages = [SimpleNamespace(eoir={18: 0, 857: 0}) for _ in range(count)]
                 activity = Activity(0, stages)
 
                 def drain():
@@ -324,6 +330,35 @@ class Topology(unittest.TestCase):
         self.assertEqual(activity.advances, [1, 0, 1])
         with self.assertRaisesRegex(ValueError, 'CPU 3'):
             activity.sample(57)
+
+    def test_ipi_reasserted(self):
+        from winpe_pair import PendingIPI
+        watch = PendingIPI()
+        watch.observe(0, 10, 0)
+        watch.observe(1, 12, 0)
+        self.assertEqual(watch.confirmed, 0)
+        watch.observe(2, 12, 1)
+        watch.observe(3, 12, 1)
+        watch.observe(4, 13, 1)
+        self.assertEqual(watch.confirmed, 1)
+        self.assertEqual(watch.waiting, (4, 13))
+        watch.observe(5, 15, 0)
+        self.assertEqual(watch.confirmed, 2)
+        self.assertEqual(watch.longest, 2)
+        self.assertIsNone(watch.waiting)
+
+    def test_ipi_unconfirmed(self):
+        from winpe_pair import PendingIPI
+        for now, ack, pending, reason in [(3, 6, 0, 'sans acquittement'),
+                                          (4, 5, 1, 'recul'),
+                                          (46, 6, 1, '45 s'),
+                                          (46, 7, 0, '45 s')]:
+            with self.subTest(reason=reason, ack=ack):
+                watch = PendingIPI()
+                watch.observe(1, 6, 1)
+                watch.observe(2, 6, 1)
+                with self.assertRaisesRegex(ValueError, reason):
+                    watch.observe(now, ack, pending)
 
     def test_timer_activity(self):
         from types import SimpleNamespace

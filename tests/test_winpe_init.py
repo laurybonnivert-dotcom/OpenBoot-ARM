@@ -36,6 +36,7 @@ BUGCHECK2_RVA = 0x25c400
 VI = 1 << 7
 CONSOLE_SECONDS = 1300
 KEYS_SECONDS = 1500
+QUAD_SECONDS = 4200
 
 
 def pending_timer(expected, hcr, lrs, ctl, pmr):
@@ -451,6 +452,13 @@ class Kernel(e.Loader):
                 return
             progress.append(name)
             print(name, flush=True)
+            if self.engines == 4 and extended and name == 'IoInitSystem':
+                from winpe_pair import PendingIPI
+                require(set(self.links) == {0, 1, 2, 3}, 'grappe incomplète à IoInitSystem')
+                self.ipi_watch = PendingIPI()
+                self.ipi_watch.read(self.links[2])
+                print('IPI CPU 2 à IoInitSystem, bit en attente',
+                      self.ipi_watch.waiting is not None, flush=True)
             if phase1 and name == 'IoInitSystem':
                 cpu.emu_stop()
 
@@ -611,6 +619,9 @@ class Kernel(e.Loader):
         require(not stop, str(stop))
         if self.multicore and not self.interrupted():
             from winpe_pair import verify_group
+            if self.engines == 4 and extended:
+                require(self.ipi_watch is not None and events['stockage vérifié']
+                        and events['EL0 vérifié'], 'parcours NT à quatre CPU incomplet')
             verify_group(self)
         require(hal == [0], f'initialisation du distributeur incomplète {hal}')
         require(self.idle is None and self.wakes == self.syndromes[1], 'WFI sans reprise')
@@ -699,17 +710,16 @@ def main():
                       help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
     engines = parser.add_mutually_exclusive_group()
     engines.add_argument('--quad', action='store_true',
-                         help='maintenir quatre moteurs actifs pendant la phase 1')
+                         help='maintenir quatre moteurs actifs pour phase1, continue ou USB')
     engines.add_argument('--dual', action='store_true',
                          help='maintenir deux moteurs actifs pour phase1, continue ou USB')
     parser.add_argument('--all-cpus', action='store_true',
                         help='témoin avec les douze CPU déclarés et un seul moteur')
     parser.add_argument('media', type=Path)
     options, rest = parser.parse_known_args()
-    if options.dual and not (options.phase1 or options.extended or options.usb or options.usb_interactive):
-        parser.error('--dual exige --phase1, --continue, --usb ou --usb-interactive')
-    if options.quad and not options.phase1:
-        parser.error('--quad exige --phase1')
+    if (options.dual or options.quad) and not (
+            options.phase1 or options.extended or options.usb or options.usb_interactive):
+        parser.error('--dual et --quad exigent --phase1, --continue, --usb ou --usb-interactive')
     if (options.dual_entry or options.dual or options.quad) and options.all_cpus:
         parser.error('choisir plusieurs moteurs ou le témoin à douze CPU déclarés')
     if options.usb_interactive:
@@ -727,7 +737,9 @@ def main():
         parser.error('la vérification de phase 1 exige la MADT monocœur')
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    if options.dual and options.extended:
+    if options.quad and options.extended:
+        signal.alarm(QUAD_SECONDS+350)
+    elif options.dual and options.extended:
         signal.alarm(2750)
     elif options.extended:
         signal.alarm(215 + (KEYS_SECONDS if options.keys or options.usb else CONSOLE_SECONDS))
@@ -777,7 +789,7 @@ def run_test(options, stop):
     if options.keys or options.usb:
         seconds = KEYS_SECONDS
     if options.dual or options.quad:
-        seconds = 2400 if options.extended else 165
+        seconds = (QUAD_SECONDS if options.quad else 2400) if options.extended else 165
     try:
         console.stage.initialize_nt(options.extended, phase1=options.phase1,
                                     drivers=options.drivers, storage=options.storage,

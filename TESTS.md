@@ -1,5 +1,41 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-quad-usb"></a>
+
+## 30 décembre · Pilotes, IPI et clavier sur quatre CPU
+
+[Reproduction](BUILD.md#winpe-quad-build) · [Méthode de mesure](audit/winpe-nt.md)
+
+`--quad --usb` s’est terminé avec le code 0 sur le WIM ARM64 d’origine. Les trois appels `CPU_ON` 64 bits ont visé les CPU 1, 2 et 3 dans cet ordre. Le noyau a repris les 1 093 accès MMIO et les 43 287 WFI observés sur le primaire. Pic résident de 2 970 Mio. Empreinte SHA-256 du WIM inchangée.
+
+### Chargement des pilotes
+
+Les pilotes `partmgr`, `volume`, `Ramdisk` et `disk` ont renvoyé zéro. Sur 71 retours de pilotes intégrés, seul `sacdrv` a renvoyé `0xc000025e`. Les trois appels `IopInitializeBootDrivers`, `IopInitializeSystemDrivers` et `IoInitSystem` ont renvoyé zéro. Le banc a relevé 36 passages dans `IopLoadDriver` et 277 060 appels SVC depuis EL0.
+
+| Jalon | Secondes depuis l’entrée NT |
+|---|---:|
+| Première insertion de `smss.exe` | 305,6 |
+| `winpeshl.exe` | 1 023,3 |
+| `cmd.exe` | 1 056,4 |
+| `wpeinit.exe` | 1 128,3 |
+| Seconde lecture de l’invite vide, rangée de pixels 134 | 1 819,8 |
+
+### Acquittements du CPU 2
+
+L’ancienne VM s’était arrêtée avec une IPI en attente. Sur ce nouveau démarrage, le bit était à zéro à l’entrée dans `IoInitSystem`. La première attente observée ensuite a été suivie du passage du compteur de 90 à 91 en 8,97 ms. Les 34 853 attentes échantillonnées ont toutes été suivies d’une hausse du compteur. Intervalle maximal observé de 17,88 ms. Aucun bit en attente sur le CPU 2 à la fin. Ces intervalles dépendent du découpage de l’émulation. Ils ne permettent pas de connaître le devenir de l’IPI sur l’ancienne VM.
+
+### Console USB
+
+Le CPU 3 a écrit les registres du distributeur pour le SPI 857. Le CPU 0 a acquitté 84 interruptions USB, dont 40 avant la frappe. Windows a lu les descripteurs 1, 2 et 34. Les 44 rapports HID sont arrivés dans l’ordre prévu. Pour chaque commande, les contrôles portent sur l’écho avant Entrée, le texte de la réponse, le retour de l’invite et les variations des compteurs de PPI 18.
+
+| Commande | Réponse | CPU 0 | CPU 1 | CPU 2 | CPU 3 | Rapports |
+|---|---|---:|---:|---:|---:|---:|
+| `ver` | `Microsoft Windows [Version 10.0.26100.1]` | 503 | 188 | 493 | 278 | 8 |
+| `cd` | `X:\Windows\System32` | 365 | 299 | 246 | 79 | 6 |
+| `echo test 6040` | `test 6040` | 827 | 716 | 707 | 539 | 30 |
+
+Le mode automatique a été exécuté. La saisie guidée à quatre CPU reste à tester. Les 73 tests Python généraux, 40 tests du moteur, 41 contrôles C et les sondes PSCI et HID passent. Les cas simulés incluent un CPU figé pendant la frappe, une attente IPI trop longue, un bit effacé sans acquittement et une nouvelle demande après acquittement.
+
 <a name="winpe-quad"></a>
 
 ## 30 décembre · Phase 1 de Windows PE sur quatre CPU émulés
@@ -17,7 +53,7 @@ Les deux arrêts sont déclenchés par le CPU 1 à l’entrée dans `IoInitSyste
 
 Hors média, les sondes EL1t et EL1h passent avec deux puis quatre moteurs, avec et sans XHC1. Pour quatre moteurs, le primaire appelle les CPU dans l’ordre 1, 3, 2 avec des adresses et des contextes distincts. Trois relevés successifs montrent la progression des quatre compteurs et leur visibilité depuis chaque moteur. Le profil USB synthétique teste le masque et la priorité du SPI 857. Il ne fait intervenir aucun pilote Windows.
 
-Les 73 tests Python généraux, 37 tests du moteur et 41 contrôles C passent. Les combinaisons de `--quad` avec `--dual`, `--usb`, `--all-cpus` ou `--continue` sont rejetées avant le démarrage. L’empreinte du WIM est inchangée.
+Les 73 tests Python généraux, 37 tests du moteur et 41 contrôles C passent. À cette étape, le profil acceptait uniquement `--quad --phase1`. Les modes prolongés sont décrits plus haut. L’empreinte du WIM est inchangée.
 
 <a name="winpe-guide"></a>
 
