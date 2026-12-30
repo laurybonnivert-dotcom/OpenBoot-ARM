@@ -1,4 +1,4 @@
-"""Régression PSCI à deux et quatre moteurs, code invité synthétique, sans média Windows."""
+"""Régression PSCI à deux, quatre et huit moteurs, code invité synthétique, sans média Windows."""
 import hashlib
 from pathlib import Path
 import signal
@@ -47,7 +47,8 @@ def probe(ref, fd, mode, count=2):
     vm.hook_add(uni.UC_HOOK_CODE, stage.returning, begin=RETURN, end=RETURN)
     from winpe_pair import connect
     entry = 0x300000
-    for index in ([1] if count == 2 else [1, 3, 2]):
+    order = {2: [1], 4: [1, 3, 2], 8: [4, 1, 7, 3, 6, 2, 5]}
+    for index in order[count]:
         # Une adresse et un contexte distincts par appel, y compris hors ordre.
         ipa, context = entry+0x1000*(index-1), 0x603f+index
         pa = entry_address(ipa)
@@ -88,16 +89,17 @@ def exercise_spi(stage, entry):
             cpu.hook_del(marker)
 
     # STR W1, [X0] puis accès à la priorité sur un octet.
-    ap = stage.cores[1].stage
+    index = 4 if stage.engines == 8 else 1
+    ap = stage.cores[index].stage
     access(stage, 0, 0xb9000001, 0x12)
     access(ap, 0x400+857, 0x39000001, 0x98)
     require(access(stage, 0x400+857, 0x39400001) == 0x98, 'priorité distante invisible')
     require(stage.bus.masked, 'SPI actif avant autorisation')
     access(ap, 0x100+4*26, 0xb9000001, 1 << 25)
-    require(not stage.bus.masked, 'SPI non activé par le CPU 1')
+    require(not stage.bus.masked, f'SPI non activé par le CPU {index}')
     access(ap, 0x180+4*26, 0xb9000001, 1 << 25)
-    require(stage.bus.masked, 'SPI non masqué par le CPU 1')
-    print('SPI 857, priorité partagée et masque de la ligne USB commandé par le CPU 1')
+    require(stage.bus.masked, f'SPI non masqué par le CPU {index}')
+    print('SPI 857, priorité partagée et masque de la ligne USB commandé par le CPU', index)
 
 
 def exercise_pair(stage, entry):
@@ -136,6 +138,6 @@ def exercise_pair(stage, entry):
 if __name__ == '__main__':
     signal.alarm(20)
     for mode in (4, 5):
-        for count in (2, 4):
+        for count in (2, 4, 8):
             probe(Path(sys.argv[1]), Path(sys.argv[2]), mode, count)
     signal.alarm(0)

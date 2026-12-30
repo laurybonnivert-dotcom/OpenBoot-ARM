@@ -4,6 +4,12 @@ OpenBoot ARM vise à démarrer Windows 11 Pro ARM64 indépendamment de macOS sur
 
 **30 décembre 2026 · v0.2 en cours · [Windows PE ARM64](TESTS.md#winpe-quad-guide) · [Branche de référence](https://github.com/laurybonnivert-dotcom/OpenBoot-ARM/tree/develop)**
 
+## Essai à huit CPU en cours
+
+Windows PE a lancé ses sept CPU secondaires par PSCI sous m1n1 et Mu. Les huit minuteurs progressent. L’entrée dans `IoInitSystem` reste à confirmer. Ce profil de recherche n’active pas le clavier USB. La dernière console interactive vérifiée fonctionne à quatre CPU.
+
+[Mesures à huit CPU](TESTS.md#winpe-octa) · [Reproduire](BUILD.md#winpe-octa-build) · [Routage et limites](audit/winpe-nt.md)
+
 ## 30 décembre · Six commandes à quatre CPU émulés
 
 **Windows PE ARM64 répond encore après plus de deux minutes sans frappe.** Dans la même session sous m1n1 et Mu, le clavier USB virtuel a transmis 98 rapports. Le banc a vérifié six réponses, dont `cmd.exe` pour `dir /b cmd.exe`, et deux corrections par Retour arrière. Les quatre minuteurs ont avancé à chaque commande.

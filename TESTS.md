@@ -1,5 +1,22 @@
 # Tests d’OpenBoot ARM
 
+<a name="winpe-octa"></a>
+
+## 30 décembre · Démarrage partiel de Windows PE à huit CPU
+
+[Reproduction](BUILD.md#winpe-octa-build) · [Choix du modèle](audit/winpe-nt.md)
+
+Les essais sans média ont vérifié trois relevés en hausse pour huit compteurs dans la même page, avec des appels depuis EL1t et EL1h. L’ordre synthétique des admissions est 4, 1, 7, 3, 6, 2, 5. Dans le profil de test USB, le CPU 4 règle la priorité et le masque du SPI 857. Ce test n’exécute aucun pilote Windows.
+
+Avec le WIM ARM64 et XHC1 absent, Windows a demandé les CPU 1 à 7 dans l’ordre. Le banc a vérifié les sept entrées par PSCI et le retour de `KeStartAllProcessors`.
+
+| Essai | Avancement confirmé | Limite |
+|---|---|---|
+| Tranches de 2,2 ms | Processus Registry à 89,6 s et retour de `MiZeroPageCalibrate` | Expiration à 600 s avant `IoInitSystem` |
+| Tranches de 1,1 ms à huit moteurs | Retour de `KeStartAllProcessors` à 56,0 s et processus Registry à 218,2 s | Connexion perdue après plus de 600 s. Sortie inconnue |
+
+Au dernier relevé du premier essai, les huit compteurs de PPI 18 vont de 151 362 à 273 125. Le compteur de pertes IPI est nul sur les huit moteurs. Le pic résident est de 2 484 Mio. Ces mesures confirment l’activité des CPU sans démontrer la fin de la phase 1. Le second essai conserve des compteurs actifs. Aucune conclusion sur un gain de vitesse. Aucun résultat de console à huit CPU.
+
 <a name="winpe-quad-guide"></a>
 
 ## 30 décembre · Saisie guidée prolongée à quatre CPU

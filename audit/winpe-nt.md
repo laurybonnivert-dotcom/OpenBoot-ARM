@@ -1,5 +1,15 @@
 # Noyau Windows PE ARM64 en émulation
 
+## 30 décembre 2026 · Deux grappes pour huit CPU
+
+La [topologie du banc](../tests/j614s-cpus.json) place les CPU 0 à 3 sur les quatre emplacements E puis les CPU 4 à 7 sur les quatre premiers emplacements P. L’affinité invitée de ces derniers va de `0x10100` à `0x10103`. La MADT ajustée en RAM conserve douze GICC et active seulement les huit premiers. La topologie physique reste à confirmer.
+
+Dans [smp_send_ipi de m1n1 Windows](https://github.com/paulsmir/m1n1_windows/blob/57541fa9930776f68beefdf5470b7ac2a25faf73/src/smp.c#L432-L443), la route globale encode Aff0 dans l’octet bas et Aff1 à partir du bit 16. Le [code XNU](https://github.com/apple/darwin-xnu/blob/main/osfmk/arm64/machine_routines.c) distingue aussi la grappe et le CPU cible. Cette branche publique mobile sert de comparaison. Le banc reprend l’encodage de la révision épinglée et le compare aux routes du [test IPI existant](../tests/test_window_ipi.py). Les liaisons sont établies dans les deux sens à chaque admission. Le numéro logique seul aurait envoyé les quatre derniers CPU vers des routes erronées.
+
+Sur un fil hôte, huit tranches de 2,2 ms représentent environ 17,6 ms avant les frais du banc. Le second essai partage un budget indicatif de 8,8 ms par tour à partir du cinquième moteur. La vérification se fait toutes les 256 frontières de blocs. Aucune modification du compteur temporel invité. Le délai et la durée des tranches ayant varié ensemble, les [mesures](../TESTS.md#winpe-octa) ne permettent pas d’isoler leur effet.
+
+Le suivi des sources a signalé deux têtes à examiner, AsahiLinux/m1n1 `e7183b642483` et WatariBoot `c1d596ff806c`. Aucune révision de fabrication n’a été remplacée.
+
 ## 30 décembre 2026 · Retour du chargeur pour sacdrv
 
 La sonde associe le nom du service à la valeur de W0 après l’appel à `IopInitializeBuiltinDriver`. Elle distingue le succès, `STATUS_PLUGPLAY_NO_DEVICE` et tout autre code brut. Le nom doit correspondre à `sacdrv` sans distinction de casse. Le résultat décrit le retour du chargeur. Aucune sonde ne prouve que le point d’entrée de `sacdrv.sys` a été exécuté.

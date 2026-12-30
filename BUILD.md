@@ -602,7 +602,7 @@ Pour isoler le démarrage sans XHC1, retirer `OB_UC_WINPE_USB` de l’environnem
 
 ### Windows PE à quatre CPU
 
-Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. La modification de la MADT est limitée à la mémoire de la VM. Les deux sondes sans média contrôlent deux et quatre moteurs avant l’essai sur le noyau.
+Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. La modification de la MADT est limitée à la mémoire de la VM. Les deux sondes sans média contrôlent deux, quatre et huit moteurs avant l’essai sur le noyau.
 
 ~~~sh
 (
@@ -617,6 +617,24 @@ Utiliser le profil `nt` de base sans XHC1, le FD 42 bits et le WIM d’origine. 
 ~~~
 
 Le test court `--quad --phase1` s’arrête à l’entrée dans `IoInitSystem`, après trois appels PSCI. Le délai de 165 s court depuis l’entrée NT. Pour poursuivre sans XHC1, remplacer `--phase1` par `--continue`. Le banc attend deux lectures de l’invite vide.
+
+<a name="winpe-octa-build"></a>
+
+#### Phase 1 à huit CPU en émulation
+
+Reprendre le profil `nt` du [test à quatre CPU](#winpe-quad-build), sans XHC1. Après les deux tests hors média, lancer une seule VM à la fois.
+
+~~~sh
+(
+    set -e
+    ulimit -c 0
+    unset OB_UC_WINPE_USB
+    export OB_UC_EL2=timer OB_TIMER_PARK=1 OB_UC_IPI=multi OB_UC_WINPE=1
+    python3 -B -u tests/test_winpe_init.py --octa --phase1 "$media" "$nt" "$mu" "$fd42" "$acpi"
+)
+~~~
+
+`--phase1` exige l’admission des sept secondaires, la progression des huit moteurs, le retour de `KeStartAllProcessors` et l’entrée dans `IoInitSystem` sous 720 s après l’entrée NT. Remplacer `--phase1` par `--drivers` pour viser dix retours nuls de pilotes intégrés en 960 s. Ces délais sont des bornes d’essai. La limite résidente reste de 4 Gio. Le profil refuse la console prolongée, le clavier et le témoin à douze CPU déclarés.
 
 #### Pilotes et clavier USB à quatre CPU
 

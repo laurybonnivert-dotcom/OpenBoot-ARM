@@ -1,5 +1,7 @@
 # Priorités
 
+**Priorité sur cette branche.** Récupérer la fin du second journal à huit CPU ou relancer [le test court](BUILD.md#winpe-octa-build). Mesurer séparément la progression du code NT et les interruptions entre la calibration mémoire et `IoInitSystem`. Comparer les durées des tranches à délai identique. Valider le retour des pilotes avant d’activer XHC1.
+
 1. Vérifier la disponibilité de MU_BASECORE 636ae5d4 avant toute tentative de reproduction du profil ANS-DIRECT.
 2. Comparer les MPIDR réels au modèle synthétique avant intégration. Vérifier les IPI et le routage inverse du vGIC pour les emplacements hôtes 10 à 13.
 3. Comparer le relevé macOS à l’ADT et vérifier les contraintes DART T8110 avant toute intégration du pilote PCIe.

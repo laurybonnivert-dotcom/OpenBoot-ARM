@@ -400,6 +400,35 @@ class Topology(unittest.TestCase):
         with self.assertRaises(ValueError):
             enabled_cpus(quad, 4)
 
+    def test_octa(self):
+        original = self.table()
+        octa = enabled_cpus(original, 8)
+        self.assertEqual(sum(octa) % 256, 0)
+        self.assertEqual(octa[56:1004:80], bytes([1]*8+[0]*4))
+        self.assertEqual(octa[1004:], original[1004:])
+        self.assertEqual(original, self.table())
+        with self.assertRaises(ValueError):
+            enabled_cpus(octa, 8)
+
+    def test_round_budget(self):
+        from winpe_pair import quantum_us
+        self.assertEqual([quantum_us(i) for i in range(1, 5)], [2200]*4)
+        self.assertEqual(quantum_us(8), 1100)
+        for count in range(5, 9):
+            self.assertLessEqual(count*quantum_us(count), 8800)
+        for count in (0, 9):
+            with self.assertRaises(ValueError):
+                quantum_us(count)
+
+    def test_ipi_routes(self):
+        from winpe_pair import ipi_route
+        affinities = [0, 1, 2, 3, 0x10100, 0x10101, 0x10102, 0x10103]
+        self.assertEqual([ipi_route(i, a) for i, a in enumerate(affinities)],
+                         [0, 1, 2, 3, 0x10000, 0x10001, 0x10002, 0x10003])
+        for index, affinity in [(4, 4), (0, 0x10100), (7, 0x10102), (4, 0x100), (8, 0x10100)]:
+            with self.subTest(index=index, affinity=affinity), self.assertRaises(ValueError):
+                ipi_route(index, affinity)
+
     def test_late_admission(self):
         from types import SimpleNamespace
         from winpe_pair import Activity
@@ -499,6 +528,7 @@ class Profiles(unittest.TestCase):
         for args, count, seconds in [
                 ('--dual-entry', 2, 90), ('--drivers', 1, 130), ('--dual --drivers', 2, 360),
                 ('--quad --drivers', 4, 360), ('--quad --phase1', 4, 165),
+                ('--octa --phase1', 8, 720), ('--octa --drivers', 8, 960),
                 ('--dual --usb', 2, 2400), ('--quad --usb-interactive', 4, 4200)]:
             with self.subTest(args=args):
                 options, rest = parse_options([*args.split(), 'media', 'ref'])
@@ -510,7 +540,8 @@ class Profiles(unittest.TestCase):
         import contextlib
         import io
         from test_winpe_init import parse_options
-        for args in ('--dual-entry --quad', '--dual --quad --drivers', '--quad --all-cpus --drivers'):
+        for args in ('--octa --usb', '--octa --continue', '--octa --phase1 --all-cpus',
+                     '--dual-entry --quad', '--dual --quad --drivers', '--quad --all-cpus --drivers'):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as exc:
                     parse_options([*args.split(), 'media'])

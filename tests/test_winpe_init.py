@@ -38,6 +38,8 @@ CONSOLE_SECONDS = 1300
 KEYS_SECONDS = 1500
 QUAD_SECONDS = 4200
 SMP_DRIVERS_SECONDS = 360
+OCTA_PHASE1_SECONDS = 720
+OCTA_DRIVERS_SECONDS = 960
 
 
 def pending_timer(expected, hcr, lrs, ctl, pmr):
@@ -79,7 +81,7 @@ def single_cpu(data):
 
 
 def enabled_cpus(data, count):
-    require(count in (1, 2, 4), 'nombre de moteurs non pris en charge')
+    require(count in (1, 2, 4, 8), 'nombre de moteurs non pris en charge')
     require(len(data) == 1064 and data[:4] == b'APIC' and sum(data) % 256 == 0, 'MADT')
     madt = bytearray(data)
     for i in range(12):
@@ -490,7 +492,10 @@ class Kernel(e.Loader):
             if name in progress:
                 return
             progress.append(name)
-            print(name, flush=True)
+            if self.engines == 8:
+                print(name, f'(+{time.monotonic()-started:.1f} s depuis NT)', flush=True)
+            else:
+                print(name, flush=True)
             if self.engines == 4 and extended and name == 'IoInitSystem':
                 from winpe_pair import PendingIPI
                 require(set(self.links) == {0, 1, 2, 3}, 'grappe incomplète à IoInitSystem')
@@ -761,6 +766,8 @@ def parse_options(argv):
                       help='saisir jusqu’à seize lignes dans la console WinPE via stdin')
     parser.set_defaults(engines=1)
     engines = parser.add_mutually_exclusive_group()
+    engines.add_argument('--octa', dest='engines', action='store_const', const=8,
+                         help='maintenir huit moteurs pour phase1 ou drivers')
     engines.add_argument('--quad', dest='engines', action='store_const', const=4,
                          help='maintenir quatre moteurs pour phase1, drivers, continue ou USB')
     engines.add_argument('--dual', dest='engines', action='store_const', const=2,
@@ -773,6 +780,8 @@ def parse_options(argv):
         if options.engines != 1:
             parser.error('--dual-entry sélectionne déjà deux moteurs')
         options.engines = 2
+    elif options.engines == 8 and not (options.phase1 or options.drivers):
+        parser.error('--octa exige --phase1 ou --drivers')
     elif options.engines > 1 and not (options.phase1 or options.drivers or options.extended or
                                       options.usb or options.usb_interactive):
         parser.error('--dual et --quad exigent --phase1, --drivers, --continue, --usb ou --usb-interactive')
@@ -796,6 +805,8 @@ def parse_options(argv):
 
 def nt_seconds(options):
     if options.engines > 1 and not options.dual_entry:
+        if options.engines == 8:
+            return OCTA_DRIVERS_SECONDS if options.drivers else OCTA_PHASE1_SECONDS
         if options.drivers:
             return SMP_DRIVERS_SECONDS
         if options.extended:
@@ -818,7 +829,7 @@ def main():
     options, rest = parse_options(sys.argv[1:])
     sys.argv[1:] = rest
     Kernel.all_described = options.all_cpus
-    if options.engines > 1 and (options.extended or options.drivers):
+    if options.engines > 1 and (options.extended or options.drivers or options.engines == 8):
         signal.alarm(nt_seconds(options)+350)
     elif options.extended:
         signal.alarm(215 + nt_seconds(options))

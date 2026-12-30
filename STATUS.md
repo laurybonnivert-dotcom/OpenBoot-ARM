@@ -1,5 +1,7 @@
 # OpenBoot ARM · 30 décembre 2026
 
+**Huit CPU en émulation.** [Sept admissions PSCI](TESTS.md#winpe-octa) et retour de `KeStartAllProcessors` observés. Un premier essai atteint la fin de la calibration mémoire puis expire. La connexion au second essai a été perdue. L’entrée dans `IoInitSystem`, le chargement des pilotes et la console restent à vérifier à huit CPU. Conserver cette étape sur la branche de test.
+
 **Console à quatre CPU.** Le [démarrage avec XHC1](TESTS.md#winpe-quad-usb) a franchi le chargement du stockage et des pilotes système, le retour de `IoInitSystem` et le passage en mode utilisateur. Le CPU 3 a configuré le SPI USB reçu par le CPU 0. Le CPU 2 n’avait plus d’IPI en attente à l’arrêt. Trois réponses vérifiées au clavier USB. La [saisie guidée](TESTS.md#winpe-quad-guide) a ensuite vérifié six réponses après deux pauses. Le retour du chargeur pour `sacdrv` est isolé. Le rôle exact de la configuration EMS reste à vérifier.
 
 **Phase 1 à quatre CPU.** Le [profil de phase 1](TESTS.md#winpe-quad) active les quatre premiers GICC en RAM. Windows effectue trois appels `CPU_ON` 64 bits. Chaque secondaire retrouve son contexte, entre dans le code invité et acquitte son minuteur. La sonde s’arrête à l’entrée dans `IoInitSystem`. Ce témoin court désactive XHC1.

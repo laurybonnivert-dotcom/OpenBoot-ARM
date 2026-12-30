@@ -1,5 +1,9 @@
 # Journal
 
+## 30 décembre · Premier essai à huit CPU sous m1n1 et Mu
+
+Ajout de `--octa` pour la phase 1 et les premiers pilotes. Les liaisons IPI distinguent l’emplacement hôte et la route Apple entre grappes. Les tests sans média couvrent désormais huit compteurs, deux modes de pile et le masque du SPI 857 depuis le CPU 4. Le [démarrage Windows](TESTS.md#winpe-octa) reste partiel.
+
 ## 30 décembre · Session USB guidée sur quatre CPU et diagnostic de sacdrv
 
 La [saisie prolongée](TESTS.md#winpe-quad-guide) a validé six réponses et 98 rapports après une première tentative interrompue pour deux lettres doublées. Le banc sert les lectures HID entre les tours des moteurs. Il peut effacer une répétition reconnue avant de retaper la ligne. Le contrôle `--drivers` accepte deux ou quatre CPU et relève le retour du chargeur pour `sacdrv` ainsi que la présence de SPCR. Le primaire termine un éventuel piège EL2 avant l’arrêt demandé par un secondaire.

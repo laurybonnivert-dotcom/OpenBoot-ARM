@@ -1,4 +1,4 @@
-"""Amorçage PSCI des secondaires de Windows PE sur la première grappe."""
+"""Amorçage PSCI des secondaires de Windows PE sur les grappes E et P du banc."""
 import struct
 
 import smp_recovery as recovery
@@ -78,12 +78,12 @@ class Secondary(Core):
         finally:
             vm.hook_del(marker)
         require(len(seen) == 8 and seen[0] == entry and len(set(seen)) > 1 and
-                vm.reg_read(PS) & 31 == 5 and vm.reg_read(PC) != entry, 'CPU 1 sans progression')
+                vm.reg_read(PS) & 31 == 5 and vm.reg_read(PC) != entry, f'CPU {self.cpu} sans progression')
         print(f'CPU {self.cpu}, premières instructions du point d’entrée invité exécutées', flush=True)
 
 
 def with_secondary(base, ref, count=2):
-    require(count in (2, 4), 'nombre de CPU inattendu')
+    require(count in (2, 4, 8), 'nombre de CPU inattendu')
     if WINPE_USB:
         from dataclasses import replace
         profile_usb = replace(base.profile, manifest='audit/t6040-winpe-pair.sha256',

@@ -110,17 +110,24 @@ class Activity:
         return finished
 
 
+def ipi_route(index, affinity):
+    # T6040, quatre E puis les quatre premiers P. smp_send_ipi encode Aff1
+    # au bit 16 et Aff0 au bit 0, sans reprendre Aff2 du MPIDR.
+    expected = (0x10100 if index >= 4 else 0) | (index % 4)
+    require(0 <= index < 8 and affinity == expected, 'affinité IPI inattendue')
+    return (affinity & 0xff) | ((affinity & 0xff00) << 8)
+
+
 def connect(primary, secondary, index):
-    # Dans cette seule grappe, numéro logique, emplacement et route coïncident.
-    require(primary.affinities[:primary.engines] == list(range(primary.engines)) and
-            index in primary.cores and primary.cores[index].slot == index and
+    require(index in primary.cores and primary.cores[index].slot == index and
             primary.cores[index].stage is secondary and index not in primary.links,
             'affinités ou cible inattendues')
+    routes = [ipi_route(i, primary.affinities[i]) for i in range(primary.engines)]
     vm, ap = primary.vm, secondary.vm
     for other, stage in primary.links.items():
         peer = stage.vm
-        require(LINK(peer._uch, index, index, ap._uch) and
-                LINK(ap._uch, other, other, peer._uch), 'liaisons IPI')
+        require(LINK(peer._uch, index, routes[index], ap._uch) and
+                LINK(ap._uch, other, routes[other], peer._uch), 'liaisons IPI')
     if len(primary.links) == 1:
         vm.mem_write(FEATURES, struct.pack('<Q', CONFIG))
         vm.mem_write(CONFIG+13, bytes([1]))
@@ -238,6 +245,13 @@ def refresh(vm):
     vm.ctl(uni.UC_CTL_TLB_FLUSH, uni.UC_CTL_IO_WRITE)
 
 
+def quantum_us(active):
+    # Conserver le budget indicatif d’un tour à quatre moteurs après
+    # l’admission des premières cibles P. L’horloge de l’invité reste libre.
+    require(1 <= active <= 8, 'nombre de moteurs actifs inattendu')
+    return min(2200, 8800//active)
+
+
 def alternate(vms, deadline, finished, sample, report=None, resume=None):
     from unicorn.unicorn_py3.unicorn import uclib
     quantum = uclib.uc_ob_slice
@@ -248,6 +262,7 @@ def alternate(vms, deadline, finished, sample, report=None, resume=None):
     try:
         while not finished():
             start = time.monotonic()
+            duration = quantum_us(len(vms))
             for i in (*range(1, len(vms)), 0):
                 if finished():
                     break
@@ -258,7 +273,7 @@ def alternate(vms, deadline, finished, sample, report=None, resume=None):
                     next_report = now+15
                 vm = vms[i]
                 refresh(vm)
-                quantum(vm._uch, 2200)
+                quantum(vm._uch, duration)
                 try:
                     vm.emu_start(vm.reg_read(PC), 0)
                 finally:
